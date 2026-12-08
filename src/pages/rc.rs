@@ -81,6 +81,7 @@ impl Circuit for RcPage {
     ) -> Column<'a, Message> {
         let lines = lines
             .push(text(format!("Cutoff: {:.3} Hz", op.cutoff_hz)).size(12))
+            .push(text(format!("Gain: {:.4} (Vout/Vin)", op.gain_linear)).size(12))
             .push(text(format!("Gain: {:.3} dB", op.gain_db)).size(12))
             .push(text(format!("Phase: {:.2}°", op.phase_deg)).size(12));
         push_vout_lines(lines, op.output_voltage_rms, kind)
