@@ -9,15 +9,21 @@ For a copy of Git visit: https://git-scm.com/
 
 'git clone <repository-url>.git' to clone this repository
 
+---
+
 Installing the Qspice circuit simulator is optional at the moment. 
 
 A copy may be installed from: https://www.qorvo.com/design-hub/calculators-simulation/qspice
 
 As of December 2026, Qspice is strictly 64 bit Windows only software.
 
+---
+
 For a Rust installation visit: https://rust-lang.org/tools/install/
 
 macOS users may need to run 'xcode-select --install' or install Xcode for a full compilation environment
+
+__This repo does not support distro specific Rust toolchains that deviate heavily from upstream__
 
 (TODO: INSERT INSTRUCTIONS FOR COMPILING RUST FROM HERE)
 
@@ -32,12 +38,15 @@ open 5
 schematic_tool.py in assets/ is for editing the custom JSON format used for rendering schematic diagrams.
 
 ## TODO:
+* Merge README.md and Cargo.toml.md
+  * Add links for md files within file structure
 add:
-* Simulation of circuits
-  * Integration testing
-* Add graphing for e.g. filters
-* Built in Calculator?
- *__AC module__:
+* __Global__:
+ * Simulation of circuits
+   * Integration testing
+ * Add graphing for e.g. filters
+ * Built in Calculator?
+* __AC module__:
   * Transformers
   * Capacitive Reactance -- Parallel & Series
   * Inductive Reactance -- Parallel & Series
