@@ -1,0 +1,152 @@
+//! AC-coupled, DC-biased resistor network page.
+use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields, Fixed};
+use crate::coupled::{reference, CoupledInput, CoupledOperatingPoint};
+use crate::plot::Model;
+use crate::ui::push_vout_lines;
+use crate::units::VoltageKind;
+use crate::Message;
+use iced::widget::{text, Column, Space};
+
+pub type State = CalcState<CoupledPage>;
+
+pub struct CoupledPage;
+
+const AC: &str = "AC SIGNAL";
+const DC: &str = "DC BIAS";
+
+impl Circuit for CoupledPage {
+    type Input = CoupledInput;
+    type Op = CoupledOperatingPoint;
+    type Output = Fixed;
+
+    const BREADCRUMB: &'static str = "RC FILTER LAB / CALCULATE / AC+DC";
+    const RESULTS_TITLE: &'static str = "DC LEVELS";
+    const RESULTS_HEIGHT: Option<f32> = None;
+    // Every default comes from the reference circuit in `coupled.rs`.
+    const FIELDS: &'static [FieldSpec] = &[
+        FieldSpec::frequency(|| reference::FREQUENCY_HZ).group(AC),
+        FieldSpec::voltage("AC voltage", || CoupledInput::default().ac_rms).group(AC),
+        FieldSpec::new("r1", "R1", "R1 source (Ω)", || CoupledInput::default().r1_ohm).group(AC),
+        FieldSpec::new("c1", "C1", "C1 coupling (µF)", || CoupledInput::default().c1_f)
+            .scale(1.0e-6)
+            .group(AC),
+        FieldSpec::new("r2", "R2", "R2 series (Ω)", || CoupledInput::default().r2_ohm).group(AC),
+        FieldSpec::new("vdc", "DC supply", "V2 supply (V)", || CoupledInput::default().vdc)
+            .no_curve() // shifts the DC level only; the AC response is unchanged
+            .group(DC),
+        FieldSpec::new("r5", "R5", "R5 to V2 (Ω)", || CoupledInput::default().r5_ohm).group(DC),
+        FieldSpec::new("r3", "R3", "R3 to C2 (Ω, 0 = C2 on Vout)", || CoupledInput::default().r3_ohm).group(DC),
+        FieldSpec::new("r4", "R4", "R4 (C2 to GND) (Ω)", || CoupledInput::default().r4_ohm).group(DC),
+        FieldSpec::new("c2", "C2", "C2 shunt (µF)", || CoupledInput::default().c2_f)
+            .scale(1.0e-6)
+            .group(DC),
+    ];
+    const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
+
+    fn default_output() -> Fixed {
+        Fixed::Only
+    }
+
+    fn schematic_file(_: Fixed) -> &'static str {
+        "coupled.json"
+    }
+
+    fn subtitle(_: Fixed) -> &'static str {
+        "AC-coupled bias network"
+    }
+
+    fn wrap(msg: CalcMsg<Fixed>) -> Message {
+        Message::Coupled(msg)
+    }
+
+    fn build(f: &Fields, _: Fixed) -> CoupledInput {
+        CoupledInput {
+            vdc: f.get("vdc"),
+            r1_ohm: f.get("r1"),
+            r2_ohm: f.get("r2"),
+            r3_ohm: f.get("r3"),
+            r4_ohm: f.get("r4"),
+            r5_ohm: f.get("r5"),
+            c1_f: f.get("c1"),
+            c2_f: f.get("c2"),
+            ac_rms: f.get("voltage"),
+        }
+    }
+
+    fn validate(input: &CoupledInput) -> Result<(), String> {
+        input.validate()
+    }
+
+    fn operating_point(input: &CoupledInput, hz: f64) -> Result<CoupledOperatingPoint, String> {
+        input.operating_point(hz)
+    }
+
+    fn model(input: CoupledInput) -> Model {
+        Model::Coupled(input)
+    }
+
+    fn result_lines<'a>(
+        op: CoupledOperatingPoint,
+        kind: VoltageKind,
+        lines: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        let lines = lines
+            .push(text(format!("Vout DC: {:.4} V", op.vout_dc)).size(12))
+            .push(text(format!("R5 current: {:.3} mA", op.r5_current_a * 1e3)).size(12))
+            .push(text(format!("C1 holds {:.3} V DC (+ toward R2)", op.c1_dc_v)).size(12))
+            .push(Space::new().height(6))
+            .push(text("AC RESPONSE").size(13))
+            .push(text(format!("Rp = R5 ∥ (R3+R4): {:.1} Ω", op.rp_ohm)).size(12))
+            .push(
+                text(format!(
+                    "Passband gain: {:.3} ({:.2} dB)",
+                    op.passband_gain, op.passband_gain_db
+                ))
+                .size(12),
+            )
+            .push(text(format!("High-pass corner (C1): {:.2} Hz", op.high_pass_hz)).size(12))
+            .push(text(format!("Low-pass corner (C2): {:.1} Hz", op.low_pass_hz)).size(12))
+            .push(text(format!("C2 holds {:.3} V DC", op.c2_dc_v)).size(12))
+            .push(match (op.zero_hz, op.shelf_gain_db) {
+                (Some(z), Some(g)) => text(format!(
+                    "C2 on the R3/R4 junction: zero at {z:.1} Hz, then levels off at {g:.2} dB"
+                ))
+                .size(12),
+                _ => text("R3 = 0: C2 is straight from Vout to ground").size(12),
+            })
+            .push(
+                text(format!(
+                    "fMid (√(fHP·fLP)): {:.1} Hz",
+                    (op.high_pass_hz * op.low_pass_hz).sqrt()
+                ))
+                .size(12),
+            )
+            .push(Space::new().height(6))
+            .push(text("AT OPERATING FREQUENCY").size(13))
+            .push(text(format!("Gain: {:.3} dB", op.gain_db)).size(12))
+            .push(text(format!("Phase: {:.2}°", op.phase_deg)).size(12))
+            .push(text("Vout AC component:").size(12));
+        push_vout_lines(lines, op.vout_ac_rms, kind)
+            .push(
+                text(format!(
+                    "Vout total: {:.3} V DC ± {:.3} V pk",
+                    op.vout_dc, op.vout_ac_peak
+                ))
+                .size(12),
+            )
+            .push(
+                text(format!(
+                    "Swing: {:.3} V to {:.3} V",
+                    op.vout_min, op.vout_max
+                ))
+                .size(11),
+            )
+            .push(
+                text(format!(
+                    "Source current: {:.3} mA RMS",
+                    op.source_current_rms * 1e3
+                ))
+                .size(11),
+            )
+    }
+}

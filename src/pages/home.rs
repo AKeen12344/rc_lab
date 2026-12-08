@@ -1,0 +1,185 @@
+//! Landing page, calculator menu, placeholder screens and the QSPICE status button.
+use crate::{App, Message, Page};
+use iced::{
+    widget::{
+        button, column, container, pick_list, row, stack, text, tooltip, Column, Row, Space,
+    },
+    Alignment, Element, Fill, Length, Theme,
+};
+
+fn landing_content(theme: &Theme) -> Element<'static, Message> {
+    let content = column![
+        text("RC FILTER LAB").size(18),
+        text("Explore circuits. Understand frequency response.").size(34),
+        text("A focused workspace for first-order RC filter analysis.").size(16),
+        Space::new().height(24),
+        button(text("PRACTICE").size(18))
+            .width(260)
+            .padding(18)
+            .on_press(Message::Navigate(Page::PracticeMenu)),
+        button(text("QUIZ").size(18))
+            .width(260)
+            .padding(18)
+            .on_press(Message::Navigate(Page::Quiz)),
+        button(text("CALCULATE").size(18))
+            .width(260)
+            .padding(18)
+            .on_press(Message::Navigate(Page::CalculateMenu)),
+        pick_list(Theme::ALL, Some(theme.clone()), Message::Theme).width(260),
+    ]
+    .spacing(18)
+    .align_x(Alignment::Center);
+
+    container(content)
+        .width(Fill)
+        .height(Fill)
+        .center_x(Fill)
+        .center_y(Fill)
+        .into()
+}
+
+/// The landing content with the QSPICE icon layered in the top-right corner.
+pub fn landing_page(app: &App) -> Element<'_, Message> {
+    let corner = container(qspice_button(app.qspice.as_deref()))
+        .align_right(Fill)
+        .align_top(Fill)
+        .padding(16);
+
+    stack![landing_content(&app.theme), corner].into()
+}
+
+/// A "coming soon" screen. `back` is where the button leads.
+pub fn placeholder_page<'a>(
+    title: &'a str,
+    description: &'a str,
+    back_label: &'a str,
+    back: Message,
+) -> Element<'a, Message> {
+    container(
+        column![
+            text(title).size(32),
+            text(description),
+            button(back_label).on_press(back)
+        ]
+        .spacing(20)
+        .align_x(Alignment::Center),
+    )
+    .width(Fill)
+    .height(Fill)
+    .center_x(Fill)
+    .center_y(Fill)
+    .into()
+}
+
+// ----- Calculate and Practice menus: the same grid of fixed-size squares -----
+
+const TILE: f32 = 180.0;
+const MENU_COLUMNS: usize = 2;
+
+type MenuItem = (&'static str, &'static str, Page);
+
+const CALCULATE_ITEMS: [MenuItem; 5] = [
+    ("RC", "First-order high / low-pass", Page::Calculate),
+    ("RL", "First-order RL filters", Page::CalculateRl),
+    ("LCR", "Series RLC filters", Page::CalculateLcr),
+    ("AC+DC", "Coupled bias network", Page::CalculateCoupled),
+    ("Bands", "Resistor color code", Page::CalculateColor),
+];
+
+const PRACTICE_ITEMS: [MenuItem; 6] = [
+    ("RC", "First-order high / low-pass", Page::PracticeRc),
+    ("RL", "First-order RL filters", Page::PracticeRl),
+    ("LCR", "Series RLC filters", Page::PracticeLcr),
+    ("AC+DC", "Coupled bias network", Page::PracticeCoupled),
+    ("Bands", "Resistor color code", Page::PracticeColor),
+    ("Sets", "Open, make and save batches", Page::PracticeSet),
+];
+
+fn menu_tile(title: &'static str, subtitle: &'static str, target: Page) -> Element<'static, Message> {
+    let label = column![text(title).size(34), text(subtitle).size(13)]
+        .spacing(8)
+        .align_x(Alignment::Center)
+        .width(Fill);
+
+    button(container(label).center_x(Fill).center_y(Fill))
+        .width(Length::Fixed(TILE))
+        .height(Length::Fixed(TILE))
+        .padding(12)
+        .on_press(Message::Navigate(target))
+        .into()
+}
+
+fn menu_page(
+    breadcrumb: &'static str,
+    heading: &'static str,
+    items: &[MenuItem],
+) -> Element<'static, Message> {
+    let mut grid: Column<'static, Message> = column![].spacing(18).align_x(Alignment::Center);
+    for chunk in items.chunks(MENU_COLUMNS) {
+        let mut tiles: Row<'static, Message> = row![].spacing(18);
+        for &(title, subtitle, target) in chunk {
+            tiles = tiles.push(menu_tile(title, subtitle, target));
+        }
+        grid = grid.push(tiles);
+    }
+
+    let content = column![
+        text(breadcrumb).size(18),
+        text(heading).size(30),
+        Space::new().height(8),
+        grid,
+        Space::new().height(8),
+        button("Back").on_press(Message::Back),
+    ]
+    .spacing(14)
+    .align_x(Alignment::Center);
+
+    container(content)
+        .width(Fill)
+        .height(Fill)
+        .center_x(Fill)
+        .center_y(Fill)
+        .into()
+}
+
+pub fn calculate_menu_page() -> Element<'static, Message> {
+    menu_page(
+        "RC FILTER LAB / CALCULATE",
+        "Choose a calculator",
+        &CALCULATE_ITEMS,
+    )
+}
+
+pub fn practice_menu_page() -> Element<'static, Message> {
+    menu_page(
+        "RC FILTER LAB / PRACTICE",
+        "Choose a practice set",
+        &PRACTICE_ITEMS,
+    )
+}
+
+fn qspice_button(found: Option<&std::path::Path>) -> Element<'_, Message> {
+    let green = iced::Color::from_rgb(0.30, 0.80, 0.40);
+    let amber = iced::Color::from_rgb(1.0, 0.70, 0.25);
+    let (dot, tip) = match found {
+        Some(p) => (green, format!("QSPICE found: {}", p.display())),
+        None => (
+            amber,
+            "QSPICE not found. Click to open the download page.".to_string(),
+        ),
+    };
+
+    let icon = button(
+        row![text("Q").size(16), text("●").size(10).color(dot)]
+            .spacing(6)
+            .align_y(Alignment::Center),
+    )
+    .padding([4, 10])
+    .style(button::secondary)
+    .on_press_maybe(found.is_none().then_some(Message::QspiceClicked));
+
+    tooltip(icon, text(tip).size(12), tooltip::Position::Bottom)
+        .gap(6)
+        .style(container::rounded_box)
+        .into()
+}

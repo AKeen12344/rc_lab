@@ -1,0 +1,78 @@
+{
+  "width": 450,
+  "height": 400,
+  "stroke": 2,
+  "pin_inset": 0
+,
+  "components": [
+    { "id": "vs", "file": "terminal.svg", "at": [50, 150] },
+    { "id": "r1", "file": "resistor.svg", "at": [100, 150],
+      "texts": [
+        { "at": [0, -30], "text": "R1" },
+        { "at": [0, -15], "text": "{r1} Ω", "role": "text" }
+      ] },
+    { "id": "c1", "file": "capacitor.svg", "at": [150, 150],
+      "texts": [
+        { "at": [0, -35], "text": "C1" },
+        { "at": [0, -20], "text": "{c1} µF", "role": "text" }
+      ] },
+    { "id": "r2", "file": "resistor.svg", "at": [200, 150],
+      "texts": [
+        { "at": [0, -30], "text": "R2" },
+        { "at": [0, -15], "text": "{r2} Ω", "role": "text" }
+      ] },
+    { "id": "vout", "file": "terminal.svg", "at": [350, 150], "rotate": 180 },
+
+    { "id": "v2", "file": "terminal.svg", "at": [250, 50], "rotate": 90 },
+    { "id": "r5", "file": "resistor.svg", "at": [250, 100], "rotate": 90,
+      "texts": [
+        { "at": [10, -2], "text": "R5", "anchor": "start" },
+        { "at": [10, 16], "text": "{r5} Ω", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "r3", "file": "resistor.svg", "at": [250, 200], "rotate": 90,
+      "texts": [
+        { "at": [10, -2], "text": "R3", "anchor": "start" },
+        { "at": [10, 16], "text": "{r3} Ω", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "r4", "file": "resistor.svg", "at": [250, 300], "rotate": 90,
+      "texts": [
+        { "at": [10, -2], "text": "R4", "anchor": "start" },
+        { "at": [10, 16], "text": "{r4} Ω", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "gnd1", "file": "ground.svg", "at": [250, 350] },
+
+    { "id": "c2", "file": "capacitor.svg", "at": [350, 300], "rotate": 90,
+      "texts": [
+        { "at": [15, -2], "text": "C2", "anchor": "start" },
+        { "at": [15, 16], "text": "{c2} µF", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "gnd2", "file": "ground.svg", "at": [350, 350] }
+  ],
+  "wires": [
+    { "from": "vs.right", "to": "r1.left" },
+    { "from": "r1.right", "to": "c1.left" },
+    { "from": "c1.right", "to": "r2.left" },
+    { "from": "r2.right", "to": [250, 150] },
+    { "from": [250, 150], "to": "vout.right" },
+
+    { "from": [250, 150], "to": "r5.right" },
+    { "from": "r5.left", "to": "v2.right" },
+
+    { "from": [250, 150], "to": "r3.left" },
+    { "from": "r3.right", "to": "r4.left" },
+    { "from": "r4.right", "to": "gnd1.top" },
+
+    { "from": [250,250], "to": "c2.left" },
+    { "from": "c2.right", "to": "gnd2.top" }
+  ],
+  "junctions": [ [250, 150], [250,250] ],
+  "texts": [
+    { "at": [50, 135], "text": "VAC" },
+    { "at": [350, 135], "text": "Vout" },
+    { "at": [260, 50], "text": "VDC", "anchor": "start"},
+    { "at": [260, 64], "text": "{vdc} V", "anchor": "start", "role": "accent" },
+    { "at": [20, 25], "text": "R3 = 0 puts C2 on Vout", "anchor": "start", "role": "dim" },
+    { "at": [50, 170], "text": "{voltage}V {voltage_kind}", "role": "dim" },
+    { "at": [50, 185], "text": "{frequency} Hz", "role": "dim" }
+  ]
+}
