@@ -3,12 +3,6 @@
 **Practice → Sets** opens, makes and saves batches of problems. A set is a plain CSV file, so it
 opens in Excel, Numbers, Google Sheets or Notepad.
 
-Add one line to `Cargo.toml` for the Open and Save windows:
-
-```toml
-rfd = "0.18"
-```
-
 ## What you can do
 
 | Button | What it does |
