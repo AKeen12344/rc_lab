@@ -1,6 +1,7 @@
 # RC_LAB
-A collection of utilities for calculating, practicing, and quizzing lesson modules for Robotics.
 ---
+##A collection of utilities for calculating, practicing, and quizzing lesson modules for Robotics.
+
 Installation is only with compilation at the moment. 
 
 Github repository is SHA-256. Minimum version is Git 2.30
@@ -27,7 +28,8 @@ open 5
 
 schematic_tool.py in assets/ is for editing the custom JSON format used for rendering schematic diagrams.
 
-##TODO add:
+##TODO
+add:
 * Simulation of circuits
   * Integration testing
 * Add graphing for e.g. filters
