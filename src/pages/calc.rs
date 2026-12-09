@@ -9,6 +9,7 @@
 //! The field table (`Circuit::FIELDS`) is the single source of truth for a page's inputs: the
 //! widgets, the schematic placeholders, the defaults and "does editing this change the curve?"
 //! are all derived from it.
+use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView};
 use crate::schematic::Schematic;
 use crate::ui::{
@@ -178,6 +179,8 @@ pub trait Circuit: Sized + 'static {
     fn validate(input: &Self::Input) -> Result<(), String>;
     fn operating_point(input: &Self::Input, frequency_hz: f64) -> Result<Self::Op, String>;
     fn model(input: Self::Input) -> Model;
+    /// The SPICE netlist for this circuit, to run in QSPICE.
+    fn netlist(input: &Self::Input, plan: &Plan) -> String;
 
     /// Append the result lines (under `RESULTS_TITLE`) for a valid operating point.
     fn result_lines<'a>(
@@ -197,6 +200,15 @@ pub enum CalcMsg<O> {
     Field(usize, String),
     Output(O),
     Plot(PlotEvent),
+    /// Run this page's circuit in QSPICE. The app handles it; the page ignores it.
+    Simulate(Analysis),
+}
+
+/// What the page needs to know about QSPICE to draw its buttons.
+#[derive(Clone, Copy)]
+pub struct SimUi<'a> {
+    pub available: bool,
+    pub status: &'a str,
 }
 
 pub struct CalcState<C: Circuit> {
@@ -239,7 +251,7 @@ impl<C: Circuit> CalcState<C> {
         match msg {
             CalcMsg::Field(i, _) => C::FIELDS.get(*i).is_some_and(|f| f.affects_curve),
             CalcMsg::Output(_) => true,
-            CalcMsg::Plot(_) => false,
+            CalcMsg::Plot(_) | CalcMsg::Simulate(_) => false,
         }
     }
 
@@ -259,6 +271,7 @@ impl<C: Circuit> CalcState<C> {
                 self.refresh();
             }
             CalcMsg::Plot(e) => self.plot_ui.apply(e),
+            CalcMsg::Simulate(_) => {}
         }
         if changes {
             self.plot_ui.view = None; // recentre on the new curve
@@ -274,6 +287,16 @@ impl<C: Circuit> CalcState<C> {
         }
         self.voltage_kind = kind;
         self.refresh();
+    }
+
+    /// The netlist for the values now on the page: an AC sweep over the plotted span, or ten
+    /// cycles of the entered frequency and voltage.
+    pub fn netlist(&self, analysis: Analysis) -> Result<String, String> {
+        let (input, frequency_hz) = self.parsed.ok_or_else(|| {
+            self.error.clone().unwrap_or_else(|| "The inputs are not valid.".into())
+        })?;
+        let sweep_hz = C::model(input).sweep_hz(frequency_hz);
+        Ok(C::netlist(&input, &Plan { analysis, frequency_hz, sweep_hz }))
     }
 
     fn parse_fields(&self) -> Result<Fields, String> {
@@ -351,6 +374,7 @@ pub fn view<'a, C: Circuit>(
     state: &'a CalcState<C>,
     theme: &Theme,
     refine_step: u8,
+    sim: SimUi<'a>,
 ) -> Element<'a, Message> {
     // Plot
     let canvas = plot_canvas(
@@ -423,8 +447,26 @@ pub fn view<'a, C: Circuit>(
     ]
     .spacing(8);
 
+    // QSPICE: the same values as above, as a sweep or as a waveform at the entered frequency.
+    let run = |label: &'static str, analysis| {
+        button(label)
+            .style(button::secondary)
+            .on_press_maybe(sim.available.then(|| C::wrap(CalcMsg::Simulate(analysis))))
+    };
+    let status = if sim.status.is_empty() && !sim.available {
+        "QSPICE needs Windows and an install (the Q button, top right)."
+    } else {
+        sim.status
+    };
+    let qspice = column![
+        text("QSPICE").size(13),
+        row![run("AC sweep", Analysis::Ac), run("Waveform", Analysis::Transient)].spacing(8),
+        text(status).size(12).style(text::secondary),
+    ]
+    .spacing(6);
+
     let side = side_panel(
-        column![schematic, inputs, results, actions]
+        column![schematic, inputs, results, qspice, actions]
             .spacing(14)
             .width(Fill),
     );

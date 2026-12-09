@@ -144,6 +144,12 @@ impl Model {
         }
     }
 
+    /// Frequency span in Hz that covers the default view and the marker: what QSPICE sweeps.
+    pub fn sweep_hz(self, marker_hz: f64) -> (f64, f64) {
+        let (lo, hi) = self.auto_range(Some(marker_hz));
+        (10f64.powf(lo), 10f64.powf(hi))
+    }
+
     /// Default view as a log10(frequency) range.
     fn auto_range(self, marker_hz: Option<f64>) -> (f64, f64) {
         let (kf, _) = self.key_freq();

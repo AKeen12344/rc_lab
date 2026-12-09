@@ -2,14 +2,13 @@ mod calculator;
 mod colorcode;
 mod coupled;
 mod lcr;
+mod netlist;
 mod pages;
 mod plot;
 mod practice;
 mod qspice;
 mod rl;
 mod schematic;
-// QSPICE bridge transport: written and self-contained, but nothing calls it yet.
-#[allow(dead_code)]
 mod simulator;
 mod ui;
 mod units;
@@ -17,7 +16,7 @@ mod units;
 use calculator::RcOutput;
 use iced::{window, Element, Size, Subscription, Task, Theme};
 use lcr::LcrOutput;
-use pages::calc::{self, CalcMsg, Fixed};
+use pages::calc::{self, CalcMsg, Fixed, SimUi};
 use pages::{
     colorcode as colorcode_page, coupled as coupled_page, home, lcr as lcr_page,
     practice_color, rc as rc_page, rl as rl_page, set, worksheet,
@@ -90,6 +89,11 @@ pub struct App {
     last_tick: Instant,
     pub theme: Theme,
     pub qspice: Option<std::path::PathBuf>,
+    /// The running QSPICE link, once something has been simulated.
+    sim: Option<simulator::Session>,
+    /// A message about QSPICE from the app itself (nothing to simulate, no QSPICE, ...).
+    sim_note: String,
+    last_sim_poll: Instant,
 }
 
 impl Default for App {
@@ -116,6 +120,9 @@ impl Default for App {
             last_tick: Instant::now(),
             theme: Theme::Dark,
             qspice: qspice::detect(),
+            sim: None,
+            sim_note: String::new(),
+            last_sim_poll: Instant::now(),
         }
     }
 }
@@ -124,6 +131,34 @@ impl App {
     fn restart_refine(&mut self) {
         self.refine_step = 0;
         self.last_tick = Instant::now();
+    }
+
+    /// Run a netlist in QSPICE, starting the link on first use.
+    fn simulate(&mut self, netlist: Result<String, String>) {
+        self.sim_note.clear();
+        let result = netlist.and_then(|netlist| {
+            let exe = self.qspice.clone().ok_or("QSPICE was not found.")?;
+            if self.sim.is_none() {
+                self.sim = Some(simulator::open(&exe)?);
+            }
+            match self.sim.as_mut() {
+                Some(sim) => sim.run(netlist),
+                None => Ok(()),
+            }
+        });
+        if let Err(e) = result {
+            self.sim_note = e;
+        }
+    }
+
+    /// Whether the QSPICE buttons can work, and what to say under them.
+    fn sim_ui(&self) -> SimUi<'_> {
+        let status = match (&self.sim, self.sim_note.is_empty()) {
+            (_, false) => self.sim_note.as_str(),
+            (Some(s), true) => s.status(),
+            (None, true) => "",
+        };
+        SimUi { available: cfg!(windows) && self.qspice.is_some(), status }
     }
 }
 
@@ -162,6 +197,22 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::GuideOpen => app.guide_open = true,
         Message::GuideClose => app.guide_open = false,
+        Message::Rc(CalcMsg::Simulate(a)) => {
+            let netlist = app.rc.netlist(a);
+            app.simulate(netlist);
+        }
+        Message::Rl(CalcMsg::Simulate(a)) => {
+            let netlist = app.rl.netlist(a);
+            app.simulate(netlist);
+        }
+        Message::Lcr(CalcMsg::Simulate(a)) => {
+            let netlist = app.lcr.netlist(a);
+            app.simulate(netlist);
+        }
+        Message::Coupled(CalcMsg::Simulate(a)) => {
+            let netlist = app.coupled.netlist(a);
+            app.simulate(netlist);
+        }
         // `update` reports whether the curve moved, so the plot should re-sharpen.
         Message::Rc(m) => {
             if app.rc.update(m) {
@@ -198,6 +249,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.coupled.set_voltage_kind(kind);
         }
         Message::Tick(now) => {
+            if let Some(sim) = app.sim.as_mut() {
+                if now.saturating_duration_since(app.last_sim_poll) >= Duration::from_millis(100) {
+                    sim.poll();
+                    app.last_sim_poll = now;
+                }
+            }
             if app.refine_step < MAX_STEP
                 && now.saturating_duration_since(app.last_tick) >= Duration::from_millis(55)
             {
@@ -221,7 +278,7 @@ fn subscription(app: &App) -> Subscription<Message> {
         app.page,
         Page::Calculate | Page::CalculateLcr | Page::CalculateCoupled | Page::CalculateRl
     );
-    if plotting && app.refine_step < MAX_STEP {
+    if app.sim.is_some() || (plotting && app.refine_step < MAX_STEP) {
         iced::window::frames().map(Message::Tick)
     } else {
         Subscription::none()
@@ -229,14 +286,14 @@ fn subscription(app: &App) -> Subscription<Message> {
 }
 
 fn view(app: &App) -> Element<'_, Message> {
-    let (theme, step) = (&app.theme, app.refine_step);
+    let (theme, step, sim) = (&app.theme, app.refine_step, app.sim_ui());
     let page = match app.page {
         Page::Landing => home::landing_page(app),
         Page::CalculateMenu => home::calculate_menu_page(),
-        Page::Calculate => calc::view(&app.rc, theme, step),
-        Page::CalculateRl => calc::view(&app.rl, theme, step),
-        Page::CalculateLcr => calc::view(&app.lcr, theme, step),
-        Page::CalculateCoupled => calc::view(&app.coupled, theme, step),
+        Page::Calculate => calc::view(&app.rc, theme, step, sim),
+        Page::CalculateRl => calc::view(&app.rl, theme, step, sim),
+        Page::CalculateLcr => calc::view(&app.lcr, theme, step, sim),
+        Page::CalculateCoupled => calc::view(&app.coupled, theme, step, sim),
         Page::CalculateColor => colorcode_page::view(&app.color_calc),
         Page::PracticeMenu => home::practice_menu_page(),
         Page::PracticeRc => worksheet::view(&app.practice_rc, theme),
@@ -280,5 +337,40 @@ mod tests {
         let _ = update(&mut app, Message::GuideOpen);
         let _ = update(&mut app, Message::BackToMenu);
         assert!(!app.guide_open);
+    }
+}
+
+#[cfg(test)]
+mod simulate_tests {
+    use super::*;
+
+    #[test]
+    fn simulating_without_qspice_says_so_instead_of_failing() {
+        let mut app = App::default();
+        app.qspice = None;
+        let netlist = app.rc.netlist(netlist::Analysis::Ac);
+        assert!(netlist.is_ok());
+        app.simulate(netlist);
+        assert_eq!(app.sim_ui().status, "QSPICE was not found.");
+        assert!(app.sim.is_none());
+    }
+
+    #[test]
+    fn a_bad_input_is_reported_as_the_reason_nothing_ran() {
+        let mut app = App::default();
+        let _ = update(&mut app, Message::Rc(CalcMsg::Field(2, "abc".into())));
+        let _ = update(&mut app, Message::Rc(CalcMsg::Simulate(netlist::Analysis::Ac)));
+        assert_eq!(app.sim_ui().status, "Resistance must be a valid number");
+    }
+
+    #[test]
+    fn every_page_builds_a_netlist_for_both_analyses() {
+        let app = App::default();
+        for a in [netlist::Analysis::Ac, netlist::Analysis::Transient] {
+            for n in [app.rc.netlist(a), app.rl.netlist(a), app.lcr.netlist(a), app.coupled.netlist(a)] {
+                let n = n.unwrap();
+                assert!(n.contains(".plot v(Vout)") && n.ends_with(".end\n"));
+            }
+        }
     }
 }

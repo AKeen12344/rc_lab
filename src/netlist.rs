@@ -1,0 +1,349 @@
+//! SPICE netlists for the calculator circuits, built from the same values the pages hold.
+//!
+//! Pure text: no Iced, no QSPICE. Node names match the schematics (`N01` is the source side,
+//! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
+//! the calculator model, so a wrong topology fails here rather than in QSPICE.
+use crate::calculator::{FilterInput, RcOutput};
+use crate::coupled::CoupledInput;
+use crate::lcr::{LcrInput, LcrOutput};
+use crate::rl::{RlInput, RlOutput};
+use std::f64::consts::SQRT_2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Analysis {
+    /// Frequency sweep: the Bode plot.
+    Ac,
+    /// Time waveform at the entered frequency and voltage.
+    Transient,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Plan {
+    pub analysis: Analysis,
+    /// The page's operating frequency; the transient runs at this frequency.
+    pub frequency_hz: f64,
+    /// Start and stop of the AC sweep.
+    pub sweep_hz: (f64, f64),
+}
+
+/// A SPICE number. `{:e}` is exact and every SPICE reads it (`1e-4`, `4.7e-6`).
+fn n(x: f64) -> String {
+    format!("{x:e}")
+}
+
+/// Title, source, parts, plots, analysis. `vrms` is the page's voltage, as RMS.
+fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
+    let mut out = vec![format!("* {title}")];
+    out.push(match plan.analysis {
+        // The AC magnitude is the entered RMS voltage, so Vout reads as RMS like the page.
+        Analysis::Ac => format!("V1 N01 0 AC ={vrms}"),
+        Analysis::Transient => format!("V1 N01 0 SIN(0 {} {})", vrms * SQRT_2, plan.frequency_hz),
+    });
+    out.extend(parts);
+    out.push(".plot v(Vout)".into());
+    match plan.analysis {
+        Analysis::Ac => {
+            let (lo, hi) = plan.sweep_hz;
+            out.push(format!(".ac dec 20 {} {}", n(lo), n(hi)));
+        }
+        Analysis::Transient => {
+            out.push(".plot v(N01)".into());
+            // Ten cycles of the source.
+            out.push(format!(".tran {}", n(10.0 / plan.frequency_hz)));
+        }
+    }
+    out.push(".end".into());
+    out.join("\n") + "\n"
+}
+
+/// An inductor with its winding resistance in series, from `a` to `b`. No resistor is written
+/// when the winding is 0, because SPICE rejects a 0 Ω resistor.
+fn inductor(tag: &str, a: &str, b: &str, l: f64, winding: f64) -> Vec<String> {
+    if winding > 0.0 {
+        vec![
+            format!("L{tag} {a} N{tag}w {}", n(l)),
+            format!("RW{tag} N{tag}w {b} {}", n(winding)),
+        ]
+    } else {
+        vec![format!("L{tag} {a} {b} {}", n(l))]
+    }
+}
+
+pub fn rc(i: &FilterInput, plan: &Plan) -> String {
+    let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
+    let parts = match i.output {
+        RcOutput::HighPass => vec![format!("C1 N01 Vout {c}"), format!("R1 Vout 0 {r}")],
+        RcOutput::LowPass => vec![format!("R1 N01 Vout {r}"), format!("C1 Vout 0 {c}")],
+    };
+    deck("RC filter", plan, i.voltage_rms, parts)
+}
+
+pub fn rl(i: &RlInput, plan: &Plan) -> String {
+    let r = n(i.resistance_ohm);
+    let parts = match i.output {
+        // Series inductor, output across R.
+        RlOutput::LowPass => {
+            let mut p = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
+            p.push(format!("R1 Vout 0 {r}"));
+            p
+        }
+        // Series R, output across the inductor and its winding.
+        RlOutput::HighPass => {
+            let mut p = vec![format!("R1 N01 Vout {r}")];
+            p.extend(inductor("1", "Vout", "0", i.inductance_h, i.winding_ohm));
+            p
+        }
+    };
+    deck("RL filter", plan, i.voltage_rms, parts)
+}
+
+pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
+    let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
+    let l = |a: &str, b: &str| inductor("1", a, b, i.inductance_h, i.winding_ohm);
+    // One loop of R, L (with winding) and C; where Vout sits and where the loop meets ground
+    // is what picks the response.
+    let parts = match i.output {
+        LcrOutput::BandPass => {
+            let mut p = l("N01", "N02");
+            p.extend([format!("C1 N02 Vout {c}"), format!("R1 Vout 0 {r}")]);
+            p
+        }
+        LcrOutput::LowPass => {
+            let mut p = vec![format!("R1 N01 N02 {r}")];
+            p.extend(l("N02", "Vout"));
+            p.push(format!("C1 Vout 0 {c}"));
+            p
+        }
+        LcrOutput::HighPass => {
+            let mut p = vec![format!("R1 N01 N02 {r}"), format!("C1 N02 Vout {c}")];
+            p.extend(l("Vout", "0"));
+            p
+        }
+        LcrOutput::BandStop => {
+            let mut p = vec![format!("R1 N01 Vout {r}")];
+            p.extend(l("Vout", "N02"));
+            p.push(format!("C1 N02 0 {c}"));
+            p
+        }
+    };
+    deck("Series LCR filter", plan, i.voltage_rms, parts)
+}
+
+pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
+    let mut parts = vec![
+        format!("R1 N01 N02 {}", n(i.r1_ohm)),
+        format!("C1 N02 N03 {}", n(i.c1_f)),
+        format!("R2 N03 Vout {}", n(i.r2_ohm)),
+        format!("R5 Vout Vdc {}", n(i.r5_ohm)),
+        format!("V2 Vdc 0 {}", n(i.vdc)),
+    ];
+    // R3 = 0 puts C2's junction on Vout itself.
+    let junction = if i.r3_ohm > 0.0 {
+        parts.push(format!("R3 Vout N04 {}", n(i.r3_ohm)));
+        "N04"
+    } else {
+        "Vout"
+    };
+    parts.push(format!("R4 {junction} 0 {}", n(i.r4_ohm)));
+    parts.push(format!("C2 {junction} 0 {}", n(i.c2_f)));
+    deck("AC-coupled bias network", plan, i.ac_rms, parts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::ops::{Add, Div, Mul, Sub};
+
+    // --- a small AC circuit solver, only to check the netlists above -------------------------
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Z(f64, f64);
+    impl Add for Z {
+        type Output = Z;
+        fn add(self, o: Z) -> Z {
+            Z(self.0 + o.0, self.1 + o.1)
+        }
+    }
+    impl Sub for Z {
+        type Output = Z;
+        fn sub(self, o: Z) -> Z {
+            Z(self.0 - o.0, self.1 - o.1)
+        }
+    }
+    impl Mul for Z {
+        type Output = Z;
+        fn mul(self, o: Z) -> Z {
+            Z(self.0 * o.0 - self.1 * o.1, self.0 * o.1 + self.1 * o.0)
+        }
+    }
+    impl Div for Z {
+        type Output = Z;
+        fn div(self, o: Z) -> Z {
+            let d = o.0 * o.0 + o.1 * o.1;
+            Z((self.0 * o.0 + self.1 * o.1) / d, (self.1 * o.0 - self.0 * o.1) / d)
+        }
+    }
+
+    /// Parse a netlist the way a SPICE does (R, C, L, V only) and return `Vout` at `hz`.
+    fn solve(netlist: &str, hz: f64) -> Z {
+        let w = 2.0 * std::f64::consts::PI * hz;
+        let mut nodes: HashMap<String, usize> = HashMap::new();
+        let mut node = |name: &str| -> Option<usize> {
+            if name == "0" {
+                return None;
+            }
+            let k = nodes.len();
+            Some(*nodes.entry(name.to_ascii_lowercase()).or_insert(k))
+        };
+        // (kind, a, b, value, ac magnitude for sources)
+        let mut parts: Vec<(char, Option<usize>, Option<usize>, f64)> = Vec::new();
+        for line in netlist.lines() {
+            let t: Vec<&str> = line.split_whitespace().collect();
+            if t.is_empty() || line.starts_with('*') || line.starts_with('.') {
+                continue;
+            }
+            let kind = t[0].chars().next().unwrap().to_ascii_uppercase();
+            assert!("RCLV".contains(kind), "unexpected element {line}");
+            let (a, b) = (node(t[1]), node(t[2]));
+            let value = if kind == 'V' {
+                match t.iter().position(|x| x.eq_ignore_ascii_case("AC")) {
+                    Some(p) => t[p + 1].trim_start_matches('=').parse().unwrap(),
+                    None => 0.0, // a DC source is an AC ground
+                }
+            } else {
+                t[3].parse().unwrap()
+            };
+            parts.push((kind, a, b, value));
+        }
+        let vout = nodes["vout"];
+        let sources = parts.iter().filter(|p| p.0 == 'V').count();
+        let size = nodes.len() + sources;
+        let mut m = vec![vec![Z(0.0, 0.0); size + 1]; size];
+        let mut next_src = nodes.len();
+        for &(kind, a, b, value) in &parts {
+            if kind == 'V' {
+                let row = next_src;
+                next_src += 1;
+                for (node, sign) in [(a, 1.0), (b, -1.0)] {
+                    if let Some(k) = node {
+                        m[k][row] = m[k][row] + Z(sign, 0.0);
+                        m[row][k] = m[row][k] + Z(sign, 0.0);
+                    }
+                }
+                m[row][size] = Z(value, 0.0);
+                continue;
+            }
+            let y = match kind {
+                'R' => Z(1.0 / value, 0.0),
+                'C' => Z(0.0, w * value),
+                _ => Z(1.0, 0.0) / Z(0.0, w * value),
+            };
+            for (p, q, s) in [(a, a, 1.0), (b, b, 1.0), (a, b, -1.0), (b, a, -1.0)] {
+                if let (Some(p), Some(q)) = (p, q) {
+                    m[p][q] = m[p][q] + y * Z(s, 0.0);
+                }
+            }
+        }
+        // Gaussian elimination with partial pivoting.
+        for col in 0..size {
+            let pivot = (col..size)
+                .max_by(|&x, &y| {
+                    let mag = |r: usize| m[r][col].0.hypot(m[r][col].1);
+                    mag(x).partial_cmp(&mag(y)).unwrap()
+                })
+                .unwrap();
+            m.swap(col, pivot);
+            for row in 0..size {
+                if row != col {
+                    let f = m[row][col] / m[col][col];
+                    for k in col..=size {
+                        let sub = f * m[col][k];
+                        m[row][k] = m[row][k] - sub;
+                    }
+                }
+            }
+        }
+        m[vout][size] / m[vout][vout]
+    }
+
+    fn plan(analysis: Analysis) -> Plan {
+        Plan { analysis, frequency_hz: 1000.0, sweep_hz: (1.0, 1.0e5) }
+    }
+
+    /// Solved |Vout| and phase against the model (gain × entered RMS voltage).
+    fn agrees(netlist: &str, vrms: f64, model_gain: impl Fn(f64) -> (f64, f64)) {
+        for hz in [3.0, 47.0, 330.0, 1000.0, 5200.0, 41_000.0] {
+            let z = solve(netlist, hz);
+            let (gain, phase) = model_gain(hz);
+            assert!((z.0.hypot(z.1) - gain * vrms).abs() < 1e-9 * vrms.max(1.0), "{hz} Hz gain\n{netlist}");
+            let d = (z.1.atan2(z.0).to_degrees() - phase + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(d.abs() < 1e-6, "{hz} Hz phase {d}\n{netlist}");
+        }
+    }
+
+    #[test]
+    fn rc_netlists_match_the_model() {
+        for output in RcOutput::ALL {
+            let i = FilterInput { voltage_rms: 2.0, output, ..FilterInput::default() };
+            agrees(&rc(&i, &plan(Analysis::Ac)), 2.0, |f| (i.magnitude(f), i.phase_deg(f)));
+        }
+    }
+
+    #[test]
+    fn rl_netlists_match_the_model_with_and_without_winding() {
+        for output in RlOutput::ALL {
+            for winding in [0.0, 5.0, 30.0] {
+                let i = RlInput { voltage_rms: 1.5, winding_ohm: winding, output, ..RlInput::default() };
+                agrees(&rl(&i, &plan(Analysis::Ac)), 1.5, |f| (i.magnitude(f), i.phase_deg(f)));
+            }
+        }
+    }
+
+    #[test]
+    fn lcr_netlists_match_the_model_for_every_output() {
+        for output in LcrOutput::ALL {
+            for winding in [0.0, 2.0] {
+                let i = LcrInput { winding_ohm: winding, output, ..LcrInput::default() };
+                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms, |f| (i.magnitude(f), i.phase_deg(f)));
+            }
+        }
+    }
+
+    #[test]
+    fn coupled_netlist_matches_the_model_with_r3_zero_and_not() {
+        for r3 in [0.0, 324.0] {
+            let i = CoupledInput { r3_ohm: r3, ..CoupledInput::default() };
+            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms, |f| (i.magnitude(f), i.phase_deg(f)));
+        }
+    }
+
+    #[test]
+    fn the_ac_deck_has_the_directives_qspice_wrote_for_the_user_s_own_file() {
+        let net = rc(&FilterInput::default(), &Plan { analysis: Analysis::Ac, frequency_hz: 1.0, sweep_hz: (1.0, 1.0e5) });
+        assert!(net.contains("V1 N01 0 AC =1\n"));
+        assert!(net.contains("C1 N01 Vout 1e-4\n"));
+        assert!(net.contains("R1 Vout 0 1e3\n"));
+        assert!(net.contains(".plot v(Vout)\n"));
+        assert!(net.contains(".ac dec 20 1e0 1e5\n"));
+        assert!(net.ends_with(".end\n"));
+        assert!(net.is_ascii());
+    }
+
+    #[test]
+    fn the_transient_deck_drives_a_sine_at_the_entered_peak_and_frequency() {
+        let i = FilterInput { voltage_rms: 1.0, ..FilterInput::default() };
+        let net = rc(&i, &Plan { analysis: Analysis::Transient, frequency_hz: 50.0, sweep_hz: (1.0, 1.0e5) });
+        assert!(net.contains(&format!("V1 N01 0 SIN(0 {} 50)\n", SQRT_2)));
+        assert!(net.contains(".tran 2e-1\n")); // ten cycles at 50 Hz
+        assert!(!net.contains(".ac"));
+    }
+
+    #[test]
+    fn no_zero_ohm_resistors_are_written() {
+        let i = RlInput { winding_ohm: 0.0, ..RlInput::default() };
+        assert!(!rl(&i, &plan(Analysis::Ac)).lines().any(|l| l.starts_with("RW")));
+        let i = CoupledInput { r3_ohm: 0.0, ..CoupledInput::default() };
+        assert!(!coupled(&i, &plan(Analysis::Ac)).lines().any(|l| l.starts_with("R3")));
+    }
+}
