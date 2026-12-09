@@ -515,6 +515,18 @@ mod tests {
             assert_eq!(C::FIELDS.iter().filter(|f| f.kind == kind).count(), 1);
         }
         assert_eq!(s.schematics.len(), C::OUTPUTS.len());
+        // Every drawing loads, and every {placeholder} in it is something this page fills in.
+        // This is what keeps the layouts and the field tables from drifting apart.
+        for (output, loaded) in C::OUTPUTS.iter().zip(&s.schematics) {
+            let file = C::schematic_file(*output);
+            let schematic = loaded.as_ref().unwrap_or_else(|e| panic!("{file}: {e}"));
+            for name in schematic.placeholders() {
+                assert!(
+                    name == "voltage_kind" || keys.contains(name.as_str()),
+                    "{file} uses {{{name}}}, which the page does not supply"
+                );
+            }
+        }
     }
 
     #[test]

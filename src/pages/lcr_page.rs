@@ -31,6 +31,9 @@ impl Circuit for LcrPage {
             LcrInput::default().inductance_h
         })
         .scale(1.0e-3),
+        FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
+            LcrInput::default().winding_ohm
+        }),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (µF)", || {
             LcrInput::default().capacitance_f
         })
@@ -63,8 +66,7 @@ impl Circuit for LcrPage {
         LcrInput {
             voltage_rms: f.get("voltage"),
             resistance_ohm: f.get("resistance"),
-            // This page has no winding-resistance field (the RL page does).
-            winding_ohm: LcrInput::default().winding_ohm,
+            winding_ohm: f.get("winding"),
             inductance_h: f.get("inductance"),
             capacitance_f: f.get("capacitance"),
             output,

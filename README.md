@@ -33,7 +33,7 @@ serde_json 1.0.157
 rfd 0.18
 open 5
 
-schematic_tool.py in assets/ is for editing the custom JSON format used for rendering schematic diagrams.
+The schematic drawings are assembled from the artwork and JSON layouts in `assets/`, which are compiled into the program. `cargo run --bin schematic_tool` is a live editor, checker and SVG exporter for those layouts (see [assets/assets_README.md](assets/assets_README.md)).
 
 ## Features
 
@@ -62,24 +62,23 @@ cargo test
 ```text
 src/
   main.rs         Iced app state, navigation and message routing
-  calculator.rs   Pure RC filter mathematics and validation
-  rl.rs           Pure RL filter model
-  lcr.rs          Pure series LCR model
-  coupled.rs      Pure AC-coupled, DC-biased network model
-  colorcode.rs    Four-band resistor colour code
-  units.rs        Voltage representations and number parsing
+  lib.rs          Library half of the package (the schematic assembler)
+  model/          Pure circuit maths: rc, rl, lcr, coupled, colorcode, units
   plot.rs         Interactive Bode plot (canvas)
-  schematic.rs    Builds schematic SVGs from component artwork and a JSON layout
+  schematic/      Builds schematic SVGs from component artwork and a JSON layout
+                  (assets, config, svg, geometry); one implementation, used by the app
+                  and by schematic_tool
   netlist.rs      SPICE netlists built from the calculator values
   simulator/      QSPICE link: protocol session, and the Windows message window
   qspice.rs       Detects a local QSPICE install
   ui.rs           Widgets shared by every page
-  pages/          One module per screen (calculators, practice, problem sets, home)
-  practice/       Pure practice logic: generators, grading, CSV problem sets
+  pages/          One *_page.rs module per screen (calculators, practice, problem sets, home)
+  practice/       Pure practice logic: *_problem.rs generators, grading, CSV (csv.rs,
+                  problem_set/ for the problem set file format)
+  bin/            schematic_tool: live editor, checker and SVG export for the layouts
 assets/
-  components/     Component SVG artwork, see components/README.md
-  schematics/     JSON schematic layouts
-  schematic_tool.py   Editor for the schematic JSON format
+  components/     Component SVG artwork, see components/README.md (compiled in)
+  schematics/     JSON schematic layouts (compiled in)
   assets_README.md
 problem_sets.md   Problem set CSV format
 ```

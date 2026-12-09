@@ -4,7 +4,7 @@ mod pages;
 mod plot;
 mod practice;
 mod qspice;
-mod schematic;
+pub use rc_filter_lab::schematic;
 mod simulator;
 mod ui;
 

@@ -46,4 +46,3 @@ jobs:
       - run: cargo test --all-targets
       # Every schematic layout must load and resolve all its pins.
       - run: cargo run --bin schematic_tool -- check
-        if: hashFiles('src/bin/schematic_tool.rs') != ''
