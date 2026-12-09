@@ -1,10 +1,10 @@
 //! Problem sets: a batch of problems worked one after another, opened from a CSV file or made
 //! on the spot, and saved again blank (to hand out), with answers (to keep or hand in) or with
-//! the answer key. The file format and all its rules live in `practice/batch.rs`; each problem
+//! the answer key. The file format and all its rules live in `practice/problem_set/`; each problem
 //! is drawn and graded by the same pages as single practice (`worksheet`, `color_practice_page`).
 use super::worksheet_page::{Tally, GREEN};
 use super::{color_practice_page, worksheet_page as worksheet};
-use crate::practice::batch::{self, Circuit, Entry, Export, Problem};
+use crate::practice::problem_set::{self, Circuit, Entry, Export, Problem};
 use crate::practice::{csv, Rng};
 use crate::ui::ERROR_RED;
 use crate::{Message, Page};
@@ -222,7 +222,7 @@ impl State {
                     Scope::Mixed => None,
                     Scope::Only(c) => Some(c),
                 };
-                let entries = batch::generate(only, self.count, &mut self.rng);
+                let entries = problem_set::generate(only, self.count, &mut self.rng);
                 let n = entries.len();
                 self.load(entries, "problem-set");
                 self.say(format!("Made {n} new problems."), vec![], false);
@@ -232,7 +232,7 @@ impl State {
             }
             Msg::Opened(Ok(None)) | Msg::Saved(Ok(None)) => {}
             Msg::Opened(Err(e)) => self.say("The file could not be opened.".into(), vec![e], true),
-            Msg::Opened(Ok(Some((name, text)))) => match batch::import(&text) {
+            Msg::Opened(Ok(Some((name, text)))) => match problem_set::import(&text) {
                 Ok(done) => {
                     let n = done.entries.len();
                     let notes: Vec<String> = done.warnings.iter().map(|w| w.to_string()).collect();
@@ -259,7 +259,7 @@ impl State {
                     _ => "-to-solve",
                 };
                 let file = format!("{}{suffix}.csv", self.name.trim_end_matches(suffix));
-                let text = batch::export(&self.entries(), opts);
+                let text = problem_set::export(&self.entries(), opts);
                 return Task::perform(save_dialog(file, text), |r| Message::Set(Msg::Saved(r)));
             }
             Msg::Saved(Ok(Some(path))) => self.say(format!("Saved to {path}."), vec![], false),
@@ -492,7 +492,7 @@ pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Message> {
 #[allow(unused_must_use)] // the tests call `update` and ignore the file-window Task
 mod tests {
     use super::*;
-    use crate::practice::batch::Kind;
+    use crate::practice::problem_set::Kind;
 
     fn made(n: usize, scope: Scope) -> State {
         let mut s = State::new();
@@ -574,7 +574,7 @@ mod tests {
                 s.update(Msg::Color(color_practice_page::Msg::Submit(0)));
             }
         }
-        let text = batch::export(&s.entries(), Export::WITH_ANSWERS);
+        let text = problem_set::export(&s.entries(), Export::WITH_ANSWERS);
         assert_eq!(text.matches(",correct").count(), 10);
 
         let mut t = State::new();
@@ -614,7 +614,7 @@ mod tests {
         let mut t = State::new();
         t.update(Msg::Opened(Ok(Some((
             "c".into(),
-            batch::export(&e, Export::WITH_ANSWERS),
+            problem_set::export(&e, Export::WITH_ANSWERS),
         )))));
         assert_eq!(t.entries()[0].answers, e[0].answers);
         assert_eq!(t.slots[0].tally().correct, 1);

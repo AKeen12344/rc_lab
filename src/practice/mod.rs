@@ -5,11 +5,11 @@
 //! sections. Every right answer comes from the same model the calculators use, so practice can
 //! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
 //! worksheet, so a new circuit only needs a new generator.
-pub mod batch;
 pub mod color_problem;
 pub mod coupled_problem;
 pub mod csv;
 pub mod lcr_problem;
+pub mod problem_set;
 pub mod rc_problem;
 pub mod rl_problem;
 
