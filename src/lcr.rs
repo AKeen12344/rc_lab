@@ -170,7 +170,10 @@ mod tests {
 
     /// The textbook inductor: no winding resistance.
     fn ideal() -> LcrInput {
-        LcrInput { winding_ohm: 0.0, ..LcrInput::default() }
+        LcrInput {
+            winding_ohm: 0.0,
+            ..LcrInput::default()
+        }
     }
 
     #[test]
@@ -188,20 +191,29 @@ mod tests {
 
     #[test]
     fn low_pass_gain_equals_q_at_resonance() {
-        let f = LcrInput { output: LcrOutput::LowPass, ..LcrInput::default() };
+        let f = LcrInput {
+            output: LcrOutput::LowPass,
+            ..LcrInput::default()
+        };
         assert!((f.magnitude(f.resonant_hz()) - f.q_factor()).abs() < 1e-9);
     }
 
     #[test]
     fn band_stop_nulls_at_resonance() {
-        let f = LcrInput { output: LcrOutput::BandStop, ..ideal() };
+        let f = LcrInput {
+            output: LcrOutput::BandStop,
+            ..ideal()
+        };
         assert!(f.magnitude(f.resonant_hz()) < 1e-6);
     }
 
     #[test]
     fn winding_resistance_lowers_q_and_widens_bandwidth() {
         let ideal = ideal();
-        let lossy = LcrInput { winding_ohm: 10.0, ..ideal };
+        let lossy = LcrInput {
+            winding_ohm: 10.0,
+            ..ideal
+        };
         assert!((lossy.q_factor() - ideal.q_factor() / 2.0).abs() < 1e-9);
         assert!((lossy.bandwidth_hz() - 2.0 * ideal.bandwidth_hz()).abs() < 1e-9);
         // Resonant frequency does not depend on resistance.
@@ -210,7 +222,10 @@ mod tests {
 
     #[test]
     fn band_pass_peak_drops_to_r_over_r_plus_rw() {
-        let f = LcrInput { winding_ohm: 10.0, ..LcrInput::default() };
+        let f = LcrInput {
+            winding_ohm: 10.0,
+            ..LcrInput::default()
+        };
         assert!((f.magnitude(f.resonant_hz()) - 0.5).abs() < 1e-9);
     }
 

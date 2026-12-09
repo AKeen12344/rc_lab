@@ -18,18 +18,14 @@ use std::{collections::HashMap, fs, path::PathBuf};
 pub fn schematic_dir() -> PathBuf {
     std::env::var_os("RC_LAB_SCHEMATICS")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/schematics"))
-        })
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/schematics")))
 }
 
 /// Folder that holds the component artwork (SVG).
 pub fn components_dir() -> PathBuf {
     std::env::var_os("RC_LAB_COMPONENTS")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/components"))
-        })
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/components")))
 }
 
 /// Read `name` from the first folder that has it. The error names every folder tried.
@@ -39,8 +35,14 @@ fn read_first(name: &str, dirs: &[PathBuf]) -> Result<String, String> {
             return Ok(text);
         }
     }
-    let tried: Vec<String> = dirs.iter().map(|d| d.join(name).display().to_string()).collect();
-    Err(format!("cannot read component {name}; looked in {}", tried.join(" and ")))
+    let tried: Vec<String> = dirs
+        .iter()
+        .map(|d| d.join(name).display().to_string())
+        .collect();
+    Err(format!(
+        "cannot read component {name}; looked in {}",
+        tried.join(" and ")
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -240,13 +242,24 @@ fn parse_component(src: &str) -> Result<Loaded, String> {
         (n.len() == 4).then(|| (n[0], n[1], n[2], n[3]))
     });
     let view_box = from_view_box
-        .or_else(|| Some((0.0, 0.0, num_attr(&tag, "width")?, num_attr(&tag, "height")?)))
+        .or_else(|| {
+            Some((
+                0.0,
+                0.0,
+                num_attr(&tag, "width")?,
+                num_attr(&tag, "height")?,
+            ))
+        })
         .ok_or("needs a viewBox (or width and height) on the root <svg>")?;
 
     if !(view_box.2 > 0.0 && view_box.3 > 0.0) {
         return Err("viewBox width and height must be greater than zero".into());
     }
-    Ok(Loaded { inner, view_box, namespaces: namespace_decls(&tag) })
+    Ok(Loaded {
+        inner,
+        view_box,
+        namespaces: namespace_decls(&tag),
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +378,10 @@ fn recolor(src: &str, main: &str, bg: &str) -> String {
     while i < s.len() {
         let rest = &s[i..];
         if rest.starts_with('#') {
-            let n = rest[1..].bytes().take_while(|b| b.is_ascii_hexdigit()).count();
+            let n = rest[1..]
+                .bytes()
+                .take_while(|b| b.is_ascii_hexdigit())
+                .count();
             if n == 3 || n == 6 {
                 let h = &rest[1..1 + n];
                 let ch = |k: usize| -> u8 {
@@ -474,7 +490,10 @@ impl Schematic {
         let mut files = HashMap::new();
         for c in &cfg.components {
             if !(c.scale.is_finite() && c.scale > 0.0) {
-                return Err(format!("component '{}': scale must be greater than zero", c.id));
+                return Err(format!(
+                    "component '{}': scale must be greater than zero",
+                    c.id
+                ));
             }
             if !files.contains_key(&c.file) {
                 let src = read(&c.file)?;
@@ -519,9 +538,8 @@ impl Schematic {
                 let comp = placed
                     .get(id)
                     .ok_or_else(|| format!("'{s}': no component with id '{id}'"))?;
-                comp.pin(pin).ok_or_else(|| {
-                    format!("'{s}': pin must be left, right, top or bottom")
-                })
+                comp.pin(pin)
+                    .ok_or_else(|| format!("'{s}': pin must be left, right, top or bottom"))
             }
         }
     }
@@ -692,7 +710,13 @@ mod tests {
 
     #[test]
     fn rotated_pins_follow_rotation() {
-        let p = Placed { cx: 100.0, cy: 100.0, half_w: 20.0, half_h: 5.0, rotate_deg: 90.0 };
+        let p = Placed {
+            cx: 100.0,
+            cy: 100.0,
+            half_w: 20.0,
+            half_h: 5.0,
+            rotate_deg: 90.0,
+        };
         let (x, y) = p.pin("left").unwrap();
         assert!((x - 100.0).abs() < 1e-9 && (y - 80.0).abs() < 1e-9);
     }
@@ -751,7 +775,10 @@ mod tests {
 
     #[test]
     fn diagonal_wires_get_an_elbow() {
-        assert_eq!(route(&[(0.0, 0.0), (10.0, 5.0)]), "M 0.00 0.00 L 10.00 0.00 L 10.00 5.00");
+        assert_eq!(
+            route(&[(0.0, 0.0), (10.0, 5.0)]),
+            "M 0.00 0.00 L 10.00 0.00 L 10.00 5.00"
+        );
     }
 
     #[test]
@@ -771,14 +798,18 @@ mod tests {
         assert_eq!(read_first("old.svg", &dirs).unwrap(), "OLD");
         assert_eq!(read_first("both.svg", &dirs).unwrap(), "FROM COMPONENTS");
         let err = read_first("gone.svg", &dirs).unwrap_err();
-        assert!(err.contains("gone.svg") && err.contains("components") && err.contains("schematics"));
+        assert!(
+            err.contains("gone.svg") && err.contains("components") && err.contains("schematics")
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn default_folders_are_siblings_under_assets() {
         let (c, s) = (components_dir(), schematic_dir());
-        if std::env::var_os("RC_LAB_COMPONENTS").is_none() && std::env::var_os("RC_LAB_SCHEMATICS").is_none() {
+        if std::env::var_os("RC_LAB_COMPONENTS").is_none()
+            && std::env::var_os("RC_LAB_SCHEMATICS").is_none()
+        {
             assert!(c.ends_with("assets/components") && s.ends_with("assets/schematics"));
             assert_eq!(c.parent(), s.parent());
         }
@@ -853,7 +884,10 @@ mod tests {
             "http://www.inkscape.org/namespaces/inkscape".into()
         )));
         // A plain file declares none.
-        assert!(parse_component(PLAIN_TERMINAL).unwrap().namespaces.is_empty());
+        assert!(parse_component(PLAIN_TERMINAL)
+            .unwrap()
+            .namespaces
+            .is_empty());
         assert!(namespace_decls(r#"<svg xmlns:a='x' xmlns:b="y" xmlns="z""#).len() == 2);
     }
 
@@ -861,7 +895,9 @@ mod tests {
     fn an_inkscape_saved_part_declares_its_prefixes_on_the_root() {
         let svg = render_terminal(INKSCAPE_TERMINAL);
         let root = &svg[..svg.find('>').unwrap()];
-        assert!(root.contains(r#"xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd""#));
+        assert!(
+            root.contains(r#"xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd""#)
+        );
         assert!(root.contains(r#"xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape""#));
         // The plain file needs nothing extra.
         let plain = render_terminal(PLAIN_TERMINAL);

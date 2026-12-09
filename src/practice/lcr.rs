@@ -29,7 +29,11 @@ fn components(rng: &mut Rng, span: Span) -> (f64, f64, f64, f64) {
     (0..5000)
         .find_map(|_| {
             let l = inductor(rng);
-            let (c, r, rw) = (capacitor(rng), resistor(rng, 0..=3), winding_resistance(rng, l));
+            let (c, r, rw) = (
+                capacitor(rng),
+                resistor(rng, 0..=3),
+                winding_resistance(rng, l),
+            );
             let probe = LcrInput {
                 resistance_ohm: r,
                 inductance_h: l,
@@ -40,7 +44,13 @@ fn components(rng: &mut Rng, span: Span) -> (f64, f64, f64, f64) {
             (range.contains(&probe.resonant_hz()) && Q_RANGE.contains(&probe.q_factor()))
                 .then_some((l, c, r, rw))
         })
-        .unwrap_or_else(|| FALLBACKS.iter().find(|(s, _)| *s == span).expect("both spans").1)
+        .unwrap_or_else(|| {
+            FALLBACKS
+                .iter()
+                .find(|(s, _)| *s == span)
+                .expect("both spans")
+                .1
+        })
 }
 
 pub fn setup(rng: &mut Rng) -> Setup {
@@ -60,13 +70,21 @@ pub fn setup(rng: &mut Rng) -> Setup {
         .map(|_| round_sig(rng.log_uniform(f0 / 4.0, f0 * 4.0), 3))
         .find(|f| (f / f0 - 1.0).abs() > 0.02)
         .unwrap_or_else(|| round_sig(f0 * 2.0, 3));
-    Setup { input, frequency_hz, span }
+    Setup {
+        input,
+        frequency_hz,
+        span,
+    }
 }
 
 pub fn sheet(s: &Setup) -> Worksheet {
     let input = s.input;
     let f0 = input.resonant_hz();
-    let at = |hz: f64| input.operating_point(hz).expect("generated problems are valid");
+    let at = |hz: f64| {
+        input
+            .operating_point(hz)
+            .expect("generated problems are valid")
+    };
     let xl = |hz: f64| inductor_reactance(input.inductance_h, hz);
     let xc = |hz: f64| capacitor_reactance(input.capacitance_f, hz);
 
@@ -81,7 +99,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 si(input.inductance_h, "H"),
                 si(input.capacitance_f, "F")
             ),
-            format!("Inductor winding resistance Rw = {}", si(input.winding_ohm, "Ω")),
+            format!(
+                "Inductor winding resistance Rw = {}",
+                si(input.winding_ohm, "Ω")
+            ),
             format!("Vin = {} RMS", si(input.voltage_rms, "V")),
         ],
         Drawing {
@@ -154,7 +175,11 @@ mod tests {
             s.input.validate().unwrap();
             assert!(s.input.winding_ohm > 0.0);
             assert!(reference_range(s.span).contains(&s.input.resonant_hz()));
-            assert!(Q_RANGE.contains(&s.input.q_factor()), "Q {}", s.input.q_factor());
+            assert!(
+                Q_RANGE.contains(&s.input.q_factor()),
+                "Q {}",
+                s.input.q_factor()
+            );
             let f0 = s.input.resonant_hz();
             assert!((s.frequency_hz / f0 - 1.0).abs() > 0.02);
             assert!(s.frequency_hz >= f0 / 4.1 && s.frequency_hz <= f0 * 4.1);

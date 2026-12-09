@@ -1,9 +1,7 @@
 //! Landing page, calculator menu, placeholder screens and the QSPICE status button.
 use crate::{App, Message, Page};
 use iced::{
-    widget::{
-        button, column, container, pick_list, row, stack, text, tooltip, Column, Row, Space,
-    },
+    widget::{button, column, container, pick_list, row, stack, text, tooltip, Column, Row, Space},
     Alignment, Element, Fill, Length, Theme,
 };
 
@@ -95,7 +93,11 @@ const PRACTICE_ITEMS: [MenuItem; 6] = [
     ("Sets", "Open, make and save batches", Page::PracticeSet),
 ];
 
-fn menu_tile(title: &'static str, subtitle: &'static str, target: Page) -> Element<'static, Message> {
+fn menu_tile(
+    title: &'static str,
+    subtitle: &'static str,
+    target: Page,
+) -> Element<'static, Message> {
     let label = column![text(title).size(34), text(subtitle).size(13)]
         .spacing(8)
         .align_x(Alignment::Center)

@@ -83,7 +83,11 @@ impl State {
     /// chosen (by name; empty if not chosen yet).
     pub fn answers(&self) -> Vec<String> {
         let mut all: Vec<String> = self.answers.to_vec();
-        all.extend(self.picks.iter().map(|c| c.map(|c| c.name().to_owned()).unwrap_or_default()));
+        all.extend(
+            self.picks
+                .iter()
+                .map(|c| c.map(|c| c.name().to_owned()).unwrap_or_default()),
+        );
         all
     }
 
@@ -97,7 +101,11 @@ impl State {
             self.picks[band] = saved.get(READ + band).and_then(|t| BandColor::from_name(t));
         }
         let filled = |s: &State, i: usize| {
-            if i < READ { !s.answers[i].trim().is_empty() } else { s.picks[i - READ].is_some() }
+            if i < READ {
+                !s.answers[i].trim().is_empty()
+            } else {
+                s.picks[i - READ].is_some()
+            }
         };
         let last = (0..COUNT).rev().find(|&i| filled(self, i));
         self.unlocked = last.map_or(1, |i| (i + 2).min(COUNT)).max(1);
@@ -167,7 +175,10 @@ impl State {
                 }
             }
             Msg::NewProblem => {
-                let (rng, wrap) = (std::mem::replace(&mut self.rng, Rng::from_clock()), self.wrap);
+                let (rng, wrap) = (
+                    std::mem::replace(&mut self.rng, Rng::from_clock()),
+                    self.wrap,
+                );
                 let mut fresh = Self::with(rng);
                 fresh.wrap = wrap;
                 *self = fresh;
@@ -190,9 +201,13 @@ fn mark(verdict: Verdict) -> (&'static str, iced::Color) {
 }
 
 fn label<'a>(s: &'static str, open: bool) -> Element<'a, Message> {
-    container(text(s).size(12).style(if open { text::base } else { text::secondary }))
-        .width(Length::Fixed(LABEL_WIDTH - 12.0))
-        .into()
+    container(
+        text(s)
+            .size(12)
+            .style(if open { text::base } else { text::secondary }),
+    )
+    .width(Length::Fixed(LABEL_WIDTH - 12.0))
+    .into()
 }
 
 fn number_row<'a>(state: &'a State, i: usize) -> Element<'a, Message> {
@@ -230,7 +245,9 @@ fn pick_row<'a>(state: &'a State, band: usize) -> Element<'a, Message> {
         _ => BandColor::TOLERANCES,
     };
     let control: Element<'a, Message> = if open {
-        pick_list(options, state.picks[band], move |c| wrap(Msg::Pick(band, c)))
+        pick_list(options, state.picks[band], move |c| {
+            wrap(Msg::Pick(band, c))
+        })
         .placeholder("Choose…")
         .text_size(13)
         .padding(6)
@@ -303,7 +320,13 @@ pub fn view_with<'a>(
     }
     side = side
         .push(text("2 · CHOOSE THE BANDS").size(17))
-        .push(text(format!("GIVEN  Resistor B: {}", describe(state.problem.choose))).size(14))
+        .push(
+            text(format!(
+                "GIVEN  Resistor B: {}",
+                describe(state.problem.choose)
+            ))
+            .size(14),
+        )
         .push(
             text("Pick the four bands, left to right. The drawing follows your choices.")
                 .size(12)
@@ -326,13 +349,11 @@ pub fn view_with<'a>(
         .spacing(8)
         .into()
     });
-    side = side
-        .push(controls)
-        .push(
-            text("Press Enter to check a number. The next question opens once you've answered.")
-                .size(12)
-                .style(text::secondary),
-        );
+    side = side.push(controls).push(
+        text("Press Enter to check a number. The next question opens once you've answered.")
+            .size(12)
+            .style(text::secondary),
+    );
     let graded: Vec<Verdict> = state
         .verdicts
         .iter()
@@ -341,7 +362,13 @@ pub fn view_with<'a>(
         .collect();
     if !graded.is_empty() {
         let right = graded.iter().filter(|v| **v == Verdict::Correct).count();
-        side = side.push(text(format!("{right} of {} checked answers correct", graded.len())).size(13));
+        side = side.push(
+            text(format!(
+                "{right} of {} checked answers correct",
+                graded.len()
+            ))
+            .size(13),
+        );
     }
 
     page_shell(
@@ -430,7 +457,10 @@ mod tests {
             type_and_submit(&mut s, i, "1");
         }
         let right = s.problem.choose.as_array()[0];
-        let wrong = *BandColor::FIRST_DIGITS.iter().find(|c| **c != right).unwrap();
+        let wrong = *BandColor::FIRST_DIGITS
+            .iter()
+            .find(|c| **c != right)
+            .unwrap();
         s.update(Msg::Pick(0, wrong));
         assert_eq!(s.verdicts[READ], Verdict::Incorrect);
         assert_eq!(s.unlocked, READ + 2);
@@ -475,8 +505,13 @@ mod tests {
 
     #[test]
     fn the_given_text_names_the_colours() {
-        let b = Bands::new(BandColor::Yellow, BandColor::Violet, BandColor::Red, BandColor::Gold)
-            .unwrap();
+        let b = Bands::new(
+            BandColor::Yellow,
+            BandColor::Violet,
+            BandColor::Red,
+            BandColor::Gold,
+        )
+        .unwrap();
         assert_eq!(names(b), "Yellow, Violet, Red, Gold");
     }
 }

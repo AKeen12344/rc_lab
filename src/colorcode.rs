@@ -27,8 +27,9 @@ impl BandColor {
         Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White, Gold, Silver,
     ];
     /// Band 2: any digit.
-    pub const DIGITS: &'static [BandColor] =
-        &[Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White];
+    pub const DIGITS: &'static [BandColor] = &[
+        Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White,
+    ];
     /// Band 1: a leading zero is not a digit.
     pub const FIRST_DIGITS: &'static [BandColor] =
         &[Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White];
@@ -61,12 +62,18 @@ impl BandColor {
         if t.eq_ignore_ascii_case("gray") {
             return Some(Grey);
         }
-        Self::ALL.iter().copied().find(|c| c.name().eq_ignore_ascii_case(t))
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|c| c.name().eq_ignore_ascii_case(t))
     }
 
     /// The digit this colour stands for, if it is one of the ten digit colours.
     pub fn digit(self) -> Option<u8> {
-        Self::DIGITS.iter().position(|c| *c == self).map(|d| d as u8)
+        Self::DIGITS
+            .iter()
+            .position(|c| *c == self)
+            .map(|d| d as u8)
     }
 
     pub fn from_digit(d: u8) -> Option<Self> {
@@ -168,7 +175,12 @@ impl Bands {
         let valid = BandColor::FIRST_DIGITS.contains(&first)
             && second.digit().is_some()
             && tolerance.tolerance_percent().is_some();
-        valid.then_some(Self { first, second, multiplier, tolerance })
+        valid.then_some(Self {
+            first,
+            second,
+            multiplier,
+            tolerance,
+        })
     }
 
     pub fn as_array(self) -> [BandColor; 4] {
@@ -176,8 +188,8 @@ impl Bands {
     }
 
     pub fn resistance_ohm(self) -> f64 {
-        let digits = self.first.digit().unwrap_or(0) as f64 * 10.0
-            + self.second.digit().unwrap_or(0) as f64;
+        let digits =
+            self.first.digit().unwrap_or(0) as f64 * 10.0 + self.second.digit().unwrap_or(0) as f64;
         times_pow10(digits, self.multiplier.multiplier_exponent())
     }
 
@@ -257,7 +269,10 @@ mod tests {
         assert_eq!(r.resistance_ohm(), 4700.0);
         assert_eq!(r.tolerance_percent(), 5.0);
         assert_eq!(bands(Brown, Black, Black, Gold).resistance_ohm(), 10.0);
-        assert_eq!(bands(Orange, Orange, Orange, Gold).resistance_ohm(), 33_000.0);
+        assert_eq!(
+            bands(Orange, Orange, Orange, Gold).resistance_ohm(),
+            33_000.0
+        );
         assert_eq!(bands(Green, Blue, Gold, Silver).resistance_ohm(), 5.6);
         assert_eq!(bands(Red, Red, Silver, Gold).resistance_ohm(), 0.22);
         assert_eq!(bands(Brown, Black, Green, Brown).resistance_ohm(), 1.0e6);
@@ -324,13 +339,34 @@ mod tests {
         let e = encode(4700.0, Gold).unwrap();
         assert_eq!(e.bands, bands(Yellow, Violet, Red, Gold));
         assert!(e.exact);
-        assert_eq!(encode(10.0, Gold).unwrap().bands, bands(Brown, Black, Black, Gold));
-        assert_eq!(encode(1000.0, Red).unwrap().bands, bands(Brown, Black, Red, Red));
-        assert_eq!(encode(0.1, Gold).unwrap().bands, bands(Brown, Black, Silver, Gold));
-        assert_eq!(encode(1.0, Gold).unwrap().bands, bands(Brown, Black, Gold, Gold));
-        assert_eq!(encode(100.0, Gold).unwrap().bands, bands(Brown, Black, Brown, Gold));
-        assert_eq!(encode(1.0e6, Gold).unwrap().bands, bands(Brown, Black, Green, Gold));
-        assert_eq!(encode(2.2e6, Gold).unwrap().bands, bands(Red, Red, Green, Gold));
+        assert_eq!(
+            encode(10.0, Gold).unwrap().bands,
+            bands(Brown, Black, Black, Gold)
+        );
+        assert_eq!(
+            encode(1000.0, Red).unwrap().bands,
+            bands(Brown, Black, Red, Red)
+        );
+        assert_eq!(
+            encode(0.1, Gold).unwrap().bands,
+            bands(Brown, Black, Silver, Gold)
+        );
+        assert_eq!(
+            encode(1.0, Gold).unwrap().bands,
+            bands(Brown, Black, Gold, Gold)
+        );
+        assert_eq!(
+            encode(100.0, Gold).unwrap().bands,
+            bands(Brown, Black, Brown, Gold)
+        );
+        assert_eq!(
+            encode(1.0e6, Gold).unwrap().bands,
+            bands(Brown, Black, Green, Gold)
+        );
+        assert_eq!(
+            encode(2.2e6, Gold).unwrap().bands,
+            bands(Red, Red, Green, Gold)
+        );
     }
 
     #[test]
@@ -339,7 +375,7 @@ mod tests {
         assert!(!e.exact);
         let r = e.bands.resistance_ohm();
         assert!((r - 4750.0).abs() <= 50.0, "{r}"); // nearest 2-digit value: 4.7k or 4.8k
-        // Rounding that carries into the next decade.
+                                                    // Rounding that carries into the next decade.
         let e = encode(99.7, Gold).unwrap();
         assert!(!e.exact);
         assert_eq!(e.bands.resistance_ohm(), 100.0);

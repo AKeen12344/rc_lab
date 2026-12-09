@@ -176,7 +176,13 @@ pub fn parse_si(text: &str) -> Option<Parsed> {
 /// Like [`parse_si`], but a bare number is multiplied by `unit_scale` (1e-6 for a box that
 /// shows µF). A number with a prefix or unit is already in base units and is left alone.
 pub fn parse_scaled(text: &str, unit_scale: f64) -> Option<f64> {
-    parse_si(text).map(|p| if p.suffixed { p.value } else { p.value * unit_scale })
+    parse_si(text).map(|p| {
+        if p.suffixed {
+            p.value
+        } else {
+            p.value * unit_scale
+        }
+    })
 }
 
 #[cfg(test)]
@@ -186,12 +192,19 @@ mod tests {
     #[test]
     fn one_volt_peak_conversions() {
         assert!((VoltageKind::Peak.to_rms(1.0) - 0.707_106_78).abs() < 1e-6);
-        assert!((VoltageKind::PeakToPeak.to_rms(2.0) - VoltageKind::Peak.to_rms(1.0)).abs() < 1e-12);
-        assert!((VoltageKind::Average.from_rms(VoltageKind::Peak.to_rms(1.0)) - 0.636_619_8).abs() < 1e-6);
+        assert!(
+            (VoltageKind::PeakToPeak.to_rms(2.0) - VoltageKind::Peak.to_rms(1.0)).abs() < 1e-12
+        );
+        assert!(
+            (VoltageKind::Average.from_rms(VoltageKind::Peak.to_rms(1.0)) - 0.636_619_8).abs()
+                < 1e-6
+        );
     }
 
     fn v(text: &str) -> f64 {
-        parse_si(text).unwrap_or_else(|| panic!("{text:?} should parse")).value
+        parse_si(text)
+            .unwrap_or_else(|| panic!("{text:?} should parse"))
+            .value
     }
 
     fn close(a: f64, b: f64) -> bool {
@@ -264,8 +277,8 @@ mod tests {
     #[test]
     fn rubbish_is_rejected() {
         for t in [
-            "", " ", "abc", "k", "5x", "5kk", "1e", "--5", "5..", ".", "NaN", "inf", "5 6", "5kHzz",
-            "1,5", "5mm", "5dBk",
+            "", " ", "abc", "k", "5x", "5kk", "1e", "--5", "5..", ".", "NaN", "inf", "5 6",
+            "5kHzz", "1,5", "5mm", "5dBk",
         ] {
             assert!(parse_si(t).is_none(), "{t:?} should not parse");
         }
@@ -292,7 +305,13 @@ mod tests {
     #[test]
     fn voltage_unit_switch_understands_prefixes() {
         // 500 mV RMS is 0.707107 V peak.
-        assert_eq!(convert_text("500m", VoltageKind::Rms, VoltageKind::Peak), "0.707107");
-        assert_eq!(convert_text("junk", VoltageKind::Rms, VoltageKind::Peak), "junk");
+        assert_eq!(
+            convert_text("500m", VoltageKind::Rms, VoltageKind::Peak),
+            "0.707107"
+        );
+        assert_eq!(
+            convert_text("junk", VoltageKind::Rms, VoltageKind::Peak),
+            "junk"
+        );
     }
 }

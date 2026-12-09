@@ -18,8 +18,8 @@ use iced::{window, Element, Size, Subscription, Task, Theme};
 use lcr::LcrOutput;
 use pages::calc::{self, CalcMsg, Fixed, SimUi};
 use pages::{
-    colorcode as colorcode_page, coupled as coupled_page, home, lcr as lcr_page,
-    practice_color, rc as rc_page, rl as rl_page, set, worksheet,
+    colorcode as colorcode_page, coupled as coupled_page, home, lcr as lcr_page, practice_color,
+    rc as rc_page, rl as rl_page, set, worksheet,
 };
 use rl::RlOutput;
 use std::time::{Duration, Instant};
@@ -158,7 +158,10 @@ impl App {
             (Some(s), true) => s.status(),
             (None, true) => "",
         };
-        SimUi { available: cfg!(windows) && self.qspice.is_some(), status }
+        SimUi {
+            available: cfg!(windows) && self.qspice.is_some(),
+            status,
+        }
     }
 }
 
@@ -359,7 +362,10 @@ mod simulate_tests {
     fn a_bad_input_is_reported_as_the_reason_nothing_ran() {
         let mut app = App::default();
         let _ = update(&mut app, Message::Rc(CalcMsg::Field(2, "abc".into())));
-        let _ = update(&mut app, Message::Rc(CalcMsg::Simulate(netlist::Analysis::Ac)));
+        let _ = update(
+            &mut app,
+            Message::Rc(CalcMsg::Simulate(netlist::Analysis::Ac)),
+        );
         assert_eq!(app.sim_ui().status, "Resistance must be a valid number");
     }
 
@@ -367,7 +373,12 @@ mod simulate_tests {
     fn every_page_builds_a_netlist_for_both_analyses() {
         let app = App::default();
         for a in [netlist::Analysis::Ac, netlist::Analysis::Transient] {
-            for n in [app.rc.netlist(a), app.rl.netlist(a), app.lcr.netlist(a), app.coupled.netlist(a)] {
+            for n in [
+                app.rc.netlist(a),
+                app.rl.netlist(a),
+                app.lcr.netlist(a),
+                app.coupled.netlist(a),
+            ] {
                 let n = n.unwrap();
                 assert!(n.contains(".plot v(Vout)") && n.ends_with(".end\n"));
             }

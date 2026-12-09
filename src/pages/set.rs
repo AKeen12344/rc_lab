@@ -104,13 +104,18 @@ impl Slot {
                 Ui::Sheet(s)
             }
             None => {
-                let Problem::Color(p) = entry.problem else { unreachable!("only colour problems have no worksheet") };
+                let Problem::Color(p) = entry.problem else {
+                    unreachable!("only colour problems have no worksheet")
+                };
                 let mut s = practice_color::State::for_problem(p, color_msg);
                 s.restore(&entry.answers);
                 Ui::Color(s)
             }
         };
-        Self { problem: entry.problem, ui }
+        Self {
+            problem: entry.problem,
+            ui,
+        }
     }
 
     fn entry(&self) -> Entry {
@@ -118,7 +123,10 @@ impl Slot {
             Ui::Sheet(s) => s.answers().to_vec(),
             Ui::Color(s) => s.answers(),
         };
-        Entry { problem: self.problem, answers }
+        Entry {
+            problem: self.problem,
+            answers,
+        }
     }
 
     fn tally(&self) -> Tally {
@@ -179,18 +187,28 @@ impl State {
         if more > 0 {
             lines.push(format!("…and {more} more."));
         }
-        self.status = Some(Status { headline, lines, error });
+        self.status = Some(Status {
+            headline,
+            lines,
+            error,
+        });
     }
 
     pub fn update(&mut self, msg: Msg) -> Task<Message> {
         match msg {
             Msg::Sheet(m) => {
-                if let Some(Slot { ui: Ui::Sheet(s), .. }) = self.slots.get_mut(self.current) {
+                if let Some(Slot {
+                    ui: Ui::Sheet(s), ..
+                }) = self.slots.get_mut(self.current)
+                {
                     s.update(m);
                 }
             }
             Msg::Color(m) => {
-                if let Some(Slot { ui: Ui::Color(s), .. }) = self.slots.get_mut(self.current) {
+                if let Some(Slot {
+                    ui: Ui::Color(s), ..
+                }) = self.slots.get_mut(self.current)
+                {
                     s.update(m);
                 }
             }
@@ -270,7 +288,10 @@ async fn open_dialog() -> Result<Option<(String, String)>, String> {
         return Ok(None);
     };
     let name = file.file_name();
-    let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem).to_owned();
+    let stem = name
+        .rsplit_once('.')
+        .map_or(name.as_str(), |(stem, _)| stem)
+        .to_owned();
     Ok(Some((stem, csv::decode(&file.read().await))))
 }
 
@@ -284,7 +305,9 @@ async fn save_dialog(file_name: String, text: String) -> Result<Option<String>, 
     else {
         return Ok(None);
     };
-    file.write(text.as_bytes()).await.map_err(|e| e.to_string())?;
+    file.write(text.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(Some(file.path().display().to_string()))
 }
 
@@ -325,8 +348,10 @@ fn setup_view<'a>(state: &'a State) -> Element<'a, Message> {
         Space::new().height(6),
         text("Make a new set").size(17),
         row![
-            pick_list(Scope::ALL, Some(state.scope), |s| Message::Set(Msg::Scope(s)))
-                .width(Length::Fixed(200.0)),
+            pick_list(Scope::ALL, Some(state.scope), |s| Message::Set(Msg::Scope(
+                s
+            )))
+            .width(Length::Fixed(200.0)),
             pick_list(COUNTS, Some(state.count), |n| Message::Set(Msg::Count(n)))
                 .width(Length::Fixed(70.0)),
             text("problems").size(13),
@@ -365,23 +390,38 @@ fn nav<'a>(state: &'a State) -> Element<'a, Message> {
         .enumerate()
         .map(|(i, s)| {
             let t = s.tally();
-            let progress = if t.graded == 0 { String::new() } else { format!(" · {}/{}", t.correct, t.total) };
-            Jump { index: i, label: format!("{} · {}{progress}", i + 1, s.problem.circuit().name()) }
+            let progress = if t.graded == 0 {
+                String::new()
+            } else {
+                format!(" · {}/{}", t.correct, t.total)
+            };
+            Jump {
+                index: i,
+                label: format!("{} · {}{progress}", i + 1, s.problem.circuit().name()),
+            }
         })
         .collect();
     let here = jumps[state.current].clone();
 
-    let all = state.slots.iter().map(Slot::tally).fold(Tally::default(), |a, t| Tally {
-        correct: a.correct + t.correct,
-        graded: a.graded + t.graded,
-        total: a.total + t.total,
-    });
+    let all = state
+        .slots
+        .iter()
+        .map(Slot::tally)
+        .fold(Tally::default(), |a, t| Tally {
+            correct: a.correct + t.correct,
+            graded: a.graded + t.graded,
+            total: a.total + t.total,
+        });
 
     let mut c = column![
         row![
-            button("◀").style(button::secondary).on_press_maybe((state.current > 0).then_some(Message::Set(Msg::Prev))),
+            button("◀")
+                .style(button::secondary)
+                .on_press_maybe((state.current > 0).then_some(Message::Set(Msg::Prev))),
             pick_list(jumps, Some(here), |j| Message::Set(Msg::Go(j.index))).width(Fill),
-            button("▶").style(button::secondary).on_press_maybe((state.current + 1 < n).then_some(Message::Set(Msg::Next))),
+            button("▶")
+                .style(button::secondary)
+                .on_press_maybe((state.current + 1 < n).then_some(Message::Set(Msg::Next))),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -408,16 +448,24 @@ fn controls<'a>(state: &'a State) -> Element<'a, Message> {
         Ui::Color(_) => Message::Set(Msg::Color(practice_color::Msg::Check)),
     };
     let small = |label: &'static str, opts: Export| {
-        button(text(label).size(12)).style(button::secondary).on_press(Message::Set(Msg::Save(opts)))
+        button(text(label).size(12))
+            .style(button::secondary)
+            .on_press(Message::Set(Msg::Save(opts)))
     };
     column![
         row![
             button("Check answers").on_press(check),
-            button("Close set").style(button::secondary).on_press(Message::Set(Msg::Close)),
-            button("Back").style(button::secondary).on_press(Message::Navigate(Page::PracticeMenu)),
+            button("Close set")
+                .style(button::secondary)
+                .on_press(Message::Set(Msg::Close)),
+            button("Back")
+                .style(button::secondary)
+                .on_press(Message::Navigate(Page::PracticeMenu)),
         ]
         .spacing(8),
-        text("Save this set as a CSV file:").size(12).style(text::secondary),
+        text("Save this set as a CSV file:")
+            .size(12)
+            .style(text::secondary),
         row![
             small("To solve", Export::BLANK),
             small("With my answers", Export::WITH_ANSWERS),
@@ -537,7 +585,12 @@ mod tests {
             assert_eq!(slot.tally().correct, 1);
             assert_eq!(slot.tally().graded, 1);
         }
-        assert!(t.status.as_ref().unwrap().headline.contains("Opened 10 problems from week3"));
+        assert!(t
+            .status
+            .as_ref()
+            .unwrap()
+            .headline
+            .contains("Opened 10 problems from week3"));
         assert!(!t.status.as_ref().unwrap().error);
     }
 
@@ -552,12 +605,17 @@ mod tests {
             s.update(Msg::Color(practice_color::Msg::Answer(i, "1".into())));
             s.update(Msg::Color(practice_color::Msg::Submit(i)));
         }
-        let Kind::Band(c) = lines[4].kind else { panic!() };
+        let Kind::Band(c) = lines[4].kind else {
+            panic!()
+        };
         s.update(Msg::Color(practice_color::Msg::Pick(0, c)));
         let e = s.entries();
         assert_eq!(e[0].answers[4], right);
         let mut t = State::new();
-        t.update(Msg::Opened(Ok(Some(("c".into(), batch::export(&e, Export::WITH_ANSWERS))))));
+        t.update(Msg::Opened(Ok(Some((
+            "c".into(),
+            batch::export(&e, Export::WITH_ANSWERS),
+        )))));
         assert_eq!(t.entries()[0].answers, e[0].answers);
         assert_eq!(t.slots[0].tally().correct, 1);
     }

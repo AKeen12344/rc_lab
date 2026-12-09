@@ -293,10 +293,19 @@ impl<C: Circuit> CalcState<C> {
     /// cycles of the entered frequency and voltage.
     pub fn netlist(&self, analysis: Analysis) -> Result<String, String> {
         let (input, frequency_hz) = self.parsed.ok_or_else(|| {
-            self.error.clone().unwrap_or_else(|| "The inputs are not valid.".into())
+            self.error
+                .clone()
+                .unwrap_or_else(|| "The inputs are not valid.".into())
         })?;
         let sweep_hz = C::model(input).sweep_hz(frequency_hz);
-        Ok(C::netlist(&input, &Plan { analysis, frequency_hz, sweep_hz }))
+        Ok(C::netlist(
+            &input,
+            &Plan {
+                analysis,
+                frequency_hz,
+                sweep_hz,
+            },
+        ))
     }
 
     fn parse_fields(&self) -> Result<Fields, String> {
@@ -460,7 +469,11 @@ pub fn view<'a, C: Circuit>(
     };
     let qspice = column![
         text("QSPICE").size(13),
-        row![run("AC sweep", Analysis::Ac), run("Waveform", Analysis::Transient)].spacing(8),
+        row![
+            run("AC sweep", Analysis::Ac),
+            run("Waveform", Analysis::Transient)
+        ]
+        .spacing(8),
         text(status).size(12).style(text::secondary),
     ]
     .spacing(6);
@@ -483,13 +496,15 @@ pub fn view<'a, C: Circuit>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::{
-        coupled::CoupledPage, lcr::LcrPage, rc::RcPage, rl::RlPage,
-    };
+    use crate::pages::{coupled::CoupledPage, lcr::LcrPage, rc::RcPage, rl::RlPage};
 
     fn healthy<C: Circuit>() {
         let s = CalcState::<C>::new();
-        assert!(s.error.is_none(), "default inputs should be valid: {:?}", s.error);
+        assert!(
+            s.error.is_none(),
+            "default inputs should be valid: {:?}",
+            s.error
+        );
         assert!(s.parsed.is_some() && s.operating_point.is_some());
         // Table sanity: unique keys, exactly one frequency and one voltage field.
         let keys: std::collections::HashSet<_> = C::FIELDS.iter().map(|f| f.key).collect();
@@ -541,7 +556,9 @@ mod tests {
             let expected = !matches!(name_of(i), "frequency" | "voltage" | "vdc");
             assert_eq!(curve(i), expected, "field {}", name_of(i));
         }
-        assert!(!CalcState::<CoupledPage>::changes_curve(&CalcMsg::Plot(PlotEvent::Hover(None))));
+        assert!(!CalcState::<CoupledPage>::changes_curve(&CalcMsg::Plot(
+            PlotEvent::Hover(None)
+        )));
         assert!(CalcState::<RcPage>::changes_curve(&CalcMsg::Output(
             crate::calculator::RcOutput::LowPass
         )));
@@ -561,7 +578,10 @@ mod tests {
     fn bad_text_reports_the_field_name_and_clears_the_plot() {
         let mut s = CalcState::<RlPage>::new();
         s.update(CalcMsg::Field(4, "abc".into())); // winding
-        assert_eq!(s.error.as_deref(), Some("Winding resistance must be a valid number"));
+        assert_eq!(
+            s.error.as_deref(),
+            Some("Winding resistance must be a valid number")
+        );
         assert!(s.parsed.is_none());
     }
 

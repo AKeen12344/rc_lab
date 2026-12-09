@@ -29,7 +29,11 @@ const EXAMPLES: [(&str, &str); 6] = [
 fn table_row<'a>(a: &'a str, b: &'a str, c: Option<&'a str>) -> Element<'a, Message> {
     let mut r = row![
         container(text(a).size(14)).width(Length::Fixed(LABEL_WIDTH)),
-        text(b).size(14).width(if c.is_some() { Length::Fixed(80.0) } else { Fill }),
+        text(b).size(14).width(if c.is_some() {
+            Length::Fixed(80.0)
+        } else {
+            Fill
+        }),
     ]
     .spacing(8);
     if let Some(c) = c {

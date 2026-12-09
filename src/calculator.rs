@@ -135,7 +135,10 @@ mod tests {
 
     #[test]
     fn low_pass_is_minus_three_db_and_minus_45_degrees_at_cutoff() {
-        let f = FilterInput { output: RcOutput::LowPass, ..FilterInput::default() };
+        let f = FilterInput {
+            output: RcOutput::LowPass,
+            ..FilterInput::default()
+        };
         let op = f.operating_point(f.cutoff_hz()).unwrap();
         assert!((op.gain_db + 3.0103).abs() < 0.01);
         assert!((op.phase_deg + 45.0).abs() < 1e-9);
@@ -143,7 +146,10 @@ mod tests {
 
     #[test]
     fn low_pass_passes_dc_and_rolls_off() {
-        let f = FilterInput { output: RcOutput::LowPass, ..FilterInput::default() };
+        let f = FilterInput {
+            output: RcOutput::LowPass,
+            ..FilterInput::default()
+        };
         assert!((f.magnitude(1e-3) - 1.0).abs() < 1e-6);
         assert!(f.magnitude(1e5) < 0.01);
         assert!(f.phase_deg(1e5) < -85.0);
@@ -153,7 +159,10 @@ mod tests {
     fn high_and_low_pass_are_power_complementary() {
         // |H_hp|² + |H_lp|² = 1 at every frequency.
         let hp = FilterInput::default();
-        let lp = FilterInput { output: RcOutput::LowPass, ..hp };
+        let lp = FilterInput {
+            output: RcOutput::LowPass,
+            ..hp
+        };
         for f in [1.0, 10.0, 1.6, 100.0, 1e4] {
             let s = hp.magnitude(f).powi(2) + lp.magnitude(f).powi(2);
             assert!((s - 1.0).abs() < 1e-12);

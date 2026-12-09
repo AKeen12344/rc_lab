@@ -367,7 +367,11 @@ mod tests {
     }
 
     fn tapped() -> CoupledInput {
-        CoupledInput { r3_ohm: 324.0, r4_ohm: 465.0, ..CoupledInput::default() }
+        CoupledInput {
+            r3_ohm: 324.0,
+            r4_ohm: 465.0,
+            ..CoupledInput::default()
+        }
     }
 
     #[test]
@@ -378,7 +382,9 @@ mod tests {
         assert!((f.low_pass_hz() - old).abs() < 1e-6 * old);
         assert!(f.zero_hz().is_none() && f.shelf_gain().is_none());
         let fc = f.low_pass_hz();
-        assert!((f.magnitude(fc) / f.passband_gain() - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.01);
+        assert!(
+            (f.magnitude(fc) / f.passband_gain() - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.01
+        );
     }
 
     #[test]
@@ -405,7 +411,10 @@ mod tests {
 
     #[test]
     fn r4_must_be_positive() {
-        let f = CoupledInput { r4_ohm: 0.0, ..CoupledInput::default() };
+        let f = CoupledInput {
+            r4_ohm: 0.0,
+            ..CoupledInput::default()
+        };
         assert!(f.validate().is_err());
     }
 

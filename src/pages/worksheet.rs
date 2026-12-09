@@ -56,7 +56,12 @@ impl State {
         Self::build(rng, sheet, Some(generate), wrap)
     }
 
-    fn build(rng: Rng, sheet: Worksheet, generate: Option<Generator>, wrap: fn(Msg) -> Message) -> Self {
+    fn build(
+        rng: Rng,
+        sheet: Worksheet,
+        generate: Option<Generator>,
+        wrap: fn(Msg) -> Message,
+    ) -> Self {
         let mut state = Self {
             rng,
             generate,
@@ -166,8 +171,15 @@ pub struct Tally {
 impl Tally {
     pub(super) fn of(verdicts: &[Verdict]) -> Self {
         let correct = verdicts.iter().filter(|v| **v == Verdict::Correct).count();
-        let wrong = verdicts.iter().filter(|v| **v == Verdict::Incorrect).count();
-        Self { correct, graded: correct + wrong, total: verdicts.len() }
+        let wrong = verdicts
+            .iter()
+            .filter(|v| **v == Verdict::Incorrect)
+            .count();
+        Self {
+            correct,
+            graded: correct + wrong,
+            total: verdicts.len(),
+        }
     }
 }
 
@@ -383,13 +395,11 @@ pub fn view_with<'a>(
         .spacing(8)
         .into()
     });
-    side = side
-        .push(controls)
-        .push(
-            text("Press Enter to check an answer. The next question opens once you've answered.")
-                .size(12)
-                .style(text::secondary),
-        );
+    side = side.push(controls).push(
+        text("Press Enter to check an answer. The next question opens once you've answered.")
+            .size(12)
+            .style(text::secondary),
+    );
     let graded: Vec<Verdict> = state
         .verdicts
         .iter()
@@ -398,7 +408,13 @@ pub fn view_with<'a>(
         .collect();
     if !graded.is_empty() {
         let right = graded.iter().filter(|v| **v == Verdict::Correct).count();
-        side = side.push(text(format!("{right} of {} checked answers correct", graded.len())).size(13));
+        side = side.push(
+            text(format!(
+                "{right} of {} checked answers correct",
+                graded.len()
+            ))
+            .size(13),
+        );
     }
 
     page_shell(
@@ -415,7 +431,8 @@ mod tests {
     use super::*;
     use crate::practice::{coupled, lcr, rc, rl};
 
-    const GENERATORS: [Generator; 4] = [rc::generate, rl::generate, lcr::generate, coupled::generate];
+    const GENERATORS: [Generator; 4] =
+        [rc::generate, rl::generate, lcr::generate, coupled::generate];
 
     fn state_for(generate: Generator) -> State {
         State::with(Rng::from_seed(1), generate, Message::PracticeRc)
@@ -498,7 +515,12 @@ mod tests {
                 let right = exact(&s, i);
                 answer(&mut s, i, &right);
                 s.update(Msg::Submit(i));
-                assert_eq!(s.verdicts[i], Verdict::Correct, "{}", s.sheet.questions[i].label);
+                assert_eq!(
+                    s.verdicts[i],
+                    Verdict::Correct,
+                    "{}",
+                    s.sheet.questions[i].label
+                );
             }
             assert_eq!(s.unlocked, s.sheet.questions.len());
         }
@@ -571,7 +593,14 @@ mod tests {
             assert_eq!(s.verdicts[3], Verdict::Invalid);
             // Open through the last answer and one more; later boxes stay locked.
             assert_eq!(s.unlocked, 5);
-            assert_eq!(s.tally(), Tally { correct: 1, graded: 2, total: n });
+            assert_eq!(
+                s.tally(),
+                Tally {
+                    correct: 1,
+                    graded: 2,
+                    total: n
+                }
+            );
         }
     }
 
@@ -599,10 +628,16 @@ mod tests {
         assert_eq!(m([Correct, Incorrect, Correct]), "Xc ✅  Gain ❌  Phase ✅");
         assert_eq!(m([Incorrect, Blank, Blank]), "Xc ❌");
         assert_eq!(m([Blank, Blank, Blank]), "");
-        assert_eq!(row_mark(&names, &[Invalid, Correct, Blank]).0, "Not a number");
+        assert_eq!(
+            row_mark(&names, &[Invalid, Correct, Blank]).0,
+            "Not a number"
+        );
         assert!(row_mark(&names, &[Invalid, Correct, Blank]).1.is_some());
         assert!(row_mark(&names, &[Correct, Incorrect, Blank]).1.is_none());
         // Two-cell rows (the AC+DC grid) work the same way.
-        assert_eq!(row_mark(&["Gain", "Phase"], &[Correct, Incorrect]).0, "Gain ✅  Phase ❌");
+        assert_eq!(
+            row_mark(&["Gain", "Phase"], &[Correct, Incorrect]).0,
+            "Gain ✅  Phase ❌"
+        );
     }
 }

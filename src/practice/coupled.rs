@@ -30,7 +30,11 @@ pub fn design(rng: &mut Rng, span: Span) -> Option<CoupledInput> {
             r1_ohm: resistor(rng, 1..=2),
             r2_ohm: resistor(rng, 1..=3),
             // Half the problems are the plain version (C2 on Vout, R3 = 0), half tap C2 lower down.
-            r3_ohm: if rng.below(2) == 0 { 0.0 } else { resistor(rng, 2..=3) },
+            r3_ohm: if rng.below(2) == 0 {
+                0.0
+            } else {
+                resistor(rng, 2..=3)
+            },
             r4_ohm: resistor(rng, 2..=3),
             r5_ohm: resistor(rng, 2..=3),
             c1_f: rng.weighted_where(&COMMON_CAPS, |c| c >= 470.0e-9),
@@ -55,7 +59,11 @@ pub fn setup(rng: &mut Rng) -> Setup {
     // The reference circuit's fMid (2.6 kHz) is inside both ranges.
     let input = design(rng, span).unwrap_or_default();
     // Ask "at f" near one of the corners, where the response is changing.
-    let corner = if rng.below(2) == 0 { input.high_pass_hz() } else { input.low_pass_hz() };
+    let corner = if rng.below(2) == 0 {
+        input.high_pass_hz()
+    } else {
+        input.low_pass_hz()
+    };
     Setup {
         input,
         frequency_hz: round_sig(rng.log_uniform(corner / 5.0, corner * 5.0), 3),
@@ -66,7 +74,11 @@ pub fn setup(rng: &mut Rng) -> Setup {
 pub fn sheet(s: &Setup) -> Worksheet {
     let input = s.input;
     let mid = f_mid(&input);
-    let at = |hz: f64| input.operating_point(hz).expect("generated problems are valid");
+    let at = |hz: f64| {
+        input
+            .operating_point(hz)
+            .expect("generated problems are valid")
+    };
     let dc = at(s.frequency_hz); // the DC and corner answers do not depend on f
 
     let mut ws = Worksheet::new(
@@ -84,12 +96,20 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 si(input.r2_ohm, "Ω"),
                 si(input.r3_ohm, "Ω")
             ),
-            format!("R4 = {}  ·  R5 = {}", si(input.r4_ohm, "Ω"), si(input.r5_ohm, "Ω")),
+            format!(
+                "R4 = {}  ·  R5 = {}",
+                si(input.r4_ohm, "Ω"),
+                si(input.r5_ohm, "Ω")
+            ),
             format!(
                 "C1 = {} (coupling)  ·  C2 = {} (shunt, {})",
                 si(input.c1_f, "F"),
                 si(input.c2_f, "F"),
-                if input.r3_ohm > 0.0 { "joins R3 and R4" } else { "on Vout" }
+                if input.r3_ohm > 0.0 {
+                    "joins R3 and R4"
+                } else {
+                    "on Vout"
+                }
             ),
         ],
         Drawing {
@@ -147,7 +167,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
         None,
         |hz| {
             let op = at(hz);
-            vec![Question::gain_db(op.gain_db), Question::phase_deg(op.phase_deg)]
+            vec![
+                Question::gain_db(op.gain_db),
+                Question::phase_deg(op.phase_deg),
+            ]
         },
     );
     ws
@@ -181,7 +204,11 @@ mod tests {
         for s in many() {
             let i = s.input;
             i.validate().unwrap();
-            assert!(reference_range(s.span).contains(&f_mid(&i)), "{}", f_mid(&i));
+            assert!(
+                reference_range(s.span).contains(&f_mid(&i)),
+                "{}",
+                f_mid(&i)
+            );
             assert!((0.25..=0.85).contains(&(i.vout_dc() / i.vdc)));
             assert!(i.high_pass_hz() * 5.0 < i.low_pass_hz());
             assert!(i.passband_gain() >= 0.1);

@@ -56,8 +56,12 @@ fn windows_1252(b: u8) -> char {
 /// Comma, semicolon or tab: whichever the first row uses most (a comma if it uses none).
 /// A first line of `sep=;`, which Excel understands, names the delimiter outright.
 fn sniff_delimiter(text: &str) -> char {
-    let mut lines = text.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
-    let Some(mut first) = lines.next() else { return ',' };
+    let mut lines = text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
+    let Some(mut first) = lines.next() else {
+        return ',';
+    };
     if let Some(hint) = first.trim().to_ascii_lowercase().strip_prefix("sep=") {
         if let Some(c) = hint.chars().next() {
             return c;
@@ -80,7 +84,12 @@ fn sniff_delimiter(text: &str) -> char {
         }
     }
     // `max_by_key` keeps the last of equal maxima, so walk the list backwards to prefer ','.
-    counts.iter().rev().max_by_key(|(_, n)| *n).filter(|(_, n)| *n > 0).map_or(',', |(d, _)| *d)
+    counts
+        .iter()
+        .rev()
+        .max_by_key(|(_, n)| *n)
+        .filter(|(_, n)| *n > 0)
+        .map_or(',', |(d, _)| *d)
 }
 
 pub fn parse(text: &str) -> Result<Vec<Record>, String> {
@@ -130,13 +139,18 @@ pub fn parse(text: &str) -> Result<Vec<Record>, String> {
         }
     }
     if quoted {
-        return Err(format!("Row {start}: a quoted cell is never closed (a \" is missing)."));
+        return Err(format!(
+            "Row {start}: a quoted cell is never closed (a \" is missing)."
+        ));
     }
     cells.push(cell.trim().to_owned());
     end_row(&mut records, &mut cells, start);
 
     // Excel's `sep=;` hint is not data.
-    if records.first().is_some_and(|r| r.cells[0].to_ascii_lowercase().starts_with("sep=")) {
+    if records
+        .first()
+        .is_some_and(|r| r.cells[0].to_ascii_lowercase().starts_with("sep="))
+    {
         records.remove(0);
     }
     Ok(records)
@@ -212,18 +226,36 @@ mod tests {
 
     #[test]
     fn empty_cells_are_kept_in_place() {
-        assert_eq!(cells("a,,c\n,b,"), vec![row(&["a", "", "c"]), row(&["", "b", ""])]);
+        assert_eq!(
+            cells("a,,c\n,b,"),
+            vec![row(&["a", "", "c"]), row(&["", "b", ""])]
+        );
     }
 
     #[test]
     fn semicolons_and_tabs_are_understood() {
-        assert_eq!(cells("a;b;c\n1;2;3"), vec![row(&["a", "b", "c"]), row(&["1", "2", "3"])]);
-        assert_eq!(cells("a\tb\n1\t2"), vec![row(&["a", "b"]), row(&["1", "2"])]);
-        assert_eq!(cells("sep=;\na;b\n1;2"), vec![row(&["a", "b"]), row(&["1", "2"])]);
+        assert_eq!(
+            cells("a;b;c\n1;2;3"),
+            vec![row(&["a", "b", "c"]), row(&["1", "2", "3"])]
+        );
+        assert_eq!(
+            cells("a\tb\n1\t2"),
+            vec![row(&["a", "b"]), row(&["1", "2"])]
+        );
+        assert_eq!(
+            cells("sep=;\na;b\n1;2"),
+            vec![row(&["a", "b"]), row(&["1", "2"])]
+        );
         // A delimiter inside quotes is not counted when guessing.
-        assert_eq!(cells("\"a;b\",c\n1,2"), vec![row(&["a;b", "c"]), row(&["1", "2"])]);
+        assert_eq!(
+            cells("\"a;b\",c\n1,2"),
+            vec![row(&["a;b", "c"]), row(&["1", "2"])]
+        );
         // Decimal commas in a semicolon file stay inside their cell.
-        assert_eq!(cells("a;b\n1,5;2"), vec![row(&["a", "b"]), row(&["1,5", "2"])]);
+        assert_eq!(
+            cells("a;b\n1,5;2"),
+            vec![row(&["a", "b"]), row(&["1,5", "2"])]
+        );
     }
 
     #[test]
@@ -239,8 +271,15 @@ mod tests {
 
     #[test]
     fn writing_quotes_only_when_needed_and_starts_with_a_bom() {
-        let out = write(&[row(&["a", "b,c", "say \"x\"", " pad "]), vec![], row(&["z"])]);
-        assert_eq!(out, "\u{feff}a,\"b,c\",\"say \"\"x\"\"\",\" pad \"\r\n\r\nz\r\n");
+        let out = write(&[
+            row(&["a", "b,c", "say \"x\"", " pad "]),
+            vec![],
+            row(&["z"]),
+        ]);
+        assert_eq!(
+            out,
+            "\u{feff}a,\"b,c\",\"say \"\"x\"\"\",\" pad \"\r\n\r\nz\r\n"
+        );
     }
 
     #[test]
@@ -258,7 +297,10 @@ mod tests {
         assert_eq!(decode("kΩ µF".as_bytes()), "kΩ µF");
         assert_eq!(decode(&[0xEF, 0xBB, 0xBF, b'a']), "a");
         // UTF-16 little and big endian, with a byte-order mark.
-        assert_eq!(decode(&[0xFF, 0xFE, b'a', 0, 0xA9, 0x03]), "aω".replace('ω', "\u{3A9}"));
+        assert_eq!(
+            decode(&[0xFF, 0xFE, b'a', 0, 0xA9, 0x03]),
+            "aω".replace('ω', "\u{3A9}")
+        );
         assert_eq!(decode(&[0xFE, 0xFF, 0, b'a', 0x03, 0xA9]), "a\u{3A9}");
         // Windows-1252: 0xB5 is µ, 0x80 is €, and an Ω saved as plain `?` stays a `?`.
         assert_eq!(decode(&[b'1', 0xB5, b'F', 0x80, b'?']), "1µF€?");

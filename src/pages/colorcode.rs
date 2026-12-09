@@ -125,13 +125,28 @@ fn block<'a>(color: Color, width: Length, height: Length, outline: bool) -> Elem
 pub fn resistor<'a>(bands: [Option<BandColor>; 4]) -> Element<'a, Message> {
     let band = |c: Option<BandColor>| match c {
         Some(c) => block(iced_color(c), Length::Fixed(18.0), Fill, true),
-        None => block(Color::from_rgba(0.5, 0.5, 0.5, 0.25), Length::Fixed(18.0), Fill, false),
+        None => block(
+            Color::from_rgba(0.5, 0.5, 0.5, 0.25),
+            Length::Fixed(18.0),
+            Fill,
+            false,
+        ),
     };
     let gap = |w: f32| Space::new().width(Length::Fixed(w));
 
     let body = container(
-        row![gap(26.0), band(bands[0]), gap(16.0), band(bands[1]), gap(16.0), band(bands[2]), gap(34.0), band(bands[3]), gap(26.0)]
-            .height(Fill),
+        row![
+            gap(26.0),
+            band(bands[0]),
+            gap(16.0),
+            band(bands[1]),
+            gap(16.0),
+            band(bands[2]),
+            gap(34.0),
+            band(bands[3]),
+            gap(26.0)
+        ]
+        .height(Fill),
     )
     .height(Length::Fixed(100.0))
     .style(|_: &Theme| container::Style {
@@ -144,7 +159,14 @@ pub fn resistor<'a>(bands: [Option<BandColor>; 4]) -> Element<'a, Message> {
         ..container::Style::default()
     });
 
-    let lead = || block(Color::from_rgb(0.62, 0.62, 0.66), Length::Fixed(70.0), Length::Fixed(6.0), false);
+    let lead = || {
+        block(
+            Color::from_rgb(0.62, 0.62, 0.66),
+            Length::Fixed(70.0),
+            Length::Fixed(6.0),
+            false,
+        )
+    };
     container(row![lead(), body, lead()].align_y(Alignment::Center))
         .center_x(Fill)
         .into()
@@ -177,12 +199,21 @@ fn legend<'a>() -> Element<'a, Message> {
     for c in BandColor::ALL {
         table = table.push(
             row![
-                container(block(iced_color(c), Length::Fixed(22.0), Length::Fixed(16.0), true))
-                    .width(Length::Fixed(30.0)),
+                container(block(
+                    iced_color(c),
+                    Length::Fixed(22.0),
+                    Length::Fixed(16.0),
+                    true
+                ))
+                .width(Length::Fixed(30.0)),
                 cell(c.name().into(), 80.0),
                 cell(c.digit().map_or("–".into(), |d| d.to_string()), 60.0),
                 cell(multiplier_text(c), 90.0),
-                cell(c.tolerance_percent().map_or("–".into(), |p| format!("±{p}%")), 80.0),
+                cell(
+                    c.tolerance_percent()
+                        .map_or("–".into(), |p| format!("±{p}%")),
+                    80.0
+                ),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -199,11 +230,13 @@ fn band_row<'a>(
 ) -> Element<'a, Message> {
     row![
         container(text(label).size(12)).width(Length::Fixed(LABEL_WIDTH)),
-        pick_list(options, state.bands[i], move |c| Message::ColorCalc(Msg::Pick(i, c)))
-            .placeholder("Choose…")
-            .text_size(13)
-            .padding(6)
-            .width(Fill),
+        pick_list(options, state.bands[i], move |c| Message::ColorCalc(
+            Msg::Pick(i, c)
+        ))
+        .placeholder("Choose…")
+        .text_size(13)
+        .padding(6)
+        .width(Fill),
     ]
     .spacing(6)
     .align_y(Alignment::Center)
@@ -234,7 +267,9 @@ pub fn view<'a>(state: &'a State) -> Element<'a, Message> {
         band_row("Band 3 (multiplier)", BandColor::MULTIPLIERS, state, 2),
         band_row("Band 4 (tolerance)", BandColor::TOLERANCES, state, 3),
         text("VALUE").size(17),
-        inline_field("Resistance (Ω)", &state.text, |t| Message::ColorCalc(Msg::Text(t))),
+        inline_field("Resistance (Ω)", &state.text, |t| Message::ColorCalc(
+            Msg::Text(t)
+        )),
         text("Prefixes work: 4.7k, 330, 10M. Typing a value sets bands 1 to 3.")
             .size(12)
             .style(text::secondary),
@@ -243,7 +278,11 @@ pub fn view<'a>(state: &'a State) -> Element<'a, Message> {
     .width(Fill);
 
     if let Some(note) = &state.note {
-        side = side.push(text(note).size(12).color(iced::Color::from_rgb(1.0, 0.70, 0.25)));
+        side = side.push(
+            text(note)
+                .size(12)
+                .color(iced::Color::from_rgb(1.0, 0.70, 0.25)),
+        );
     }
 
     if let Some(b) = state.complete() {
@@ -312,7 +351,15 @@ mod tests {
         s.update(Msg::Pick(3, BandColor::Brown));
         s.update(Msg::Text("330".into()));
         let b = s.complete().unwrap();
-        assert_eq!(b.as_array(), [BandColor::Orange, BandColor::Orange, BandColor::Brown, BandColor::Brown]);
+        assert_eq!(
+            b.as_array(),
+            [
+                BandColor::Orange,
+                BandColor::Orange,
+                BandColor::Brown,
+                BandColor::Brown
+            ]
+        );
         assert!(s.note.is_none());
         s.update(Msg::Text("1M".into()));
         assert_eq!(s.complete().unwrap().resistance_ohm(), 1.0e6);

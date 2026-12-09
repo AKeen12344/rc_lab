@@ -49,9 +49,15 @@ pub fn setup(rng: &mut Rng) -> Setup {
 pub fn sheet(s: &Setup) -> Worksheet {
     let input = s.input;
     let fp = input.pole_hz();
-    let at = |hz: f64| input.operating_point(hz).expect("generated problems are valid");
+    let at = |hz: f64| {
+        input
+            .operating_point(hz)
+            .expect("generated problems are valid")
+    };
     let xl = |hz: f64| inductor_reactance(input.inductance_h, hz);
-    let dc_gain_db = input.dc_gain_db().expect("Rw > 0 keeps the DC gain above zero");
+    let dc_gain_db = input
+        .dc_gain_db()
+        .expect("Rw > 0 keeps the DC gain above zero");
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / RL",
@@ -63,7 +69,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 si(input.resistance_ohm, "Ω"),
                 si(input.inductance_h, "H")
             ),
-            format!("Inductor winding resistance Rw = {}", si(input.winding_ohm, "Ω")),
+            format!(
+                "Inductor winding resistance Rw = {}",
+                si(input.winding_ohm, "Ω")
+            ),
             format!("Vin = {} RMS", si(input.voltage_rms, "V")),
         ],
         Drawing {
@@ -146,7 +155,9 @@ mod tests {
             s.input.validate().unwrap();
             assert!(s.input.winding_ohm > 0.0);
             assert!(reference_range(s.span).contains(&s.input.pole_hz()));
-            assert!(COMMON_INDUCTORS.iter().any(|(l, _)| *l == s.input.inductance_h));
+            assert!(COMMON_INDUCTORS
+                .iter()
+                .any(|(l, _)| *l == s.input.inductance_h));
         }
     }
 
@@ -174,8 +185,14 @@ mod tests {
         assert!(all.iter().any(|p| p.span == Span::Octaves));
         assert!(all.iter().any(|p| p.span == Span::Decades));
         let common = [1.0e-3, 10.0e-3, 100.0e-3];
-        let n = all.iter().filter(|p| common.contains(&p.input.inductance_h)).count();
-        assert!(n > 500 * 25 / 100, "only {n}/500 used 1 mH, 10 mH or 100 mH");
+        let n = all
+            .iter()
+            .filter(|p| common.contains(&p.input.inductance_h))
+            .count();
+        assert!(
+            n > 500 * 25 / 100,
+            "only {n}/500 used 1 mH, 10 mH or 100 mH"
+        );
     }
 
     #[test]
@@ -195,10 +212,17 @@ mod tests {
             let ws = sheet(&s);
             let i = s.input;
             let rt = i.resistance_ohm + i.winding_ohm;
-            assert!((ws.answer_of("Pole fp").unwrap() * 2.0 * PI * i.inductance_h / rt - 1.0).abs() < 1e-9);
+            assert!(
+                (ws.answer_of("Pole fp").unwrap() * 2.0 * PI * i.inductance_h / rt - 1.0).abs()
+                    < 1e-9
+            );
             // At the pole the inductor's reactance equals the total loop resistance, R + Rw.
             assert!((ws.answer_of("XL at fp").unwrap() / rt - 1.0).abs() < 1e-9);
-            let dc = if lowpass(&s) { i.resistance_ohm / rt } else { i.winding_ohm / rt };
+            let dc = if lowpass(&s) {
+                i.resistance_ohm / rt
+            } else {
+                i.winding_ohm / rt
+            };
             assert!((ws.answer_of("DC gain").unwrap() - 20.0 * dc.log10()).abs() < 1e-9);
         }
     }
@@ -224,9 +248,17 @@ mod tests {
             let grid = ws.grid_answers();
             let step_db = if s.span == Span::Octaves { 6.02 } else { 20.0 };
             // Well below the pole the gain sits just under the DC gain...
-            assert!(grid[0][1] <= dc + 1e-9 && grid[0][1] > dc - 0.2, "{} vs {dc}", grid[0][1]);
+            assert!(
+                grid[0][1] <= dc + 1e-9 && grid[0][1] > dc - 0.2,
+                "{} vs {dc}",
+                grid[0][1]
+            );
             // ...and far above it falls 6 dB/octave or 20 dB/decade from there.
-            assert!((grid[5][1] - (dc - 3.0 * step_db)).abs() < 0.5, "{}", grid[5][1]);
+            assert!(
+                (grid[5][1] - (dc - 3.0 * step_db)).abs() < 0.5,
+                "{}",
+                grid[5][1]
+            );
             for w in grid.windows(2) {
                 assert!(w[1][1] <= w[0][1]);
                 assert!(w[1][2] <= w[0][2]); // phase runs 0° down toward -90°

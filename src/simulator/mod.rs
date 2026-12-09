@@ -186,7 +186,11 @@ impl Session {
     fn log(&self, line: &str) {
         if let Some(p) = &self.log {
             use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(p)
+            {
                 let _ = writeln!(f, "{line}");
             }
         }
@@ -250,7 +254,10 @@ impl Session {
             } else {
                 self.status = format!(
                     "QSPICE produced no waveform.{}",
-                    self.console.last().map(|l| format!(" Last output: {l}")).unwrap_or_default()
+                    self.console
+                        .last()
+                        .map(|l| format!(" Last output: {l}"))
+                        .unwrap_or_default()
                 );
             }
         }
@@ -321,7 +328,9 @@ impl Session {
                     self.tell_viewer_done();
                 }
             }
-            m::WAVE_FILE_ERROR => self.status = "The waveform viewer could not open the file.".into(),
+            m::WAVE_FILE_ERROR => {
+                self.status = "The waveform viewer could not open the file.".into()
+            }
             m::WAVE_RERUN | m::WAVE_RERUN_2 => {
                 if let Some(n) = self.netlist.clone() {
                     let _ = self.run(n);
@@ -378,7 +387,9 @@ pub fn open(simulator: &Path) -> Result<Session, String> {
         // set RC_LAB_VIEWER_IPC=1. RC_LAB_QSPICE_LOG=<file> records what is sent and received.
         let ipc = std::env::var_os("RC_LAB_VIEWER_IPC").is_some_and(|v| v != "0");
         let log = std::env::var_os("RC_LAB_QSPICE_LOG").map(PathBuf::from);
-        Ok(Session::new(Box::new(os), &dir).with_viewer_ipc(ipc).with_log(log))
+        Ok(Session::new(Box::new(os), &dir)
+            .with_viewer_ipc(ipc)
+            .with_log(log))
     }
     #[cfg(not(windows))]
     {
@@ -500,7 +511,10 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
         assert!(text.contains("simulator: [\"-pipe\""), "{text}");
-        assert!(text.contains("message 0x80ff wparam=0 lparam=321"), "{text}");
+        assert!(
+            text.contains("message 0x80ff wparam=0 lparam=321"),
+            "{text}"
+        );
     }
 
     fn say(world: &Rc<RefCell<World>>, msg: u32, w: usize, l: isize) {
@@ -510,13 +524,34 @@ mod tests {
     #[test]
     fn the_simulator_command_line_is_the_one_in_the_appendix() {
         let a = simulator_args(Path::new("/w/x.qsch"), Path::new("/w/x.qraw"), 77);
-        assert_eq!(a, ["-pipe", "-QUX", "-Op", "/w/x.qsch", "-r", "/w/x.qraw", "-hWnd=77"]);
+        assert_eq!(
+            a,
+            [
+                "-pipe",
+                "-QUX",
+                "-Op",
+                "/w/x.qsch",
+                "-r",
+                "/w/x.qraw",
+                "-hWnd=77"
+            ]
+        );
     }
 
     #[test]
     fn the_viewer_command_line_is_the_one_in_the_appendix() {
         let a = viewer_args(77, [1, 2, 3, 4], Path::new("/w/x.qraw"), 9);
-        assert_eq!(a, ["-viewer", "77", "1,2,3,4", "/w/x.qraw", "-simProcessID", "9"]);
+        assert_eq!(
+            a,
+            [
+                "-viewer",
+                "77",
+                "1,2,3,4",
+                "/w/x.qraw",
+                "-simProcessID",
+                "9"
+            ]
+        );
     }
 
     #[test]
@@ -587,7 +622,11 @@ mod tests {
         s.poll();
         s.run("two".into()).unwrap();
         assert!(w.borrow().posted.contains(&(555, m::WAVE_INVALID, 0, 0)));
-        assert_eq!(w.borrow().killed, 1, "the first simulator was still running");
+        assert_eq!(
+            w.borrow().killed,
+            1,
+            "the first simulator was still running"
+        );
         w.borrow_mut().data = true;
         s.poll();
         let w = w.borrow();

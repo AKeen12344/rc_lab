@@ -128,10 +128,7 @@ impl RlInput {
         let d = rt * rt + x * x;
         match self.output {
             // R / (Rt + jX) = R (Rt - jX) / d
-            RlOutput::LowPass => (
-                self.resistance_ohm * rt / d,
-                -self.resistance_ohm * x / d,
-            ),
+            RlOutput::LowPass => (self.resistance_ohm * rt / d, -self.resistance_ohm * x / d),
             // (Rw + jX) / (Rt + jX) = [(Rw Rt + X²) + j X (Rt - Rw)] / d
             RlOutput::HighPass => (
                 (self.winding_ohm * rt + x * x) / d,
@@ -173,11 +170,17 @@ mod tests {
 
     /// The textbook inductor: no winding resistance.
     fn ideal() -> RlInput {
-        RlInput { winding_ohm: 0.0, ..RlInput::default() }
+        RlInput {
+            winding_ohm: 0.0,
+            ..RlInput::default()
+        }
     }
 
     fn hp() -> RlInput {
-        RlInput { output: RlOutput::HighPass, ..ideal() }
+        RlInput {
+            output: RlOutput::HighPass,
+            ..ideal()
+        }
     }
 
     #[test]
@@ -206,7 +209,10 @@ mod tests {
 
     #[test]
     fn winding_resistance_lowers_low_pass_dc_gain() {
-        let f = RlInput { winding_ohm: 25.0, ..RlInput::default() };
+        let f = RlInput {
+            winding_ohm: 25.0,
+            ..RlInput::default()
+        };
         // R / (R + Rw) = 100 / 125
         assert!((f.magnitude(1e-3) - 0.8).abs() < 1e-6);
         assert!((f.dc_gain_db().unwrap() - 20.0 * 0.8f64.log10()).abs() < 1e-9);
@@ -216,7 +222,10 @@ mod tests {
 
     #[test]
     fn winding_resistance_gives_high_pass_a_floor_and_a_zero() {
-        let f = RlInput { winding_ohm: 10.0, ..hp() };
+        let f = RlInput {
+            winding_ohm: 10.0,
+            ..hp()
+        };
         // Rw / (R + Rw) = 10 / 110
         assert!((f.magnitude(1e-3) - 10.0 / 110.0).abs() < 1e-6);
         let fz = f.zero_hz().unwrap();
@@ -240,7 +249,10 @@ mod tests {
 
     #[test]
     fn negative_winding_is_rejected() {
-        let f = RlInput { winding_ohm: -1.0, ..RlInput::default() };
+        let f = RlInput {
+            winding_ohm: -1.0,
+            ..RlInput::default()
+        };
         assert!(f.validate().is_err());
     }
 }

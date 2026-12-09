@@ -72,7 +72,11 @@ pub fn read_questions(b: Bands) -> [Question; 4] {
 
 /// "4.7 kΩ ±5%": how the value to build is shown.
 pub fn describe(b: Bands) -> String {
-    format!("{} ±{}%", si(b.resistance_ohm(), "Ω"), b.tolerance_percent())
+    format!(
+        "{} ±{}%",
+        si(b.resistance_ohm(), "Ω"),
+        b.tolerance_percent()
+    )
 }
 
 #[cfg(test)]
@@ -88,7 +92,10 @@ mod tests {
     fn problems_are_valid_distinct_and_in_the_four_band_range() {
         for p in many() {
             for b in [p.read, p.choose] {
-                assert_eq!(Bands::new(b.first, b.second, b.multiplier, b.tolerance), Some(b));
+                assert_eq!(
+                    Bands::new(b.first, b.second, b.multiplier, b.tolerance),
+                    Some(b)
+                );
                 let r = b.resistance_ohm();
                 assert!((10.0 * 0.01..=99.0e7).contains(&r), "{r}");
             }
@@ -111,14 +118,25 @@ mod tests {
     #[test]
     fn problems_actually_vary() {
         let all: Vec<_> = many().collect();
-        for c in [BandColor::Gold, BandColor::Silver, BandColor::Brown, BandColor::Red] {
+        for c in [
+            BandColor::Gold,
+            BandColor::Silver,
+            BandColor::Brown,
+            BandColor::Red,
+        ] {
             assert!(all.iter().any(|p| p.read.tolerance == c), "{c}");
         }
         let multipliers: std::collections::HashSet<_> =
             all.iter().map(|p| p.read.multiplier.name()).collect();
         assert!(multipliers.len() >= 8, "{multipliers:?}");
-        let gold = all.iter().filter(|p| p.read.tolerance == BandColor::Gold).count();
-        assert!(gold > 250, "gold should be the most common tolerance, got {gold}/1000");
+        let gold = all
+            .iter()
+            .filter(|p| p.read.tolerance == BandColor::Gold)
+            .count();
+        assert!(
+            gold > 250,
+            "gold should be the most common tolerance, got {gold}/1000"
+        );
     }
 
     #[test]
@@ -136,11 +154,21 @@ mod tests {
 
     #[test]
     fn descriptions_read_like_a_parts_list() {
-        let b = Bands::new(BandColor::Yellow, BandColor::Violet, BandColor::Red, BandColor::Gold)
-            .unwrap();
+        let b = Bands::new(
+            BandColor::Yellow,
+            BandColor::Violet,
+            BandColor::Red,
+            BandColor::Gold,
+        )
+        .unwrap();
         assert_eq!(describe(b), "4.7 kΩ ±5%");
-        let b = Bands::new(BandColor::Red, BandColor::Red, BandColor::Silver, BandColor::Grey)
-            .unwrap();
+        let b = Bands::new(
+            BandColor::Red,
+            BandColor::Red,
+            BandColor::Silver,
+            BandColor::Grey,
+        )
+        .unwrap();
         assert_eq!(describe(b), "220 mΩ ±0.05%");
     }
 }

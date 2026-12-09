@@ -46,7 +46,11 @@ pub fn sheet(s: &Setup) -> Worksheet {
     let input = s.input;
     let fc = input.cutoff_hz();
     // Generated inputs always validate (covered by a test).
-    let at = |hz: f64| input.operating_point(hz).expect("generated problems are valid");
+    let at = |hz: f64| {
+        input
+            .operating_point(hz)
+            .expect("generated problems are valid")
+    };
     let xc = |hz: f64| capacitor_reactance(input.capacitance_f, hz);
 
     let mut ws = Worksheet::new(
@@ -76,7 +80,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
     ws.rows(
         "CUTOFF",
         Some("Xc is the capacitor's reactance, as a magnitude in ohms."),
-        [Question::hz("Cutoff fc", fc), Question::ohms("Xc at fc", xc(fc))],
+        [
+            Question::hz("Cutoff fc", fc),
+            Question::ohms("Xc at fc", xc(fc)),
+        ],
     );
     let here = at(s.frequency_hz);
     ws.rows(
@@ -132,8 +139,10 @@ mod tests {
     #[test]
     fn setups_actually_vary() {
         let all: Vec<_> = many().collect();
-        let caps: std::collections::HashSet<_> =
-            all.iter().map(|p| p.input.capacitance_f.to_bits()).collect();
+        let caps: std::collections::HashSet<_> = all
+            .iter()
+            .map(|p| p.input.capacitance_f.to_bits())
+            .collect();
         assert!(caps.len() >= 8, "only {} distinct capacitors", caps.len());
         assert!(all.iter().any(|p| p.input.output == RcOutput::HighPass));
         assert!(all.iter().any(|p| p.input.output == RcOutput::LowPass));
@@ -144,8 +153,13 @@ mod tests {
     #[test]
     fn common_capacitors_dominate() {
         let common = [100.0e-9, 1.0e-6, 10.0e-6];
-        let n = many().filter(|p| common.contains(&p.input.capacitance_f)).count();
-        assert!(n > 500 * 25 / 100, "only {n}/500 used 100 nF, 1 µF or 10 µF");
+        let n = many()
+            .filter(|p| common.contains(&p.input.capacitance_f))
+            .count();
+        assert!(
+            n > 500 * 25 / 100,
+            "only {n}/500 used 100 nF, 1 µF or 10 µF"
+        );
     }
 
     #[test]
