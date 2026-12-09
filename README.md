@@ -106,7 +106,9 @@ Each calculator page (RC, RL, LCR, AC+DC) has a **QSPICE** box with two buttons,
 
 Pressing a button again with new values reuses the open viewer. The viewer's own *Rerun*, *Abort*, pause and resume buttons work too.
 
-This follows QSPICE's "Appendix I: Inter-Process Communication". The app plays the schematic-editor role: it starts `QSPICE64.exe -pipe -QUX -Op "<schematic>" -r "<waveform>" -hWnd=<window>` and pipes the netlist to it, then starts `QUX.exe -viewer <window> l,t,r,b "<waveform>" -simProcessID <pid>` once the waveform file has data, and exchanges window messages with both. It needs Windows and a QSPICE install; elsewhere the buttons are disabled.
+This follows QSPICE's "Appendix I: Inter-Process Communication". The app plays the schematic-editor role: it starts `QSPICE64.exe -pipe -QUX -Op "<schematic>" -r "<waveform>" -hWnd=<window>` and pipes the netlist to it, then starts `QUX.exe -viewer <window> l,t,r,b "<waveform>" -simProcessID <pid>` once the waveform file has data, and exchanges window messages with both. By default the viewer is opened on the finished waveform file (as `QUX.exe "<waveform>"`), and each new run closes it and opens another. Set `RC_LAB_VIEWER_IPC=1` to start it with `-viewer` and the window messages instead (live rerun, abort, pause); that mode is still being debugged. Set `RC_LAB_QSPICE_LOG=<file>` to record every command line and message.
+
+It needs Windows and a QSPICE install; elsewhere the buttons are disabled.
 
 Where things are:
 

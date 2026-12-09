@@ -77,6 +77,7 @@ pub trait Os {
     fn simulator_running(&mut self) -> bool;
     fn kill_simulator(&mut self);
     fn start_viewer(&mut self, args: &[String]) -> Result<(), String>;
+    fn kill_viewer(&mut self);
     /// Post a message to another program's window.
     fn post(&mut self, to: Hwnd, msg: u32, wparam: usize, lparam: isize);
     /// Does the waveform file hold data yet?
@@ -137,6 +138,10 @@ pub struct Session {
     console_text: Text,
     console: Vec<String>,
     status: String,
+    /// Start the viewer with `-viewer <our window> ...` and talk to it, or just open the file
+    /// in it. See [`Session::with_viewer_ipc`].
+    viewer_ipc: bool,
+    log: Option<PathBuf>,
 }
 
 // Only the Windows build opens a real session; other platforms still compile and test it.
@@ -158,6 +163,32 @@ impl Session {
             console_text: Text::default(),
             console: Vec::new(),
             status: String::new(),
+            viewer_ipc: true,
+            log: None,
+        }
+    }
+
+    /// `true`: the viewer is started as the appendix describes (`-viewer <window> ...`), and it
+    /// then reports back to our window. `false`: it is started as `QUX.exe <file>`, which is
+    /// what double-clicking a `.qraw` does. That shows the waveform but has no messages, so
+    /// each new run closes the viewer and opens another, after the simulator has finished.
+    pub fn with_viewer_ipc(mut self, on: bool) -> Self {
+        self.viewer_ipc = on;
+        self
+    }
+
+    /// Append every command line and window message to this file, to debug the link.
+    pub fn with_log(mut self, path: Option<PathBuf>) -> Self {
+        self.log = path;
+        self
+    }
+
+    fn log(&self, line: &str) {
+        if let Some(p) = &self.log {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+                let _ = writeln!(f, "{line}");
+            }
         }
     }
 
@@ -174,7 +205,14 @@ impl Session {
     /// reopened on the new file.
     pub fn run(&mut self, netlist: String) -> Result<(), String> {
         self.stop_simulator();
-        if let Some(v) = self.viewer_hwnd {
+        if !self.viewer_ipc {
+            // No way to tell this viewer its data changed: close it, and open a new one.
+            if self.viewer_started {
+                self.os.kill_viewer();
+                self.viewer_started = false;
+            }
+            self.reopen = false;
+        } else if let Some(v) = self.viewer_hwnd {
             self.os.post(v, m::WAVE_INVALID, 0, 0);
             self.reopen = true;
         } else {
@@ -184,6 +222,7 @@ impl Session {
         self.console.clear();
         self.sim_hwnd = None;
         let args = simulator_args(&self.schematic, &self.waveform, self.os.window());
+        self.log(&format!("simulator: {args:?}"));
         let pid = self.os.start_simulator(&args, &netlist).map_err(|e| {
             self.status = e.clone();
             e
@@ -199,13 +238,37 @@ impl Session {
     /// once there is data, and notices the simulator finishing.
     pub fn poll(&mut self) {
         for (msg, w, l) in self.os.drain() {
+            self.log(&format!("message {msg:#06x} wparam={w} lparam={l}"));
             self.on_message(msg, w, l);
         }
 
-        if self.sim_pid.is_some() && self.os.waveform_ready(&self.waveform) {
+        if !self.sim_finished && self.sim_pid.is_some() && !self.os.simulator_running() {
+            self.sim_finished = true;
+            self.tell_viewer_done();
+            if self.os.waveform_ready(&self.waveform) {
+                self.status = "Simulation finished.".into();
+            } else {
+                self.status = format!(
+                    "QSPICE produced no waveform.{}",
+                    self.console.last().map(|l| format!(" Last output: {l}")).unwrap_or_default()
+                );
+            }
+        }
+
+        // The viewer opens once there is data. Without messages it cannot follow a file that
+        // is still being written, so then it waits for the simulator to finish.
+        let ready = self.sim_pid.is_some()
+            && self.os.waveform_ready(&self.waveform)
+            && (self.viewer_ipc || self.sim_finished);
+        if ready {
             if !self.viewer_started {
-                let pid = self.sim_pid.unwrap_or(0);
-                let args = viewer_args(self.os.window(), DEFAULT_RECT, &self.waveform, pid);
+                let args = if self.viewer_ipc {
+                    let pid = self.sim_pid.unwrap_or(0);
+                    viewer_args(self.os.window(), DEFAULT_RECT, &self.waveform, pid)
+                } else {
+                    vec![self.waveform.display().to_string()]
+                };
+                self.log(&format!("viewer: {args:?}"));
                 match self.os.start_viewer(&args) {
                     Ok(()) => self.viewer_started = true,
                     Err(e) => {
@@ -219,20 +282,6 @@ impl Session {
                     self.os.post(v, m::WAVE_TO_TOP, 0, 0);
                     self.reopen = false;
                 }
-            }
-        }
-
-        if !self.sim_finished && self.sim_pid.is_some() && !self.os.simulator_running() {
-            self.sim_finished = true;
-            self.tell_viewer_done();
-            // One more look: a fast simulation can finish before we ever saw data.
-            if self.os.waveform_ready(&self.waveform) {
-                self.status = "Simulation finished.".into();
-            } else {
-                self.status = format!(
-                    "QSPICE produced no waveform.{}",
-                    self.console.last().map(|l| format!(" Last output: {l}")).unwrap_or_default()
-                );
             }
         }
     }
@@ -325,7 +374,11 @@ pub fn open(simulator: &Path) -> Result<Session, String> {
     #[cfg(windows)]
     {
         let os = win::WinOs::new(simulator.to_path_buf())?;
-        Ok(Session::new(Box::new(os), &dir))
+        // The viewer's own messages (`-viewer`) are opt-in until they are known to work:
+        // set RC_LAB_VIEWER_IPC=1. RC_LAB_QSPICE_LOG=<file> records what is sent and received.
+        let ipc = std::env::var_os("RC_LAB_VIEWER_IPC").is_some_and(|v| v != "0");
+        let log = std::env::var_os("RC_LAB_QSPICE_LOG").map(PathBuf::from);
+        Ok(Session::new(Box::new(os), &dir).with_viewer_ipc(ipc).with_log(log))
     }
     #[cfg(not(windows))]
     {
@@ -349,6 +402,7 @@ mod tests {
         sim_running: bool,
         data: bool,
         killed: u32,
+        viewer_killed: u32,
     }
 
     struct Fake(Rc<RefCell<World>>);
@@ -376,6 +430,9 @@ mod tests {
             self.0.borrow_mut().viewer_args.push(args.to_vec());
             Ok(())
         }
+        fn kill_viewer(&mut self) {
+            self.0.borrow_mut().viewer_killed += 1;
+        }
         fn post(&mut self, to: Hwnd, msg: u32, w: usize, l: isize) {
             self.0.borrow_mut().posted.push((to, msg, w, l));
         }
@@ -394,6 +451,56 @@ mod tests {
         let world = Rc::new(RefCell::new(World::default()));
         let s = Session::new(Box::new(Fake(world.clone())), Path::new("/w"));
         (s, world)
+    }
+
+    fn plain_session() -> (Session, Rc<RefCell<World>>) {
+        let world = Rc::new(RefCell::new(World::default()));
+        let s = Session::new(Box::new(Fake(world.clone())), Path::new("/w")).with_viewer_ipc(false);
+        (s, world)
+    }
+
+    #[test]
+    fn plain_mode_opens_the_file_only_after_the_simulator_finishes() {
+        let (mut s, w) = plain_session();
+        s.run("n".into()).unwrap();
+        w.borrow_mut().data = true;
+        s.poll();
+        assert!(w.borrow().viewer_args.is_empty(), "still simulating");
+        w.borrow_mut().sim_running = false;
+        s.poll();
+        s.poll();
+        assert_eq!(w.borrow().viewer_args, [vec!["/w/rc_lab.qraw".to_string()]]);
+    }
+
+    #[test]
+    fn plain_mode_closes_the_old_viewer_before_the_next_run() {
+        let (mut s, w) = plain_session();
+        s.run("one".into()).unwrap();
+        w.borrow_mut().data = true;
+        w.borrow_mut().sim_running = false;
+        s.poll();
+        s.run("two".into()).unwrap();
+        assert_eq!(w.borrow().viewer_killed, 1);
+        w.borrow_mut().data = true;
+        w.borrow_mut().sim_running = false;
+        s.poll();
+        assert_eq!(w.borrow().viewer_args.len(), 2);
+    }
+
+    #[test]
+    fn the_log_records_commands_and_messages() {
+        let path = std::env::temp_dir().join(format!("rc_lab_log_{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let world = Rc::new(RefCell::new(World::default()));
+        let mut s = Session::new(Box::new(Fake(world.clone())), Path::new("/w"))
+            .with_log(Some(path.clone()));
+        s.run("n".into()).unwrap();
+        say(&world, m::SIM_STATUS, 0, 321);
+        s.poll();
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(text.contains("simulator: [\"-pipe\""), "{text}");
+        assert!(text.contains("message 0x80ff wparam=0 lparam=321"), "{text}");
     }
 
     fn say(world: &Rc<RefCell<World>>, msg: u32, w: usize, l: isize) {

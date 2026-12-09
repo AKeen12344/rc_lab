@@ -67,6 +67,7 @@ pub struct WinOs {
     inbox: Receiver<Msg>,
     thread: Option<JoinHandle<()>>,
     child: Option<Child>,
+    viewer: Option<Child>,
 }
 
 impl WinOs {
@@ -113,7 +114,7 @@ impl WinOs {
         let window = ready_rx
             .recv()
             .map_err(|_| "The QSPICE message window thread stopped.".to_string())??;
-        Ok(Self { simulator, window, inbox: msg_rx, thread: Some(thread), child: None })
+        Ok(Self { simulator, window, inbox: msg_rx, thread: Some(thread), child: None, viewer: None })
     }
 }
 
@@ -158,11 +159,19 @@ impl Os for WinOs {
 
     fn start_viewer(&mut self, args: &[String]) -> Result<(), String> {
         let exe = super::viewer_exe(&self.simulator);
-        Command::new(&exe)
+        let child = Command::new(&exe)
             .args(args)
             .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("Could not start {}: {e}", exe.display()))
+            .map_err(|e| format!("Could not start {}: {e}", exe.display()))?;
+        self.viewer = Some(child);
+        Ok(())
+    }
+
+    fn kill_viewer(&mut self) {
+        if let Some(mut c) = self.viewer.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
     }
 
     fn post(&mut self, to: Hwnd, msg: u32, wparam: usize, lparam: isize) {
