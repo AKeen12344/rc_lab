@@ -1,10 +1,10 @@
 //! AC-coupled, DC-biased resistor network page.
-use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields, Fixed};
-use crate::coupled::{reference, CoupledInput, CoupledOperatingPoint};
+use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields, Fixed};
+use crate::model::coupled::{reference, CoupledInput, CoupledOperatingPoint};
+use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::units::VoltageKind;
 use crate::Message;
 use iced::widget::{text, Column, Space};
 

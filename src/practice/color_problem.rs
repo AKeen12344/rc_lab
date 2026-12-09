@@ -3,7 +3,7 @@
 //!
 //! This is not a [`Worksheet`]: part of it is picking colours, not typing numbers.
 use super::*;
-use crate::colorcode::{BandColor, Bands};
+use crate::model::colorcode::{BandColor, Bands};
 
 /// Multiplier powers of ten, as (exponent, weight): the middle decades are the common ones.
 const EXPONENTS: [(f64, u32); 10] = [

@@ -1,13 +1,13 @@
 //! One module per screen. The four calculators are thin descriptions (`Circuit` impls) that
-//! `calc` turns into a working page; `home` holds the non-calculator screens.
-pub mod calc;
-pub mod colorcode;
-pub mod coupled;
-pub mod guide;
-pub mod home;
-pub mod lcr;
-pub mod practice_color;
-pub mod rc;
-pub mod rl;
-pub mod set;
-pub mod worksheet;
+//! `calc_page` turns into a working page; `home_page` holds the non-calculator screens.
+pub mod calc_page;
+pub mod color_practice_page;
+pub mod colorcode_page;
+pub mod coupled_page;
+pub mod guide_page;
+pub mod home_page;
+pub mod lcr_page;
+pub mod rc_page;
+pub mod rl_page;
+pub mod set_page;
+pub mod worksheet_page;

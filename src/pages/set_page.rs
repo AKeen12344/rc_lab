@@ -1,9 +1,9 @@
 //! Problem sets: a batch of problems worked one after another, opened from a CSV file or made
 //! on the spot, and saved again blank (to hand out), with answers (to keep or hand in) or with
 //! the answer key. The file format and all its rules live in `practice/batch.rs`; each problem
-//! is drawn and graded by the same pages as single practice (`worksheet`, `practice_color`).
-use super::worksheet::{Tally, GREEN};
-use super::{practice_color, worksheet};
+//! is drawn and graded by the same pages as single practice (`worksheet`, `color_practice_page`).
+use super::worksheet_page::{Tally, GREEN};
+use super::{color_practice_page, worksheet_page as worksheet};
 use crate::practice::batch::{self, Circuit, Entry, Export, Problem};
 use crate::practice::{csv, Rng};
 use crate::ui::ERROR_RED;
@@ -60,7 +60,7 @@ impl fmt::Display for Jump {
 pub enum Msg {
     /// For the problem on screen.
     Sheet(worksheet::Msg),
-    Color(practice_color::Msg),
+    Color(color_practice_page::Msg),
     Go(usize),
     Prev,
     Next,
@@ -81,13 +81,13 @@ fn sheet_msg(m: worksheet::Msg) -> Message {
     Message::Set(Msg::Sheet(m))
 }
 
-fn color_msg(m: practice_color::Msg) -> Message {
+fn color_msg(m: color_practice_page::Msg) -> Message {
     Message::Set(Msg::Color(m))
 }
 
 enum Ui {
     Sheet(worksheet::State),
-    Color(practice_color::State),
+    Color(color_practice_page::State),
 }
 
 struct Slot {
@@ -107,7 +107,7 @@ impl Slot {
                 let Problem::Color(p) = entry.problem else {
                     unreachable!("only colour problems have no worksheet")
                 };
-                let mut s = practice_color::State::for_problem(p, color_msg);
+                let mut s = color_practice_page::State::for_problem(p, color_msg);
                 s.restore(&entry.answers);
                 Ui::Color(s)
             }
@@ -445,7 +445,7 @@ fn nav<'a>(state: &'a State) -> Element<'a, Message> {
 fn controls<'a>(state: &'a State) -> Element<'a, Message> {
     let check = match &state.slots[state.current].ui {
         Ui::Sheet(_) => Message::Set(Msg::Sheet(worksheet::Msg::Check)),
-        Ui::Color(_) => Message::Set(Msg::Color(practice_color::Msg::Check)),
+        Ui::Color(_) => Message::Set(Msg::Color(color_practice_page::Msg::Check)),
     };
     let small = |label: &'static str, opts: Export| {
         button(text(label).size(12))
@@ -484,7 +484,7 @@ pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Message> {
     let (top, bottom) = (Some(nav(state)), Some(controls(state)));
     match &slot.ui {
         Ui::Sheet(s) => worksheet::view_with(s, theme, top, bottom),
-        Ui::Color(s) => practice_color::view_with(s, top, bottom),
+        Ui::Color(s) => color_practice_page::view_with(s, top, bottom),
     }
 }
 
@@ -550,7 +550,7 @@ mod tests {
     #[test]
     fn messages_for_the_wrong_kind_of_page_are_ignored() {
         let mut s = made(1, Scope::Only(Circuit::Rc));
-        s.update(Msg::Color(practice_color::Msg::Answer(0, "5".into())));
+        s.update(Msg::Color(color_practice_page::Msg::Answer(0, "5".into())));
         assert!(s.entries()[0].answers.iter().all(String::is_empty));
         let mut s = made(1, Scope::Only(Circuit::Color));
         s.update(Msg::Sheet(worksheet::Msg::Answer(0, "5".into())));
@@ -567,11 +567,11 @@ mod tests {
             match s.slots[i].ui {
                 Ui::Sheet(_) => type_into(&mut s, &line.key()),
                 Ui::Color(_) => {
-                    let _ = s.update(Msg::Color(practice_color::Msg::Answer(0, line.key())));
+                    let _ = s.update(Msg::Color(color_practice_page::Msg::Answer(0, line.key())));
                 }
             }
             if matches!(s.slots[i].ui, Ui::Color(_)) {
-                s.update(Msg::Color(practice_color::Msg::Submit(0)));
+                s.update(Msg::Color(color_practice_page::Msg::Submit(0)));
             }
         }
         let text = batch::export(&s.entries(), Export::WITH_ANSWERS);
@@ -599,16 +599,16 @@ mod tests {
         let mut s = made(1, Scope::Only(Circuit::Color));
         let lines = s.slots[0].problem.lines();
         let right = lines[4].key(); // band 1 of the resistor to build
-        s.update(Msg::Color(practice_color::Msg::Answer(0, "1".into())));
-        s.update(Msg::Color(practice_color::Msg::Submit(0)));
+        s.update(Msg::Color(color_practice_page::Msg::Answer(0, "1".into())));
+        s.update(Msg::Color(color_practice_page::Msg::Submit(0)));
         for i in 1..4 {
-            s.update(Msg::Color(practice_color::Msg::Answer(i, "1".into())));
-            s.update(Msg::Color(practice_color::Msg::Submit(i)));
+            s.update(Msg::Color(color_practice_page::Msg::Answer(i, "1".into())));
+            s.update(Msg::Color(color_practice_page::Msg::Submit(i)));
         }
         let Kind::Band(c) = lines[4].kind else {
             panic!()
         };
-        s.update(Msg::Color(practice_color::Msg::Pick(0, c)));
+        s.update(Msg::Color(color_practice_page::Msg::Pick(0, c)));
         let e = s.entries();
         assert_eq!(e[0].answers[4], right);
         let mut t = State::new();

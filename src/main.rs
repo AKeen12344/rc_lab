@@ -1,30 +1,22 @@
-mod calculator;
-mod colorcode;
-mod coupled;
-mod lcr;
+mod model;
 mod netlist;
 mod pages;
 mod plot;
 mod practice;
 mod qspice;
-mod rl;
 mod schematic;
 mod simulator;
 mod ui;
-mod units;
 
-use calculator::RcOutput;
 use iced::{window, Element, Size, Subscription, Task, Theme};
-use lcr::LcrOutput;
-use pages::calc::{self, CalcMsg, Fixed, SimUi};
+use model::{lcr::LcrOutput, rc::RcOutput, rl::RlOutput, units::VoltageKind};
+use pages::calc_page::{self as calc, CalcMsg, Fixed, SimUi};
 use pages::{
-    colorcode as colorcode_page, coupled as coupled_page, home, lcr as lcr_page, practice_color,
-    rc as rc_page, rl as rl_page, set, worksheet,
+    color_practice_page, colorcode_page, coupled_page, home_page as home, lcr_page, rc_page,
+    rl_page, set_page as set, worksheet_page as worksheet,
 };
-use rl::RlOutput;
 use std::time::{Duration, Instant};
 use ui::MAX_STEP;
-use units::VoltageKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -58,7 +50,7 @@ pub enum Message {
     PracticeRl(worksheet::Msg),
     PracticeLcr(worksheet::Msg),
     PracticeCoupled(worksheet::Msg),
-    PracticeColor(practice_color::Msg),
+    PracticeColor(color_practice_page::Msg),
     Set(set::Msg),
     ColorCalc(colorcode_page::Msg),
     VoltageKind(VoltageKind),
@@ -80,7 +72,7 @@ pub struct App {
     practice_rl: worksheet::State,
     practice_lcr: worksheet::State,
     practice_coupled: worksheet::State,
-    practice_color: practice_color::State,
+    color_practice_page: color_practice_page::State,
     set: set::State,
     color_calc: colorcode_page::State,
     voltage_kind: VoltageKind,
@@ -104,14 +96,17 @@ impl Default for App {
             lcr: lcr_page::State::new(),
             rl: rl_page::State::new(),
             coupled: coupled_page::State::new(),
-            practice_rc: worksheet::State::new(practice::rc::generate, Message::PracticeRc),
-            practice_rl: worksheet::State::new(practice::rl::generate, Message::PracticeRl),
-            practice_lcr: worksheet::State::new(practice::lcr::generate, Message::PracticeLcr),
+            practice_rc: worksheet::State::new(practice::rc_problem::generate, Message::PracticeRc),
+            practice_rl: worksheet::State::new(practice::rl_problem::generate, Message::PracticeRl),
+            practice_lcr: worksheet::State::new(
+                practice::lcr_problem::generate,
+                Message::PracticeLcr,
+            ),
             practice_coupled: worksheet::State::new(
-                practice::coupled::generate,
+                practice::coupled_problem::generate,
                 Message::PracticeCoupled,
             ),
-            practice_color: practice_color::State::new(),
+            color_practice_page: color_practice_page::State::new(),
             set: set::State::new(),
             color_calc: colorcode_page::State::new(),
             voltage_kind: VoltageKind::Rms,
@@ -241,7 +236,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::PracticeRl(m) => app.practice_rl.update(m),
         Message::PracticeLcr(m) => app.practice_lcr.update(m),
         Message::PracticeCoupled(m) => app.practice_coupled.update(m),
-        Message::PracticeColor(m) => app.practice_color.update(m),
+        Message::PracticeColor(m) => app.color_practice_page.update(m),
         Message::Set(m) => return app.set.update(m),
         Message::ColorCalc(m) => app.color_calc.update(m),
         Message::VoltageKind(kind) => {
@@ -303,7 +298,7 @@ fn view(app: &App) -> Element<'_, Message> {
         Page::PracticeRl => worksheet::view(&app.practice_rl, theme),
         Page::PracticeLcr => worksheet::view(&app.practice_lcr, theme),
         Page::PracticeCoupled => worksheet::view(&app.practice_coupled, theme),
-        Page::PracticeColor => practice_color::view(&app.practice_color),
+        Page::PracticeColor => color_practice_page::view(&app.color_practice_page),
         Page::PracticeSet => set::view(&app.set, theme),
         Page::Quiz => home::placeholder_page(
             "Quiz",
@@ -319,7 +314,7 @@ fn view(app: &App) -> Element<'_, Message> {
         Page::Calculate | Page::CalculateRl | Page::CalculateLcr | Page::CalculateCoupled
     );
     if app.guide_open && on_calculator {
-        ui::modal(page, pages::guide::window(), Message::GuideClose)
+        ui::modal(page, pages::guide_page::window(), Message::GuideClose)
     } else {
         page
     }

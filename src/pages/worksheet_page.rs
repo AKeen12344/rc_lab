@@ -429,7 +429,9 @@ pub fn view_with<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::practice::{coupled, lcr, rc, rl};
+    use crate::practice::{
+        coupled_problem as coupled, lcr_problem as lcr, rc_problem as rc, rl_problem as rl,
+    };
 
     const GENERATORS: [Generator; 4] =
         [rc::generate, rl::generate, lcr::generate, coupled::generate];

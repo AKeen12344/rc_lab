@@ -3,10 +3,10 @@
 //! The same flow as the other practice pages: questions open one at a time, and answering one
 //! (Enter on a number, or picking a colour) grades it and opens the next. Check grades every
 //! open question. What to ask lives in `practice/color.rs`.
-use super::colorcode::resistor;
-use super::worksheet::{unit_width, verdict_style, Tally, AMBER, FAIL, GREEN, PASS};
-use crate::colorcode::{BandColor, Bands};
-use crate::practice::color::{describe, generate, read_questions, Problem};
+use super::colorcode_page::resistor;
+use super::worksheet_page::{unit_width, verdict_style, Tally, AMBER, FAIL, GREEN, PASS};
+use crate::model::colorcode::{BandColor, Bands};
+use crate::practice::color_problem::{describe, generate, read_questions, Problem};
 use crate::practice::{Question, Rng, Verdict};
 use crate::ui::{page_shell, side_panel, ERROR_RED, LABEL_WIDTH};
 use crate::{Message, Page};

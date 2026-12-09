@@ -1,10 +1,10 @@
 //! Series LCR filter page.
-use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
-use crate::lcr::{LcrInput, LcrOperatingPoint, LcrOutput};
+use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
+use crate::model::lcr::{LcrInput, LcrOperatingPoint, LcrOutput};
+use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::units::VoltageKind;
 use crate::Message;
 use iced::widget::{text, Column};
 

@@ -1,19 +1,19 @@
 //! Practice problems. Pure logic: no Iced, no plotting.
 //!
-//! A generator (`rc`, `rl`, `lcr`, `coupled`) rolls a random circuit and turns it into a
+//! A generator (`rc_problem`, `rl_problem`, `lcr_problem`, `coupled_problem`) rolls a random circuit and turns it into a
 //! [`Worksheet`]: the givens, a drawing, and an ordered list of [`Question`]s grouped into
 //! sections. Every right answer comes from the same model the calculators use, so practice can
-//! never disagree with them. The worksheet page (`pages/worksheet.rs`) draws and grades any
+//! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
 //! worksheet, so a new circuit only needs a new generator.
 pub mod batch;
-pub mod color;
-pub mod coupled;
+pub mod color_problem;
+pub mod coupled_problem;
 pub mod csv;
-pub mod lcr;
-pub mod rc;
-pub mod rl;
+pub mod lcr_problem;
+pub mod rc_problem;
+pub mod rl_problem;
 
-use crate::units::parse_si;
+use crate::model::units::parse_si;
 use std::f64::consts::PI;
 use std::ops::RangeInclusive;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -536,10 +536,10 @@ mod tests {
     use super::*;
 
     pub const GENERATORS: [(&str, Generator); 4] = [
-        ("rc", rc::generate),
-        ("rl", rl::generate),
-        ("lcr", lcr::generate),
-        ("coupled", coupled::generate),
+        ("rc", rc_problem::generate),
+        ("rl", rl_problem::generate),
+        ("lcr", lcr_problem::generate),
+        ("coupled", coupled_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {

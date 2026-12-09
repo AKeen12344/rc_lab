@@ -1,10 +1,10 @@
 //! First-order RC filter page.
-use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
-use crate::calculator::{FilterInput, OperatingPoint, RcOutput};
+use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
+use crate::model::rc::{FilterInput, OperatingPoint, RcOutput};
+use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::units::VoltageKind;
 use crate::Message;
 use iced::widget::{text, Column};
 

@@ -4,10 +4,10 @@
 //! Rw changes the picture: the low-pass no longer reaches 0 dB at DC (it stops at R / (R + Rw)),
 //! and the high-pass no longer falls forever (it bottoms out at Rw / (R + Rw) below a zero).
 use super::*;
-use crate::pages::calc::Circuit;
-use crate::pages::rl::RlPage;
-use crate::rl::{RlInput, RlOutput};
-use crate::units::format_value;
+use crate::model::rl::{RlInput, RlOutput};
+use crate::model::units::format_value;
+use crate::pages::calc_page::Circuit;
+use crate::pages::rl_page::RlPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {

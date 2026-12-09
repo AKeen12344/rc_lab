@@ -3,10 +3,10 @@
 //! Pure text: no Iced, no QSPICE. Node names match the schematics (`N01` is the source side,
 //! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
 //! the calculator model, so a wrong topology fails here rather than in QSPICE.
-use crate::calculator::{FilterInput, RcOutput};
-use crate::coupled::CoupledInput;
-use crate::lcr::{LcrInput, LcrOutput};
-use crate::rl::{RlInput, RlOutput};
+use crate::model::coupled::CoupledInput;
+use crate::model::lcr::{LcrInput, LcrOutput};
+use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::rl::{RlInput, RlOutput};
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

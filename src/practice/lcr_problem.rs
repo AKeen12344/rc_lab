@@ -2,10 +2,10 @@
 //! bandwidth, the response at one frequency, and a grid of net reactance, gain and phase around
 //! f0. Rw adds to R in the loop, so it lowers Q and widens the bandwidth.
 use super::*;
-use crate::lcr::{LcrInput, LcrOutput};
-use crate::pages::calc::Circuit;
-use crate::pages::lcr::LcrPage;
-use crate::units::format_value;
+use crate::model::lcr::{LcrInput, LcrOutput};
+use crate::model::units::format_value;
+use crate::pages::calc_page::Circuit;
+use crate::pages::lcr_page::LcrPage;
 
 /// Q worth practising: low enough to see a broad peak, high enough to see a sharp one.
 const Q_RANGE: RangeInclusive<f64> = 0.5..=15.0;

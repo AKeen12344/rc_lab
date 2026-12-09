@@ -1,8 +1,8 @@
 //! Widgets and layout pieces shared by every page. Nothing in here knows about a particular
 //! circuit; the calculator pages are assembled from these.
+use crate::model::units::VoltageKind;
 use crate::plot::{BodePlot, Model, PlotEvent, PlotView};
 use crate::schematic::Schematic;
-use crate::units::VoltageKind;
 use crate::Message;
 use iced::{
     widget::{

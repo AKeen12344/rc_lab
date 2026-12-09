@@ -1,9 +1,9 @@
 //! Interactive Bode plot drawn on an Iced canvas (vector graphics, so it stays sharp).
 //! Wheel = zoom at cursor, drag = pan, double-click = reset, hover = readout.
-use crate::calculator::{FilterInput, RcOutput};
-use crate::coupled::CoupledInput;
-use crate::lcr::{LcrInput, LcrOutput};
-use crate::rl::{RlInput, RlOutput};
+use crate::model::coupled::CoupledInput;
+use crate::model::lcr::{LcrInput, LcrOutput};
+use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::rl::{RlInput, RlOutput};
 use iced::{
     alignment, mouse,
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke, Text},

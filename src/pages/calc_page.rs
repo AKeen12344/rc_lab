@@ -9,6 +9,7 @@
 //! The field table (`Circuit::FIELDS`) is the single source of truth for a page's inputs: the
 //! widgets, the schematic placeholders, the defaults and "does editing this change the curve?"
 //! are all derived from it.
+use crate::model::units::{convert_text, format_value, parse_scaled, parse_si, VoltageKind};
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView};
 use crate::schematic::Schematic;
@@ -16,7 +17,6 @@ use crate::ui::{
     inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel, voltage_row,
     ERROR_RED, LABEL_WIDTH,
 };
-use crate::units::{convert_text, format_value, parse_scaled, parse_si, VoltageKind};
 use crate::Message;
 use iced::{
     widget::{button, column, container, pick_list, row, text, Column},
@@ -496,7 +496,9 @@ pub fn view<'a, C: Circuit>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::{coupled::CoupledPage, lcr::LcrPage, rc::RcPage, rl::RlPage};
+    use crate::pages::{
+        coupled_page::CoupledPage, lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage,
+    };
 
     fn healthy<C: Circuit>() {
         let s = CalcState::<C>::new();
@@ -560,7 +562,7 @@ mod tests {
             PlotEvent::Hover(None)
         )));
         assert!(CalcState::<RcPage>::changes_curve(&CalcMsg::Output(
-            crate::calculator::RcOutput::LowPass
+            crate::model::rc::RcOutput::LowPass
         )));
     }
 

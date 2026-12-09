@@ -1,10 +1,10 @@
 //! RC practice: cutoff and the capacitor's reactance there, the response at one frequency, and
 //! a grid of reactance, gain and phase around the cutoff.
 use super::*;
-use crate::calculator::{FilterInput, RcOutput};
-use crate::pages::calc::Circuit;
-use crate::pages::rc::RcPage;
-use crate::units::format_value;
+use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::units::format_value;
+use crate::pages::calc_page::Circuit;
+use crate::pages::rc_page::RcPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {

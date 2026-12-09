@@ -19,13 +19,16 @@
 //! loosely, so a hand-written file needs only `Problem`, `Circuit`, `Item` and `Given`.
 use super::csv;
 use super::Worksheet;
-use super::{color, coupled, lcr, rc, rl, round_sig, si, Body, Question, Rng, Span, Verdict};
-use crate::calculator::{FilterInput, RcOutput};
-use crate::colorcode::{encode, BandColor, Bands};
-use crate::coupled::CoupledInput;
-use crate::lcr::{LcrInput, LcrOutput};
-use crate::rl::{RlInput, RlOutput};
-use crate::units::parse_si;
+use super::{
+    color_problem, coupled_problem, lcr_problem, rc_problem, rl_problem, round_sig, si, Body,
+    Question, Rng, Span, Verdict,
+};
+use crate::model::colorcode::{encode, BandColor, Bands};
+use crate::model::coupled::CoupledInput;
+use crate::model::lcr::{LcrInput, LcrOutput};
+use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::rl::{RlInput, RlOutput};
+use crate::model::units::parse_si;
 use std::fmt;
 
 /// The most problems one file may hold, so a mistake cannot freeze the app.
@@ -72,21 +75,21 @@ impl Circuit {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Problem {
-    Rc(rc::Setup),
-    Rl(rl::Setup),
-    Lcr(lcr::Setup),
-    Coupled(coupled::Setup),
-    Color(color::Problem),
+    Rc(rc_problem::Setup),
+    Rl(rl_problem::Setup),
+    Lcr(lcr_problem::Setup),
+    Coupled(coupled_problem::Setup),
+    Color(color_problem::Problem),
 }
 
 impl Problem {
     pub fn random(circuit: Circuit, rng: &mut Rng) -> Self {
         match circuit {
-            Circuit::Rc => Self::Rc(rc::setup(rng)),
-            Circuit::Rl => Self::Rl(rl::setup(rng)),
-            Circuit::Lcr => Self::Lcr(lcr::setup(rng)),
-            Circuit::Coupled => Self::Coupled(coupled::setup(rng)),
-            Circuit::Color => Self::Color(color::generate(rng)),
+            Circuit::Rc => Self::Rc(rc_problem::setup(rng)),
+            Circuit::Rl => Self::Rl(rl_problem::setup(rng)),
+            Circuit::Lcr => Self::Lcr(lcr_problem::setup(rng)),
+            Circuit::Coupled => Self::Coupled(coupled_problem::setup(rng)),
+            Circuit::Color => Self::Color(color_problem::generate(rng)),
         }
     }
 
@@ -104,10 +107,10 @@ impl Problem {
     /// colours), so they have none.
     pub fn worksheet(&self) -> Option<Worksheet> {
         match self {
-            Self::Rc(s) => Some(rc::sheet(s)),
-            Self::Rl(s) => Some(rl::sheet(s)),
-            Self::Lcr(s) => Some(lcr::sheet(s)),
-            Self::Coupled(s) => Some(coupled::sheet(s)),
+            Self::Rc(s) => Some(rc_problem::sheet(s)),
+            Self::Rl(s) => Some(rl_problem::sheet(s)),
+            Self::Lcr(s) => Some(lcr_problem::sheet(s)),
+            Self::Coupled(s) => Some(coupled_problem::sheet(s)),
             Self::Color(_) => None,
         }
     }
@@ -228,8 +231,8 @@ fn lcr_filter_name(o: LcrOutput) -> &'static str {
     }
 }
 
-fn color_lines(p: &color::Problem) -> Vec<Line> {
-    let mut lines: Vec<Line> = color::read_questions(p.read)
+fn color_lines(p: &color_problem::Problem) -> Vec<Line> {
+    let mut lines: Vec<Line> = color_problem::read_questions(p.read)
         .into_iter()
         .map(|q| Line {
             section: "READ THE BANDS".into(),
@@ -845,7 +848,7 @@ fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
             };
             let hz = hz?;
             check(f, input.validate(), hz, || input.cutoff_hz())?;
-            Some(Problem::Rc(rc::Setup {
+            Some(Problem::Rc(rc_problem::Setup {
                 input,
                 frequency_hz: hz,
                 span,
@@ -881,7 +884,7 @@ fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
                 f.error(at, "Rw must be greater than zero, and not tiny next to R (the questions ask for the DC gain).".into());
                 return None;
             }
-            Some(Problem::Rl(rl::Setup {
+            Some(Problem::Rl(rl_problem::Setup {
                 input,
                 frequency_hz: hz,
                 span,
@@ -919,7 +922,7 @@ fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
             };
             let hz = hz?;
             check(f, input.validate(), hz, || input.resonant_hz())?;
-            Some(Problem::Lcr(lcr::Setup {
+            Some(Problem::Lcr(lcr_problem::Setup {
                 input,
                 frequency_hz: hz,
                 span,
@@ -959,7 +962,7 @@ fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
             check(f, input.validate(), hz, || {
                 (input.high_pass_hz() * input.low_pass_hz()).sqrt()
             })?;
-            Some(Problem::Coupled(coupled::Setup {
+            Some(Problem::Coupled(coupled_problem::Setup {
                 input,
                 frequency_hz: hz,
                 span,
@@ -1068,7 +1071,7 @@ fn parse_color_problem(f: &mut Fields) -> Option<Problem> {
         }
         _ => None,
     };
-    Some(Problem::Color(color::Problem {
+    Some(Problem::Color(color_problem::Problem {
         read: read?,
         choose: choose?,
     }))

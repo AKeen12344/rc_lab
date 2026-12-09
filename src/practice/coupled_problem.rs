@@ -1,10 +1,10 @@
 //! AC+DC practice (the AC-coupled, DC-biased network): the DC bias, the band-pass corners, the
 //! response at one frequency near a corner, and a grid of gain and phase around fMid.
 use super::*;
-use crate::coupled::CoupledInput;
-use crate::pages::calc::{Circuit, Fixed};
-use crate::pages::coupled::CoupledPage;
-use crate::units::format_value;
+use crate::model::coupled::CoupledInput;
+use crate::model::units::format_value;
+use crate::pages::calc_page::{Circuit, Fixed};
+use crate::pages::coupled_page::CoupledPage;
 
 const SUPPLIES: [f64; 5] = [5.0, 9.0, 10.0, 12.0, 15.0];
 const DESIGN_TRIES: usize = 20_000;
