@@ -189,7 +189,7 @@ pub fn push_vout_lines<'a>(
         .push(
             text(format!(
                 "Vout: {:.4} V {}",
-                kind.from_rms(vout_rms),
+                kind.rms_into(vout_rms),
                 kind.short()
             ))
             .size(12),
@@ -197,16 +197,16 @@ pub fn push_vout_lines<'a>(
         .push(
             text(format!(
                 "RMS {:.4} · Peak {:.4}",
-                VoltageKind::Rms.from_rms(vout_rms),
-                VoltageKind::Peak.from_rms(vout_rms)
+                VoltageKind::Rms.rms_into(vout_rms),
+                VoltageKind::Peak.rms_into(vout_rms)
             ))
             .size(11),
         )
         .push(
             text(format!(
                 "Pk-Pk {:.4} · Avg {:.4}",
-                VoltageKind::PeakToPeak.from_rms(vout_rms),
-                VoltageKind::Average.from_rms(vout_rms)
+                VoltageKind::PeakToPeak.rms_into(vout_rms),
+                VoltageKind::Average.rms_into(vout_rms)
             ))
             .size(11),
         )

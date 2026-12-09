@@ -38,7 +38,7 @@ impl VoltageKind {
         value / self.per_peak() * Self::Rms.per_peak()
     }
 
-    pub fn from_rms(self, rms: f64) -> f64 {
+    pub fn rms_into(self, rms: f64) -> f64 {
         rms / Self::Rms.per_peak() * self.per_peak()
     }
 }
@@ -62,7 +62,7 @@ pub fn format_value(v: f64) -> String {
 /// Re-express a typed voltage in another unit. Unparseable text is left alone.
 pub fn convert_text(text: &str, from: VoltageKind, to: VoltageKind) -> String {
     match parse_si(text) {
-        Some(p) => format_value(to.from_rms(from.to_rms(p.value))),
+        Some(p) => format_value(to.rms_into(from.to_rms(p.value))),
         None => text.to_string(),
     }
 }
@@ -191,12 +191,14 @@ mod tests {
 
     #[test]
     fn one_volt_peak_conversions() {
-        assert!((VoltageKind::Peak.to_rms(1.0) - 0.707_106_78).abs() < 1e-6);
+        assert!((VoltageKind::Peak.to_rms(1.0) - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-6);
         assert!(
             (VoltageKind::PeakToPeak.to_rms(2.0) - VoltageKind::Peak.to_rms(1.0)).abs() < 1e-12
         );
         assert!(
-            (VoltageKind::Average.from_rms(VoltageKind::Peak.to_rms(1.0)) - 0.636_619_8).abs()
+            (VoltageKind::Average.rms_into(VoltageKind::Peak.to_rms(1.0))
+                - std::f64::consts::FRAC_2_PI)
+                .abs()
                 < 1e-6
         );
     }

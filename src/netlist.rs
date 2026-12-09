@@ -260,6 +260,7 @@ mod tests {
             for row in 0..size {
                 if row != col {
                     let f = m[row][col] / m[col][col];
+                    #[allow(clippy::needless_range_loop)]
                     for k in col..=size {
                         let sub = f * m[col][k];
                         m[row][k] = m[row][k] - sub;

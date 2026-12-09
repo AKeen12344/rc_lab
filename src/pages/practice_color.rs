@@ -218,8 +218,8 @@ fn number_row<'a>(state: &'a State, i: usize) -> Element<'a, Message> {
     row![
         label(q.label, open),
         text_input("", &state.answers[i])
-            .on_input_maybe(open.then(|| move |v: String| wrap(Msg::Answer(i, v))))
-            .on_submit_maybe(open.then(|| wrap(Msg::Submit(i))))
+            .on_input_maybe(open.then_some(move |v: String| wrap(Msg::Answer(i, v))))
+            .on_submit_maybe(open.then_some(wrap(Msg::Submit(i))))
             .padding(6)
             .size(13)
             .width(Fill)
@@ -441,9 +441,9 @@ mod tests {
             assert_eq!(s.verdicts[i], Verdict::Correct, "{i}");
         }
         let target = s.problem.choose.as_array();
-        for band in 0..4 {
+        for (band, &pick) in target.iter().enumerate().take(4) {
             assert!(s.is_open(READ + band));
-            s.update(Msg::Pick(band, target[band]));
+            s.update(Msg::Pick(band, pick));
             assert_eq!(s.verdicts[READ + band], Verdict::Correct, "band {band}");
         }
         assert_eq!(s.unlocked, COUNT);

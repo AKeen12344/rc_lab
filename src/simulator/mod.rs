@@ -227,9 +227,8 @@ impl Session {
         self.sim_hwnd = None;
         let args = simulator_args(&self.schematic, &self.waveform, self.os.window());
         self.log(&format!("simulator: {args:?}"));
-        let pid = self.os.start_simulator(&args, &netlist).map_err(|e| {
+        let pid = self.os.start_simulator(&args, &netlist).inspect_err(|e| {
             self.status = e.clone();
-            e
         })?;
         self.netlist = Some(netlist);
         self.sim_pid = Some(pid);

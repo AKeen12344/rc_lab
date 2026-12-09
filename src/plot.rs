@@ -5,7 +5,7 @@ use crate::coupled::CoupledInput;
 use crate::lcr::{LcrInput, LcrOutput};
 use crate::rl::{RlInput, RlOutput};
 use iced::{
-    alignment, event, mouse,
+    alignment, mouse,
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke, Text},
     Color, Point, Rectangle, Renderer, Size, Theme,
 };
@@ -29,7 +29,6 @@ struct Colors {
     grid: Color,
     grid_major: Color,
     frame: Color,
-    guide: Color,
     hover_bg: Color,
     gain: Color,
     phase: Color,
@@ -53,7 +52,6 @@ impl Colors {
             grid: fade(text, 0.14),
             grid_major: fade(text, 0.28),
             frame: fade(text, 0.5),
-            guide: fade(text, 0.35),
             hover_bg: fade(bg, 0.85),
             // "strong" shades stay readable on both light and dark backgrounds.
             gain: ext.success.strong.color,
@@ -328,9 +326,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 
         match mouse_event {
             mouse::Event::WheelScrolled { delta } => {
-                let Some(p) = inside else {
-                    return None;
-                };
+                let p = inside?;
                 let notches = match delta {
                     mouse::ScrollDelta::Lines { y, .. } => *y,
                     mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
@@ -347,9 +343,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
             }
 
             mouse::Event::ButtonPressed(mouse::Button::Left) => {
-                let Some(p) = inside else {
-                    return None;
-                };
+                let p = inside?;
                 let now = Instant::now();
                 let double = state
                     .last_click
@@ -374,9 +368,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 
             mouse::Event::CursorMoved { .. } => {
                 if let Some(drag) = state.drag {
-                    let Some(p) = rel else {
-                        return None;
-                    };
+                    let p = rel?;
                     let s = drag.range.1 - drag.range.0;
                     let dx = ((p.x - drag.start_x) / area.width) as f64;
                     let new_lo = (drag.range.0 - dx * s).clamp(MIN_LOG, MAX_LOG - s);
@@ -770,7 +762,7 @@ fn label(
         color,
         size: size.into(),
         align_x: h.into(),
-        align_y: v.into(),
+        align_y: v,
         ..Text::default()
     });
 }

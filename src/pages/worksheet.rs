@@ -225,8 +225,8 @@ pub(super) fn unit_width(unit: &str) -> f32 {
 fn answer_input<'a>(state: &'a State, i: usize) -> TextInput<'a, Message> {
     let (wrap, open, verdict) = (state.wrap, state.is_open(i), state.verdicts[i]);
     text_input("", &state.answers[i])
-        .on_input_maybe(open.then(|| move |v: String| wrap(Msg::Answer(i, v))))
-        .on_submit_maybe(open.then(|| wrap(Msg::Submit(i))))
+        .on_input_maybe(open.then_some(move |v: String| wrap(Msg::Answer(i, v))))
+        .on_submit_maybe(open.then_some(wrap(Msg::Submit(i))))
         .padding(6)
         .size(13)
         .width(Fill)

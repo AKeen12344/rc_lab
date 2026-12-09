@@ -9,9 +9,10 @@
 //!                             └─ C2 ─ GND
 //!
 //! C2 hangs off the junction of R3 and R4, so one circuit covers both textbook versions:
-//!   * R3 = 0: the junction *is* Vout, so C2 goes straight from Vout to ground and R4 is the
-//!     whole bias leg;
-//!   * R3 > 0: C2 is tapped part-way down the bias leg.
+//! * R3 = 0: the junction *is* Vout, so C2 goes straight from Vout to ground and R4 is the
+//!   whole bias leg;
+//! * R3 > 0: C2 is tapped part-way down the bias leg.
+//!
 //! There is no switch between them; the value of R3 decides.
 //!
 //! DC (capacitors open): C1 blocks the source, so Vout is the divider

@@ -4,11 +4,11 @@
 //! The real inductor is modelled as an ideal inductor L in series with its winding
 //! resistance Rw. Let Rt = R + Rw and X = ωL.
 //!
-//! * Low-pass:  series inductor, output across the shunt resistor R.
-//!       H = R / (Rt + jX)           DC gain R/Rt, pole at Rt / 2πL.
+//! * Low-pass: series inductor, output across the shunt resistor R.
+//!   H = R / (Rt + jX)           DC gain R/Rt, pole at Rt / 2πL.
 //! * High-pass: series resistor, output across the shunt inductor (with its Rw).
-//!       H = (Rw + jX) / (Rt + jX)   zero at Rw / 2πL, pole at Rt / 2πL.
-//!       With Rw = 0 this is the ideal jωL / (R + jωL) and the zero is at DC.
+//!   H = (Rw + jX) / (Rt + jX)   zero at Rw / 2πL, pole at Rt / 2πL.
+//!   With Rw = 0 this is the ideal jωL / (R + jωL) and the zero is at DC.
 use std::{f64::consts::PI, fmt};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

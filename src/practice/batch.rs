@@ -432,9 +432,7 @@ fn quantity(value: &str, unit: &str, symbol: &str) -> Result<f64, String> {
         return Err("no value given".into());
     }
     let own = parse_si(value).ok_or_else(|| format!("{value:?} is not a number"))?;
-    let number = if own.suffixed || unit.is_empty() {
-        own.value
-    } else if symbol == "%" {
+    let number = if own.suffixed || unit.is_empty() || symbol == "%" {
         own.value
     } else if unit_matches(unit, symbol) {
         let tidy = unit.replace(['?', '\u{fffd}'], "Ω");
@@ -1217,8 +1215,7 @@ mod tests {
 
     fn errors(text: &str) -> Vec<String> {
         import(text)
-            .err()
-            .expect("should be rejected")
+            .expect_err("should be rejected")
             .iter()
             .map(|i| i.to_string())
             .collect()

@@ -368,20 +368,15 @@ fn recolor(src: &str, main: &str, bg: &str) -> String {
     for word in ["rgb(0,0,0)", "rgb(0, 0, 0)", "black"] {
         s = replace_color_word(s, word, main);
     }
-    for word in ["white"] {
-        s = replace_color_word(s, word, bg);
-    }
+    s = replace_color_word(s, "white", bg);
 
     // Hex colours: #rgb or #rrggbb.
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
         let rest = &s[i..];
-        if rest.starts_with('#') {
-            let n = rest[1..]
-                .bytes()
-                .take_while(|b| b.is_ascii_hexdigit())
-                .count();
+        if let Some(digits) = rest.strip_prefix('#') {
+            let n = digits.bytes().take_while(|b| b.is_ascii_hexdigit()).count();
             if n == 3 || n == 6 {
                 let h = &rest[1..1 + n];
                 let ch = |k: usize| -> u8 {

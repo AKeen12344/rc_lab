@@ -331,8 +331,10 @@ mod tests {
 
     #[test]
     fn guide_opens_closes_and_closes_when_leaving_the_page() {
-        let mut app = App::default();
-        app.page = Page::Calculate;
+        let mut app = App {
+            page: Page::Calculate,
+            ..App::default()
+        };
         let _ = update(&mut app, Message::GuideOpen);
         assert!(app.guide_open);
         let _ = update(&mut app, Message::GuideClose);
@@ -349,8 +351,10 @@ mod simulate_tests {
 
     #[test]
     fn simulating_without_qspice_says_so_instead_of_failing() {
-        let mut app = App::default();
-        app.qspice = None;
+        let mut app = App {
+            qspice: None,
+            ..App::default()
+        };
         let netlist = app.rc.netlist(netlist::Analysis::Ac);
         assert!(netlist.is_ok());
         app.simulate(netlist);
