@@ -1,5 +1,6 @@
 //! First-order RL filter page (with optional inductor winding resistance).
 use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
+use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::rl::{RlInput, RlOperatingPoint, RlOutput};
 use crate::ui::push_vout_lines;
@@ -75,6 +76,10 @@ impl Circuit for RlPage {
 
     fn model(input: RlInput) -> Model {
         Model::Rl(input)
+    }
+
+    fn netlist(input: &RlInput, plan: &Plan) -> String {
+        netlist::rl(input, plan)
     }
 
     fn result_lines<'a>(

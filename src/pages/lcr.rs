@@ -1,6 +1,7 @@
 //! Series LCR filter page.
 use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
 use crate::lcr::{LcrInput, LcrOperatingPoint, LcrOutput};
+use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
 use crate::units::VoltageKind;
@@ -80,6 +81,10 @@ impl Circuit for LcrPage {
 
     fn model(input: LcrInput) -> Model {
         Model::Lcr(input)
+    }
+
+    fn netlist(input: &LcrInput, plan: &Plan) -> String {
+        netlist::lcr(input, plan)
     }
 
     fn result_lines<'a>(

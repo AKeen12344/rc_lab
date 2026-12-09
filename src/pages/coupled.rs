@@ -1,6 +1,7 @@
 //! AC-coupled, DC-biased resistor network page.
 use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields, Fixed};
 use crate::coupled::{reference, CoupledInput, CoupledOperatingPoint};
+use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
 use crate::units::VoltageKind;
@@ -83,6 +84,10 @@ impl Circuit for CoupledPage {
 
     fn model(input: CoupledInput) -> Model {
         Model::Coupled(input)
+    }
+
+    fn netlist(input: &CoupledInput, plan: &Plan) -> String {
+        netlist::coupled(input, plan)
     }
 
     fn result_lines<'a>(

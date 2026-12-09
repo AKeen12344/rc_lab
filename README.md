@@ -43,7 +43,7 @@ schematic_tool.py in assets/ is for editing the custom JSON format used for rend
 - Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset).
 - Practice pages with generated, graded questions, and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
 - Pure calculation modules, independent of Iced.
-- Optional Berkeley-socket TCP simulator bridge client.
+- Run any calculator circuit in QSPICE, with its waveform viewer (Windows).
 
 ## Run
 
@@ -70,7 +70,8 @@ src/
   units.rs        Voltage representations and number parsing
   plot.rs         Interactive Bode plot (canvas)
   schematic.rs    Builds schematic SVGs from component artwork and a JSON layout
-  simulator.rs    Optional TCP socket transport for external simulator data
+  netlist.rs      SPICE netlists built from the calculator values
+  simulator/      QSPICE link: protocol session, and the Windows message window
   qspice.rs       Detects a local QSPICE install
   ui.rs           Widgets shared by every page
   pages/          One module per screen (calculators, practice, problem sets, home)
@@ -96,53 +97,26 @@ The RC calculator is a passive first-order high-pass network by default: a serie
 
 The frequency entry is the marker/operating frequency. The plotted sweep spans two decades below to two decades above the cutoff frequency. Voltage is interpreted as RMS. Capacitance is entered in microfarads.
 
-## External simulator integration
+## QSPICE integration
 
-`simulator.rs` uses `std::net::TcpStream` (the operating system's Berkeley-socket interface) and a newline-delimited JSON protocol. This is an adapter contract, not a claim that QSPICE natively listens on this protocol.
+Each calculator page (RC, RL, LCR, AC+DC) has a **QSPICE** box with two buttons, **AC sweep** and **Waveform**. They build a SPICE netlist from the values currently typed on the page and run it in QSPICE, with QSPICE's own waveform viewer opening beside the app.
 
-A local bridge should:
-1. Listen on a TCP address such as `127.0.0.1:5555`.
-2. Read one JSON request per line.
-3. Run the simulator's AC analysis using the supplied R and C values.
-4. Return one JSON response line containing frequency, gain in dB, and phase in degrees.
+* **AC sweep**: the Bode response over the span the plot shows, with the source set to the entered voltage (RMS).
+* **Waveform**: ten cycles of the entered frequency, as a sine of the entered voltage, so the viewer shows the circuit in the time domain.
 
-Example request:
+Pressing a button again with new values reuses the open viewer. The viewer's own *Rerun*, *Abort*, pause and resume buttons work too.
 
-```json
-{
-  "command": "ac_sweep",
-  "frequency_start_hz": 1.0,
-  "frequency_stop_hz": 100000.0,
-  "points_per_decade": 100,
-  "resistance_ohm": 1000.0,
-  "capacitance_f": 0.0001,
-  "input_voltage_rms": 1.0
-}
-```
+This follows QSPICE's "Appendix I: Inter-Process Communication". The app plays the schematic-editor role: it starts `QSPICE64.exe -pipe -QUX -Op "<schematic>" -r "<waveform>" -hWnd=<window>` and pipes the netlist to it, then starts `QUX.exe -viewer <window> l,t,r,b "<waveform>" -simProcessID <pid>` once the waveform file has data, and exchanges window messages with both. It needs Windows and a QSPICE install; elsewhere the buttons are disabled.
 
-Example response:
+Where things are:
 
-```json
-{
-  "status": "ok",
-  "points": [
-    {"frequency_hz": 10.0, "gain_db": -24.07, "phase_deg": 89.64},
-    {"frequency_hz": 100.0, "gain_db": -4.11, "phase_deg": 81.03}
-  ]
-}
-```
-
-The bridge must return actual simulator output, not the analytical values above, if simulation comparison is intended. Do not connect an untrusted network interface; keep the bridge bound to loopback unless remote access is deliberately configured.
-
-### QSPICE note
-
-QSPICE can be used as the circuit simulator, but its automation/export mechanism must be connected to a small adapter that implements the JSON-lines contract. The Rust client deliberately does not invent a QSPICE-specific socket command/API. Until that adapter is implemented and configured, the GUI uses its validated analytical model and the simulator client is an optional integration point.
+* `src/netlist.rs`: netlists for each circuit. Its tests solve every netlist as an AC circuit and check it against the calculator models, for every output type.
+* `src/simulator/mod.rs`: the protocol (message numbers, command lines, the session state machine), tested with a fake operating system.
+* `src/simulator/win.rs`: the Windows part: a hidden message window and the processes.
 
 ### Next implementation steps
 
-* Add a QSPICE-specific adapter using the supported QSPICE scripting/automation or batch-export workflow available in the installed QSPICE version.
-* Add a background task for socket requests so long AC sweeps never block the UI thread.
-* Overlay measured/simulated points on the analytical Bode curves.
+* Overlay measured/simulated points on the analytical Bode curves (read the `.qraw` file).
 * Replace the schematic placeholder with a circuit drawing.
 * Implement Quiz pages.
 

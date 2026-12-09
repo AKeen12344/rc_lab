@@ -1,6 +1,7 @@
 //! First-order RC filter page.
 use super::calc::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
 use crate::calculator::{FilterInput, OperatingPoint, RcOutput};
+use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
 use crate::units::VoltageKind;
@@ -72,6 +73,10 @@ impl Circuit for RcPage {
 
     fn model(input: FilterInput) -> Model {
         Model::Rc(input)
+    }
+
+    fn netlist(input: &FilterInput, plan: &Plan) -> String {
+        netlist::rc(input, plan)
     }
 
     fn result_lines<'a>(
