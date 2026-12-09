@@ -30,6 +30,11 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 
+# Concrete families named in generated <text>, tried in order. Mirrors FONT_STACK in
+# src/schematic.rs: a bare "sans-serif" resolves through fontdb to the literal name
+# "Arial" on systems without a fontconfig alias, so nothing would be drawn.
+FONT_STACK = "DejaVu Sans, Liberation Sans, Noto Sans, Arial, Helvetica, sans-serif"
+
 # ---------------------------------------------------------------------------
 # Folders
 # ---------------------------------------------------------------------------
@@ -585,7 +590,7 @@ def render(cfg, loaded, theme=DEFAULT_THEME, values=None, overlay=False) -> str:
         color, opacity = roles[t.get("role", "text")]
         body = xml_escape(fill_template(t["text"], values))
         out.append(
-            f'<text x="{x:.2f}" y="{y:.2f}" font-size="{num(t.get("size", 14))}" font-family="sans-serif" '
+            f'<text x="{x:.2f}" y="{y:.2f}" font-size="{num(t.get("size", 14))}" font-family="{FONT_STACK}" '
             f'text-anchor="{t.get("anchor", "middle")}" fill="{color}" fill-opacity="{num(opacity)}">{body}</text>'
         )
 
@@ -603,7 +608,7 @@ def render(cfg, loaded, theme=DEFAULT_THEME, values=None, overlay=False) -> str:
 
 def overlay_markup(cfg, placed, w, h, accent, main) -> str:
     """Editing aids, not part of the program's drawing: a 50-unit grid and every pin."""
-    parts = ['<g id="overlay" font-family="sans-serif" font-size="9" pointer-events="none">']
+    parts = [f'<g id="overlay" font-family="{FONT_STACK}" font-size="9" pointer-events="none">']
     step = 50
     for x in range(0, int(w) + 1, step):
         parts.append(f'<line x1="{x}" y1="0" x2="{x}" y2="{num(h)}" stroke="{main}" stroke-opacity="0.15" stroke-width="1"/>')

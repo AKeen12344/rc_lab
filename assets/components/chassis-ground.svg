@@ -39,7 +39,7 @@
   <title
      id="title1">Chassis ground (ANSI / IEEE 315) symbol</title>
   <style
-     id="style1">path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:Inter,Arial,sans-serif;font-weight:500}</style>
+     id="style1">path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:DejaVu Sans,Liberation Sans,Noto Sans,Arial,Helvetica,sans-serif;font-weight:500}</style>
   <path
      d="M 5.0705234,13.094766 H 33.070523 m -25.9999996,0 -6,10 m 17.9999996,-10 -6,10 m 18,-10 -6,10"
      id="path1"

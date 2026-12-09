@@ -439,6 +439,18 @@ fn hex(c: Color) -> String {
     format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b))
 }
 
+/// Concrete families to name in generated `<text>`, tried in order.
+///
+/// A bare generic family like `sans-serif` is a poor choice here: resvg resolves it
+/// through fontdb, whose built-in mapping is the literal name "Arial" (and "Times
+/// New Roman" for serif), unless fontdb's fontconfig parser finds an alias. On a
+/// system without those Microsoft fonts the generic name matches nothing and every
+/// text node is silently dropped, even with hundreds of fonts installed. Naming
+/// common concrete families first means Linux (DejaVu/Liberation/Noto), Windows
+/// (Arial) and macOS (Helvetica) all resolve directly; the generic stays as a last
+/// resort for systems where fontconfig aliasing works.
+const FONT_STACK: &str = "DejaVu Sans, Liberation Sans, Noto Sans, Arial, Helvetica, sans-serif";
+
 // ---------------------------------------------------------------------------
 // Schematic
 // ---------------------------------------------------------------------------
@@ -636,7 +648,7 @@ impl Schematic {
         let mut push_text = |x: f64, y: f64, t: &TextCfg| {
             let (color, opacity) = style(t.role);
             out.push_str(&format!(
-                r#"<text x="{x:.2}" y="{y:.2}" font-size="{}" font-family="sans-serif" text-anchor="{}" fill="{color}" fill-opacity="{opacity}">{}</text>"#,
+                r#"<text x="{x:.2}" y="{y:.2}" font-size="{}" font-family="{FONT_STACK}" text-anchor="{}" fill="{color}" fill-opacity="{opacity}">{}</text>"#,
                 t.size,
                 t.anchor.svg(),
                 xml_escape(&fill_template(&t.text, values))
@@ -813,7 +825,7 @@ mod tests {
   <title
      id="title1">Terminal (ANSI / IEEE 315) symbol</title>
   <style
-     id="style1">path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:Inter,Arial,sans-serif;font-weight:500}</style>
+     id="style1">path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:DejaVu Sans,Liberation Sans,Noto Sans,Arial,Helvetica,sans-serif;font-weight:500}</style>
   <path
      d="M 8,32 H 44"
      id="path1"
@@ -830,7 +842,7 @@ mod tests {
 </svg>
 "##;
 
-    const PLAIN_TERMINAL: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" width="96" height="64" role="img" aria-label="Terminal (ANSI / IEEE 315) symbol"><title>Terminal (ANSI / IEEE 315) symbol</title><style>path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:Inter,Arial,sans-serif;font-weight:500}</style><path d="M8 32H44"/><path d="M52 32H88"/><circle cx="48" cy="32" r="4"/></svg>"##;
+    const PLAIN_TERMINAL: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" width="96" height="64" role="img" aria-label="Terminal (ANSI / IEEE 315) symbol"><title>Terminal (ANSI / IEEE 315) symbol</title><style>path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:DejaVu Sans,Liberation Sans,Noto Sans,Arial,Helvetica,sans-serif;font-weight:500}</style><path d="M8 32H44"/><path d="M52 32H88"/><circle cx="48" cy="32" r="4"/></svg>"##;
 
     const TERMINAL_LAYOUT: &str = r#"{ "width": 200, "height": 100,
         "components": [ { "id": "t", "file": "terminal.svg", "at": [100, 50] } ] }"#;
@@ -875,5 +887,105 @@ mod tests {
             fs::write(dir.join("inkscape.svg"), &svg).unwrap();
             fs::write(dir.join("plain.svg"), &plain).unwrap();
         }
+    }
+
+    /// Proves schematic text actually rasterises with the fonts iced's SVG renderer
+    /// will find, and prints what fontdb sees so failures explain themselves.
+    ///
+    /// Skipped (with guidance) on systems with no fonts at all; fails with the
+    /// fontdb family list if fonts exist but none matches [`FONT_STACK`].
+    #[test]
+    fn schematic_text_rasterises_with_a_matching_font() {
+        use resvg::usvg;
+
+        // Capture usvg's warnings ("No match for 'X' font-family."), which are
+        // otherwise invisible: the app never initialises a logger.
+        let warnings: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let _ = log::set_boxed_logger(std::boxed::Box::new(Capture {
+            warnings: warnings.clone(),
+        }));
+        log::set_max_level(log::LevelFilter::Warn);
+
+        // The exact construction iced_wgpu uses (iced_wgpu/src/image/vector.rs).
+        let mut fontdb = usvg::fontdb::Database::new();
+        fontdb.load_system_fonts();
+        let families: Vec<String> = fontdb
+            .faces()
+            .flat_map(|f| f.families.iter().map(|(n, _)| n.clone()))
+            .collect();
+        println!("fontdb sees {} families: {}", families.len(), families.join(", "));
+        if families.is_empty() {
+            println!("no system fonts found; install one (e.g. media-fonts/dejavu) and rerun");
+            return;
+        }
+
+        let s = Schematic::load("rc_lowpass.json").unwrap();
+        let values = [
+            ("frequency", "1k"),
+            ("voltage", "1"),
+            ("resistance", "10k"),
+            ("capacitance", "0.1"),
+            ("voltage_kind", "RMS"),
+        ];
+        let svg = s.render(&Theme::Dark, &values);
+
+        // The same drawing with every <text> removed: shapes only.
+        let mut shapes_only = String::with_capacity(svg.len());
+        let mut rest = svg.as_str();
+        while let Some(start) = rest.find("<text") {
+            shapes_only.push_str(&rest[..start]);
+            let after = &rest[start..];
+            let end = after.find("</text>").expect("render always closes <text>");
+            rest = &after[end + "</text>".len()..];
+        }
+        shapes_only.push_str(rest);
+        assert_ne!(shapes_only, svg);
+
+        let painted = |svg: &str| -> usize {
+            let tree = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options {
+                fontdb: fontdb.clone().into(),
+                ..usvg::Options::default()
+            })
+            .expect("the app's own SVG must parse");
+            let size = tree.size();
+            let mut pixmap =
+                tiny_skia::Pixmap::new(size.width() as u32, size.height() as u32).unwrap();
+            resvg::render(&tree, tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+            pixmap
+                .data()
+                .chunks_exact(4)
+                .filter(|px| px[3] > 0)
+                .count()
+        };
+
+        let with_text = painted(&svg);
+        let without_text = painted(&shapes_only);
+        println!("painted pixels: with text {with_text}, shapes only {without_text}");
+        for w in warnings.lock().unwrap().iter() {
+            println!("renderer warning: {w}");
+        }
+        assert!(
+            with_text > without_text,
+            "no text pixels were drawn; fontdb families: {families:?}"
+        );
+    }
+
+    struct Capture {
+        warnings: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl log::Log for Capture {
+        fn enabled(&self, metadata: &log::Metadata) -> bool {
+            metadata.level() <= log::Level::Warn
+        }
+        fn log(&self, record: &log::Record) {
+            if self.enabled(record.metadata()) {
+                self.warnings
+                    .lock()
+                    .unwrap()
+                    .push(format!("{}: {}", record.level(), record.args()));
+            }
+        }
+        fn flush(&self) {}
     }
 }
