@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Fetch by branch refs instead of by commit id; the by-id fetch has been failing
+          # with "couldn't find remote ref". The repo is small, so the full history is cheap.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -27,6 +31,10 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Fetch by branch refs instead of by commit id; the by-id fetch has been failing
+          # with "couldn't find remote ref". The repo is small, so the full history is cheap.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -41,6 +49,10 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Fetch by branch refs instead of by commit id; the by-id fetch has been failing
+          # with "couldn't find remote ref". The repo is small, so the full history is cheap.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all-targets
