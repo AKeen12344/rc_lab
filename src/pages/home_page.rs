@@ -1,4 +1,5 @@
 //! Landing page, calculator menu, placeholder screens and the QSPICE status button.
+use crate::registry::{CalcId, WorksheetId};
 use crate::{App, Message, Page};
 use iced::{
     widget::{button, column, container, pick_list, row, stack, text, tooltip, Column, Row, Space},
@@ -76,22 +77,26 @@ const MENU_COLUMNS: usize = 2;
 
 type MenuItem = (&'static str, &'static str, Page);
 
-const CALCULATE_ITEMS: [MenuItem; 5] = [
-    ("RC", "First-order high / low-pass", Page::Calculate),
-    ("RL", "First-order RL filters", Page::CalculateRl),
-    ("LCR", "Series RLC filters", Page::CalculateLcr),
-    ("AC+DC", "Coupled bias network", Page::CalculateCoupled),
-    ("Bands", "Resistor color code", Page::CalculateColor),
-];
+/// One tile per calculator in the registry, then the colour code.
+fn calculate_items() -> Vec<MenuItem> {
+    let mut items: Vec<MenuItem> = CalcId::ALL
+        .iter()
+        .map(|&id| (id.label(), id.blurb(), Page::Calculate(id)))
+        .collect();
+    items.push(("Bands", "Resistor color code", Page::CalculateColor));
+    items
+}
 
-const PRACTICE_ITEMS: [MenuItem; 6] = [
-    ("RC", "First-order high / low-pass", Page::PracticeRc),
-    ("RL", "First-order RL filters", Page::PracticeRl),
-    ("LCR", "Series RLC filters", Page::PracticeLcr),
-    ("AC+DC", "Coupled bias network", Page::PracticeCoupled),
-    ("Bands", "Resistor color code", Page::PracticeColor),
-    ("Sets", "Open, make and save batches", Page::PracticeSet),
-];
+/// One tile per worksheet in the registry, then the colour code and problem sets.
+fn practice_items() -> Vec<MenuItem> {
+    let mut items: Vec<MenuItem> = WorksheetId::ALL
+        .iter()
+        .map(|&id| (id.label(), id.blurb(), Page::Practice(id)))
+        .collect();
+    items.push(("Bands", "Resistor color code", Page::PracticeColor));
+    items.push(("Sets", "Open, make and save batches", Page::PracticeSet));
+    items
+}
 
 fn menu_tile(
     title: &'static str,
@@ -148,7 +153,7 @@ pub fn calculate_menu_page() -> Element<'static, Message> {
     menu_page(
         "RC FILTER LAB / CALCULATE",
         "Choose a calculator",
-        &CALCULATE_ITEMS,
+        &calculate_items(),
     )
 }
 
@@ -156,7 +161,7 @@ pub fn practice_menu_page() -> Element<'static, Message> {
     menu_page(
         "RC FILTER LAB / PRACTICE",
         "Choose a practice set",
-        &PRACTICE_ITEMS,
+        &practice_items(),
     )
 }
 

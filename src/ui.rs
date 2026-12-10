@@ -1,9 +1,9 @@
 //! Widgets and layout pieces shared by every page. Nothing in here knows about a particular
-//! circuit; the calculator pages are assembled from these.
+//! circuit and nothing about the application's own `M` type: every widget is generic
+//! over the message `M` its caller wants back.
 use crate::model::units::VoltageKind;
 use crate::plot::{BodePlot, Model, PlotEvent, PlotView};
 use crate::schematic::Schematic;
-use crate::Message;
 use iced::{
     widget::{
         button, canvas::Canvas, center, column, container, mouse_area, opaque, pick_list, row,
@@ -26,11 +26,11 @@ pub fn points_for(step: u8) -> usize {
 
 /// Draw `content` as a window over `base`, dimming everything behind it. Clicking the dimmed
 /// area sends `on_blur`; clicks never fall through to the page underneath.
-pub fn modal<'a>(
-    base: Element<'a, Message>,
-    content: Element<'a, Message>,
-    on_blur: Message,
-) -> Element<'a, Message> {
+pub fn modal<'a, M: Clone + 'a>(
+    base: Element<'a, M>,
+    content: Element<'a, M>,
+    on_blur: M,
+) -> Element<'a, M> {
     stack![
         base,
         opaque(
@@ -47,13 +47,13 @@ pub fn modal<'a>(
     .into()
 }
 
-pub fn plot_canvas(
+pub fn plot_canvas<M: 'static>(
     model: Option<Model>,
     marker_hz: Option<f64>,
     ui: PlotView,
     step: u8,
-    on_event: fn(PlotEvent) -> Message,
-) -> Element<'static, Message> {
+    on_event: fn(PlotEvent) -> M,
+) -> Element<'static, M> {
     Canvas::new(BodePlot {
         model,
         marker_hz,
@@ -67,12 +67,12 @@ pub fn plot_canvas(
     .into()
 }
 
-pub fn plot_panel(
-    canvas: Element<'static, Message>,
+pub fn plot_panel<M: Clone + 'static>(
+    canvas: Element<'static, M>,
     ui: PlotView,
     step: u8,
-    reset: Message,
-) -> Element<'static, Message> {
+    reset: M,
+) -> Element<'static, M> {
     let status = if step < MAX_STEP {
         format!("Refining… {} points", points_for(step))
     } else {
@@ -101,7 +101,7 @@ pub fn plot_panel(
     .into()
 }
 
-pub fn side_panel<'a>(content: Column<'a, Message>) -> Element<'a, Message> {
+pub fn side_panel<'a, M: 'a>(content: Column<'a, M>) -> Element<'a, M> {
     container(scrollable(content).height(Fill))
         .width(Length::Fixed(380.0))
         .height(Fill)
@@ -109,13 +109,13 @@ pub fn side_panel<'a>(content: Column<'a, Message>) -> Element<'a, Message> {
         .into()
 }
 
-pub fn page_shell<'a>(
+pub fn page_shell<'a, M: Clone + 'a>(
     title: &'a str,
     subtitle: &'a str,
-    back: Message,
-    plot: Element<'a, Message>,
-    side: Element<'a, Message>,
-) -> Element<'a, Message> {
+    back: M,
+    plot: Element<'a, M>,
+    side: Element<'a, M>,
+) -> Element<'a, M> {
     let back_button = button(text("←").size(22))
         .padding(6)
         .style(button::text)
@@ -139,11 +139,11 @@ pub fn page_shell<'a>(
         .into()
 }
 
-pub fn inline_field<'a>(
+pub fn inline_field<'a, M: Clone + 'a>(
     label: &'a str,
     value: &'a str,
-    on_change: impl Fn(String) -> Message + 'a,
-) -> Element<'a, Message> {
+    on_change: impl Fn(String) -> M + 'a,
+) -> Element<'a, M> {
     row![
         container(text(label).size(12)).width(Length::Fixed(LABEL_WIDTH)),
         text_input("", value)
@@ -157,11 +157,12 @@ pub fn inline_field<'a>(
     .into()
 }
 
-pub fn voltage_row<'a>(
+pub fn voltage_row<'a, M: Clone + 'a>(
     value: &'a str,
     kind: VoltageKind,
-    on_change: impl Fn(String) -> Message + 'a,
-) -> Element<'a, Message> {
+    on_change: impl Fn(String) -> M + 'a,
+    on_kind: impl Fn(VoltageKind) -> M + 'a,
+) -> Element<'a, M> {
     row![
         container(text("Voltage (V)").size(12)).width(Length::Fixed(LABEL_WIDTH)),
         text_input("", value)
@@ -169,7 +170,7 @@ pub fn voltage_row<'a>(
             .padding(6)
             .size(13)
             .width(Fill),
-        pick_list(VoltageKind::ALL, Some(kind), Message::VoltageKind)
+        pick_list(VoltageKind::ALL, Some(kind), on_kind)
             .text_size(13)
             .padding(6)
             .width(Length::Fixed(124.0)),
@@ -180,11 +181,11 @@ pub fn voltage_row<'a>(
 }
 
 /// Vout in the chosen unit, then all four representations.
-pub fn push_vout_lines<'a>(
-    content: Column<'a, Message>,
+pub fn push_vout_lines<'a, M: 'a>(
+    content: Column<'a, M>,
     vout_rms: f64,
     kind: VoltageKind,
-) -> Column<'a, Message> {
+) -> Column<'a, M> {
     content
         .push(
             text(format!(
@@ -212,11 +213,11 @@ pub fn push_vout_lines<'a>(
         )
 }
 
-pub fn schematic_view<'a>(
+pub fn schematic_view<'a, M: 'a>(
     s: &'a Result<Schematic, String>,
     theme: &Theme,
     values: &[(&str, &str)],
-) -> Element<'a, Message> {
+) -> Element<'a, M> {
     match s {
         Err(e) => container(text(e.as_str()).size(12).color(ERROR_RED))
             .padding(12)

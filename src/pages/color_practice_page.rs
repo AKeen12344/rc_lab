@@ -9,7 +9,6 @@ use crate::model::colorcode::{BandColor, Bands};
 use crate::practice::color_problem::{describe, generate, read_questions, Problem};
 use crate::practice::{Question, Rng, Verdict};
 use crate::ui::{page_shell, side_panel, ERROR_RED, LABEL_WIDTH};
-use crate::{Message, Page};
 use iced::{
     widget::{button, column, container, pick_list, row, text, text_input, Space},
     Alignment, Element, Fill, Length,
@@ -32,11 +31,11 @@ pub enum Msg {
     /// Grade every open question. Allowed at any time.
     Check,
     NewProblem,
+    /// Leave the page. The host decides where to; the page itself ignores it.
+    Back,
 }
 
 pub struct State {
-    /// Routes this page's messages into the app's `Message`.
-    wrap: fn(Msg) -> Message,
     rng: Rng,
     problem: Problem,
     questions: [Question; READ],
@@ -54,17 +53,16 @@ impl State {
 
     fn with(mut rng: Rng) -> Self {
         let problem = generate(&mut rng);
-        Self::build(rng, problem, Message::PracticeColor)
+        Self::build(rng, problem)
     }
 
     /// A given problem, for a problem set.
-    pub fn for_problem(problem: Problem, wrap: fn(Msg) -> Message) -> Self {
-        Self::build(Rng::from_clock(), problem, wrap)
+    pub fn for_problem(problem: Problem) -> Self {
+        Self::build(Rng::from_clock(), problem)
     }
 
-    fn build(rng: Rng, problem: Problem, wrap: fn(Msg) -> Message) -> Self {
+    fn build(rng: Rng, problem: Problem) -> Self {
         Self {
-            wrap,
             rng,
             questions: read_questions(problem.read),
             problem,
@@ -174,14 +172,10 @@ impl State {
                     i += 1;
                 }
             }
+            Msg::Back => {}
             Msg::NewProblem => {
-                let (rng, wrap) = (
-                    std::mem::replace(&mut self.rng, Rng::from_clock()),
-                    self.wrap,
-                );
-                let mut fresh = Self::with(rng);
-                fresh.wrap = wrap;
-                *self = fresh;
+                let rng = std::mem::replace(&mut self.rng, Rng::from_clock());
+                *self = Self::with(rng);
             }
         }
     }
@@ -200,7 +194,7 @@ fn mark(verdict: Verdict) -> (&'static str, iced::Color) {
     }
 }
 
-fn label<'a>(s: &'static str, open: bool) -> Element<'a, Message> {
+fn label<'a, M: 'a>(s: &'static str, open: bool) -> Element<'a, M> {
     container(
         text(s)
             .size(12)
@@ -210,11 +204,10 @@ fn label<'a>(s: &'static str, open: bool) -> Element<'a, Message> {
     .into()
 }
 
-fn number_row<'a>(state: &'a State, i: usize) -> Element<'a, Message> {
+fn number_row<'a, M: Clone + 'a>(state: &'a State, i: usize, wrap: fn(Msg) -> M) -> Element<'a, M> {
     let q = &state.questions[i];
     let open = state.is_open(i);
     let (symbol, color) = mark(state.verdicts[i]);
-    let wrap = state.wrap;
     row![
         label(q.label, open),
         text_input("", &state.answers[i])
@@ -233,18 +226,21 @@ fn number_row<'a>(state: &'a State, i: usize) -> Element<'a, Message> {
 }
 
 /// A locked picker is plain text: a drop-down cannot be greyed out.
-fn pick_row<'a>(state: &'a State, band: usize) -> Element<'a, Message> {
+fn pick_row<'a, M: Clone + 'a>(
+    state: &'a State,
+    band: usize,
+    wrap: fn(Msg) -> M,
+) -> Element<'a, M> {
     let i = READ + band;
     let open = state.is_open(i);
     let (symbol, color) = mark(state.verdicts[i]);
-    let wrap = state.wrap;
     let options: &'static [BandColor] = match band {
         0 => BandColor::FIRST_DIGITS,
         1 => BandColor::DIGITS,
         2 => BandColor::MULTIPLIERS,
         _ => BandColor::TOLERANCES,
     };
-    let control: Element<'a, Message> = if open {
+    let control: Element<'a, M> = if open {
         pick_list(options, state.picks[band], move |c| {
             wrap(Msg::Pick(band, c))
         })
@@ -273,18 +269,19 @@ fn names(b: Bands) -> String {
     b.as_array().map(|c| c.name()).join(", ")
 }
 
-pub fn view<'a>(state: &'a State) -> Element<'a, Message> {
-    view_with(state, None, None)
+pub fn view<'a>(state: &'a State) -> Element<'a, Msg> {
+    view_with(state, |m| m, Msg::Back, None, None)
 }
 
 /// The page, with an optional strip above the first section and optional buttons in place of
 /// the usual Check / New problem / Back row (a problem set supplies both).
-pub fn view_with<'a>(
+pub fn view_with<'a, M: Clone + 'a>(
     state: &'a State,
-    top: Option<Element<'a, Message>>,
-    controls: Option<Element<'a, Message>>,
-) -> Element<'a, Message> {
-    let wrap = state.wrap;
+    wrap: fn(Msg) -> M,
+    back: M,
+    top: Option<Element<'a, M>>,
+    controls: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     let caption = |s: &'static str| text(s).size(14);
     let main = container(
         column![
@@ -316,7 +313,7 @@ pub fn view_with<'a>(
                 .style(text::secondary),
         );
     for i in 0..READ {
-        side = side.push(number_row(state, i));
+        side = side.push(number_row(state, i, wrap));
     }
     side = side
         .push(text("2 · CHOOSE THE BANDS").size(17))
@@ -333,7 +330,7 @@ pub fn view_with<'a>(
                 .style(text::secondary),
         );
     for band in 0..4 {
-        side = side.push(pick_row(state, band));
+        side = side.push(pick_row(state, band, wrap));
     }
 
     let controls = controls.unwrap_or_else(|| {
@@ -344,7 +341,7 @@ pub fn view_with<'a>(
                 .on_press(wrap(Msg::NewProblem)),
             button("Back")
                 .style(button::secondary)
-                .on_press(Message::Navigate(Page::PracticeMenu)),
+                .on_press(back.clone()),
         ]
         .spacing(8)
         .into()
@@ -374,7 +371,7 @@ pub fn view_with<'a>(
     page_shell(
         "RC FILTER LAB / PRACTICE / COLOR CODE",
         "4-band resistors",
-        Message::Navigate(Page::PracticeMenu),
+        back,
         main.into(),
         side_panel(side),
     )

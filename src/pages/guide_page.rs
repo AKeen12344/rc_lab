@@ -1,6 +1,5 @@
 //! The input guide: a window drawn over a calculator page (see `ui::modal`).
 use crate::ui::LABEL_WIDTH;
-use crate::Message;
 use iced::{
     widget::{button, column, container, row, text, Space},
     Element, Fill, Length,
@@ -26,7 +25,7 @@ const EXAMPLES: [(&str, &str); 6] = [
     ("1e-7", "scientific notation works too"),
 ];
 
-fn table_row<'a>(a: &'a str, b: &'a str, c: Option<&'a str>) -> Element<'a, Message> {
+fn table_row<'a, M: 'a>(a: &'a str, b: &'a str, c: Option<&'a str>) -> Element<'a, M> {
     let mut r = row![
         container(text(a).size(14)).width(Length::Fixed(LABEL_WIDTH)),
         text(b).size(14).width(if c.is_some() {
@@ -42,7 +41,8 @@ fn table_row<'a>(a: &'a str, b: &'a str, c: Option<&'a str>) -> Element<'a, Mess
     r.into()
 }
 
-pub fn window<'a>() -> Element<'a, Message> {
+/// The guide as a window; `on_close` is what its Close button sends.
+pub fn window<'a, M: Clone + 'a>(on_close: M) -> Element<'a, M> {
     let mut prefixes = column![text("SI PREFIXES").size(15)].spacing(4);
     for (symbol, name, multiplier) in PREFIXES {
         prefixes = prefixes.push(table_row(symbol, name, Some(multiplier)));
@@ -57,7 +57,7 @@ pub fn window<'a>() -> Element<'a, Message> {
         row![
             text("INPUT GUIDE").size(22),
             Space::new().width(Fill),
-            button("Close").on_press(Message::GuideClose),
+            button("Close").on_press(on_close),
         ]
         .align_y(iced::Alignment::Center),
         text("A plain number is read in the unit shown next to the box, so 100 in a µF box is 100 µF.")

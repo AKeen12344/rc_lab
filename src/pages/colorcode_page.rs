@@ -4,7 +4,6 @@ use crate::model::colorcode::{encode, BandColor, Bands};
 use crate::model::units::parse_si;
 use crate::practice::si;
 use crate::ui::{inline_field, page_shell, side_panel, LABEL_WIDTH};
-use crate::Message;
 use iced::{
     widget::{button, column, container, pick_list, row, text, Space},
     Alignment, Background, Border, Color, Element, Fill, Length, Theme,
@@ -16,6 +15,8 @@ pub enum Msg {
     Pick(usize, BandColor),
     /// New text in the resistance box.
     Text(String),
+    /// Leave the page. The host decides where to; the page itself ignores it.
+    Back,
 }
 
 pub struct State {
@@ -56,6 +57,7 @@ impl State {
 
     pub fn update(&mut self, msg: Msg) {
         match msg {
+            Msg::Back => {}
             Msg::Pick(i, color) => {
                 self.bands[i] = Some(color);
                 self.note = None;
@@ -104,7 +106,7 @@ pub fn iced_color(c: BandColor) -> Color {
     Color::from_rgb(r, g, b)
 }
 
-fn block<'a>(color: Color, width: Length, height: Length, outline: bool) -> Element<'a, Message> {
+fn block<'a, M: 'a>(color: Color, width: Length, height: Length, outline: bool) -> Element<'a, M> {
     container(Space::new())
         .width(width)
         .height(height)
@@ -122,7 +124,7 @@ fn block<'a>(color: Color, width: Length, height: Length, outline: bool) -> Elem
 
 /// A resistor with four bands. A band that is `None` is drawn faint, so a half-built resistor
 /// still reads as a resistor.
-pub fn resistor<'a>(bands: [Option<BandColor>; 4]) -> Element<'a, Message> {
+pub fn resistor<'a, M: 'a>(bands: [Option<BandColor>; 4]) -> Element<'a, M> {
     let band = |c: Option<BandColor>| match c {
         Some(c) => block(iced_color(c), Length::Fixed(18.0), Fill, true),
         None => block(
@@ -185,7 +187,7 @@ fn multiplier_text(c: BandColor) -> String {
     }
 }
 
-fn legend<'a>() -> Element<'a, Message> {
+fn legend<'a, M: 'a>() -> Element<'a, M> {
     let cell = |s: String, width: f32| container(text(s).size(13)).width(Length::Fixed(width));
     let mut table = column![row![
         cell(String::new(), 30.0),
@@ -227,23 +229,21 @@ fn band_row<'a>(
     options: &'static [BandColor],
     state: &State,
     i: usize,
-) -> Element<'a, Message> {
+) -> Element<'a, Msg> {
     row![
         container(text(label).size(12)).width(Length::Fixed(LABEL_WIDTH)),
-        pick_list(options, state.bands[i], move |c| Message::ColorCalc(
-            Msg::Pick(i, c)
-        ))
-        .placeholder("Choose…")
-        .text_size(13)
-        .padding(6)
-        .width(Fill),
+        pick_list(options, state.bands[i], move |c| Msg::Pick(i, c))
+            .placeholder("Choose…")
+            .text_size(13)
+            .padding(6)
+            .width(Fill),
     ]
     .spacing(6)
     .align_y(Alignment::Center)
     .into()
 }
 
-pub fn view<'a>(state: &'a State) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State) -> Element<'a, Msg> {
     let main = container(
         column![
             resistor(state.bands),
@@ -267,9 +267,7 @@ pub fn view<'a>(state: &'a State) -> Element<'a, Message> {
         band_row("Band 3 (multiplier)", BandColor::MULTIPLIERS, state, 2),
         band_row("Band 4 (tolerance)", BandColor::TOLERANCES, state, 3),
         text("VALUE").size(17),
-        inline_field("Resistance (Ω)", &state.text, |t| Message::ColorCalc(
-            Msg::Text(t)
-        )),
+        inline_field("Resistance (Ω)", &state.text, Msg::Text),
         text("Prefixes work: 4.7k, 330, 10M. Typing a value sets bands 1 to 3.")
             .size(12)
             .style(text::secondary),
@@ -300,16 +298,12 @@ pub fn view<'a>(state: &'a State) -> Element<'a, Message> {
             );
     }
 
-    side = side.push(
-        button("Back")
-            .style(button::secondary)
-            .on_press(Message::BackToMenu),
-    );
+    side = side.push(button("Back").style(button::secondary).on_press(Msg::Back));
 
     page_shell(
         "RC FILTER LAB / CALCULATE / COLOR CODE",
         "4-band resistors",
-        Message::BackToMenu,
+        Msg::Back,
         main.into(),
         side_panel(side),
     )

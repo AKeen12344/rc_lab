@@ -64,7 +64,8 @@ src/
   main.rs         Iced app state, navigation and message routing
   lib.rs          Library half of the package (the schematic assembler)
   model/          Pure circuit maths: rc, rl, lcr, coupled, colorcode, units
-  plot.rs         Interactive Bode plot (canvas)
+  plot/           Interactive Bode plot: model.rs (what is evaluated), ticks.rs, canvas in mod.rs
+  registry.rs     The one list of circuits (calculators, worksheets, menu tiles)
   schematic/      Builds schematic SVGs from component artwork and a JSON layout
                   (assets, config, svg, geometry); one implementation, used by the app
                   and by schematic_tool

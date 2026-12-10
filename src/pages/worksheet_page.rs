@@ -7,7 +7,6 @@
 use crate::practice::{Body, Generator, GridRow, Rng, Verdict, Worksheet};
 use crate::schematic::Schematic;
 use crate::ui::{page_shell, schematic_view, side_panel, ERROR_RED, LABEL_WIDTH};
-use crate::{Message, Page};
 use iced::{
     widget::{button, column, container, row, text, text_input, Space, TextInput},
     Alignment, Color, Element, Fill, Length, Theme,
@@ -23,14 +22,14 @@ pub enum Msg {
     /// Grade every open question. Allowed at any time.
     Check,
     NewProblem,
+    /// Leave the page. The host decides where to; the page itself ignores it.
+    Back,
 }
 
 pub struct State {
     rng: Rng,
     /// `None` for a problem that came from a problem set: there is no "next one" to make.
     generate: Option<Generator>,
-    /// Routes this page's messages into the app's `Message`.
-    wrap: fn(Msg) -> Message,
     sheet: Worksheet,
     answers: Vec<String>,
     verdicts: Vec<Verdict>,
@@ -42,30 +41,24 @@ pub struct State {
 }
 
 impl State {
-    pub fn new(generate: Generator, wrap: fn(Msg) -> Message) -> Self {
-        Self::with(Rng::from_clock(), generate, wrap)
+    pub fn new(generate: Generator) -> Self {
+        Self::with(Rng::from_clock(), generate)
     }
 
     /// A given problem, for a problem set.
-    pub fn for_problem(sheet: Worksheet, wrap: fn(Msg) -> Message) -> Self {
-        Self::build(Rng::from_clock(), sheet, None, wrap)
+    pub fn for_problem(sheet: Worksheet) -> Self {
+        Self::build(Rng::from_clock(), sheet, None)
     }
 
-    fn with(mut rng: Rng, generate: Generator, wrap: fn(Msg) -> Message) -> Self {
+    fn with(mut rng: Rng, generate: Generator) -> Self {
         let sheet = generate(&mut rng);
-        Self::build(rng, sheet, Some(generate), wrap)
+        Self::build(rng, sheet, Some(generate))
     }
 
-    fn build(
-        rng: Rng,
-        sheet: Worksheet,
-        generate: Option<Generator>,
-        wrap: fn(Msg) -> Message,
-    ) -> Self {
+    fn build(rng: Rng, sheet: Worksheet, generate: Option<Generator>) -> Self {
         let mut state = Self {
             rng,
             generate,
-            wrap,
             sheet,
             answers: Vec::new(),
             verdicts: Vec::new(),
@@ -149,6 +142,7 @@ impl State {
                     i += 1;
                 }
             }
+            Msg::Back => {}
             Msg::NewProblem => {
                 if let Some(generate) = self.generate {
                     self.sheet = generate(&mut self.rng);
@@ -222,8 +216,12 @@ pub(super) fn unit_width(unit: &str) -> f32 {
 
 /// One answer box. A locked box has no handlers, which makes iced draw it disabled. A graded
 /// box gets a coloured border; the words next to it say the same thing.
-fn answer_input<'a>(state: &'a State, i: usize) -> TextInput<'a, Message> {
-    let (wrap, open, verdict) = (state.wrap, state.is_open(i), state.verdicts[i]);
+fn answer_input<'a, M: Clone + 'a>(
+    state: &'a State,
+    i: usize,
+    wrap: fn(Msg) -> M,
+) -> TextInput<'a, M> {
+    let (open, verdict) = (state.is_open(i), state.verdicts[i]);
     text_input("", &state.answers[i])
         .on_input_maybe(open.then_some(move |v: String| wrap(Msg::Answer(i, v))))
         .on_submit_maybe(open.then_some(wrap(Msg::Submit(i))))
@@ -233,7 +231,7 @@ fn answer_input<'a>(state: &'a State, i: usize) -> TextInput<'a, Message> {
         .style(verdict_style(verdict))
 }
 
-fn answer_row<'a>(state: &'a State, i: usize) -> Element<'a, Message> {
+fn answer_row<'a, M: Clone + 'a>(state: &'a State, i: usize, wrap: fn(Msg) -> M) -> Element<'a, M> {
     let q = &state.sheet.questions[i];
     let open = state.is_open(i);
     let (mark, color) = match state.verdicts[i] {
@@ -249,7 +247,7 @@ fn answer_row<'a>(state: &'a State, i: usize) -> Element<'a, Message> {
                 .style(if open { text::base } else { text::secondary })
         )
         .width(Length::Fixed(LABEL_WIDTH - 12.0)),
-        answer_input(state, i),
+        answer_input(state, i, wrap),
         container(text(q.unit).size(12)).width(Length::Fixed(unit_width(q.unit))),
         container(text(mark).size(12).color(color)).width(Length::Fixed(74.0)),
     ]
@@ -277,7 +275,11 @@ fn row_mark(names: &[&str], verdicts: &[Verdict]) -> (String, Option<Color>) {
 }
 
 /// One grid row, named by its distance from the reference ("2 decades below fc").
-fn grid_row<'a>(state: &'a State, grid_row: &'a GridRow) -> Element<'a, Message> {
+fn grid_row<'a, M: Clone + 'a>(
+    state: &'a State,
+    grid_row: &'a GridRow,
+    wrap: fn(Msg) -> M,
+) -> Element<'a, M> {
     let questions = &state.sheet.questions;
     let names: Vec<&str> = grid_row.cells.iter().map(|&i| questions[i].label).collect();
     let verdicts: Vec<Verdict> = grid_row.cells.iter().map(|&i| state.verdicts[i]).collect();
@@ -288,7 +290,7 @@ fn grid_row<'a>(state: &'a State, grid_row: &'a GridRow) -> Element<'a, Message>
     for &i in &grid_row.cells {
         let unit = questions[i].unit;
         cells = cells
-            .push(answer_input(state, i))
+            .push(answer_input(state, i, wrap))
             .push(container(text(unit).size(12)).width(Length::Fixed(unit_width(unit))));
     }
 
@@ -309,18 +311,22 @@ fn grid_row<'a>(state: &'a State, grid_row: &'a GridRow) -> Element<'a, Message>
     .into()
 }
 
-pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Message> {
-    view_with(state, theme, None, None)
+pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Msg> {
+    view_with(state, theme, |m| m, Msg::Back, None, None)
 }
 
 /// The page, with an optional strip above the givens and optional buttons in place of the
 /// usual Check / New problem / Back row (a problem set supplies both).
-pub fn view_with<'a>(
+///
+/// `wrap` turns this page's messages into the host's, and `back` is what its back arrow sends.
+pub fn view_with<'a, M: Clone + 'a>(
     state: &'a State,
     theme: &Theme,
-    top: Option<Element<'a, Message>>,
-    controls: Option<Element<'a, Message>>,
-) -> Element<'a, Message> {
+    wrap: fn(Msg) -> M,
+    back: M,
+    top: Option<Element<'a, M>>,
+    controls: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     let sheet = &state.sheet;
 
     // The circuit, drawn with this problem's values filled in.
@@ -355,7 +361,7 @@ pub fn view_with<'a>(
         match &section.body {
             Body::Rows(rows) => {
                 for &i in rows {
-                    side = side.push(answer_row(state, i));
+                    side = side.push(answer_row(state, i, wrap));
                 }
             }
             Body::Grid(rows) => {
@@ -375,13 +381,12 @@ pub fn view_with<'a>(
                     );
                 }
                 for r in rows {
-                    side = side.push(grid_row(state, r));
+                    side = side.push(grid_row(state, r, wrap));
                 }
             }
         }
     }
 
-    let wrap = state.wrap;
     let controls = controls.unwrap_or_else(|| {
         row![
             button("Check answers").on_press(wrap(Msg::Check)),
@@ -390,7 +395,7 @@ pub fn view_with<'a>(
                 .on_press(wrap(Msg::NewProblem)),
             button("Back")
                 .style(button::secondary)
-                .on_press(Message::Navigate(Page::PracticeMenu)),
+                .on_press(back.clone()),
         ]
         .spacing(8)
         .into()
@@ -420,7 +425,7 @@ pub fn view_with<'a>(
     page_shell(
         sheet.breadcrumb,
         &sheet.subtitle,
-        Message::Navigate(Page::PracticeMenu),
+        back,
         main.into(),
         side_panel(side),
     )
@@ -437,11 +442,11 @@ mod tests {
         [rc::generate, rl::generate, lcr::generate, coupled::generate];
 
     fn state_for(generate: Generator) -> State {
-        State::with(Rng::from_seed(1), generate, Message::PracticeRc)
+        State::with(Rng::from_seed(1), generate)
     }
 
     fn state() -> State {
-        State::with(Rng::from_seed(1), rc::generate, Message::PracticeRc)
+        State::with(Rng::from_seed(1), rc::generate)
     }
 
     fn answer(s: &mut State, i: usize, text: &str) {
@@ -609,7 +614,7 @@ mod tests {
     #[test]
     fn restoring_nothing_leaves_the_first_box_open_and_a_set_problem_has_no_next_one() {
         let sheet = rc::generate(&mut Rng::from_seed(4));
-        let mut s = State::for_problem(sheet, Message::PracticeRc);
+        let mut s = State::for_problem(sheet);
         s.restore(&[]);
         assert_eq!(s.unlocked, 1);
         s.update(Msg::NewProblem); // nothing to generate with: harmless

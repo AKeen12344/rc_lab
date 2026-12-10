@@ -1,14 +1,11 @@
 //! AC-coupled, DC-biased resistor network page.
-use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields, Fixed};
+use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
 use crate::model::coupled::{reference, CoupledInput, CoupledOperatingPoint};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::Message;
 use iced::widget::{text, Column, Space};
-
-pub type State = CalcState<CoupledPage>;
 
 pub struct CoupledPage;
 
@@ -77,10 +74,6 @@ impl Circuit for CoupledPage {
         "AC-coupled bias network"
     }
 
-    fn wrap(msg: CalcMsg<Fixed>) -> Message {
-        Message::Coupled(msg)
-    }
-
     fn build(f: &Fields, _: Fixed) -> CoupledInput {
         CoupledInput {
             vdc: f.get("vdc"),
@@ -111,11 +104,11 @@ impl Circuit for CoupledPage {
         netlist::coupled(input, plan)
     }
 
-    fn result_lines<'a>(
+    fn result_lines<'a, M: 'a>(
         op: CoupledOperatingPoint,
         kind: VoltageKind,
-        lines: Column<'a, Message>,
-    ) -> Column<'a, Message> {
+        lines: Column<'a, M>,
+    ) -> Column<'a, M> {
         let lines = lines
             .push(text(format!("Vout DC: {:.4} V", op.vout_dc)).size(12))
             .push(text(format!("R5 current: {:.3} mA", op.r5_current_a * 1e3)).size(12))

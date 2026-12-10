@@ -1,14 +1,11 @@
 //! Series LCR filter page.
-use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
+use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::lcr::{LcrInput, LcrOperatingPoint, LcrOutput};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::Message;
 use iced::widget::{text, Column};
-
-pub type State = CalcState<LcrPage>;
 
 pub struct LcrPage;
 
@@ -58,10 +55,6 @@ impl Circuit for LcrPage {
         "Series LCR filter"
     }
 
-    fn wrap(msg: CalcMsg<LcrOutput>) -> Message {
-        Message::Lcr(msg)
-    }
-
     fn build(f: &Fields, output: LcrOutput) -> LcrInput {
         LcrInput {
             voltage_rms: f.get("voltage"),
@@ -89,11 +82,11 @@ impl Circuit for LcrPage {
         netlist::lcr(input, plan)
     }
 
-    fn result_lines<'a>(
+    fn result_lines<'a, M: 'a>(
         op: LcrOperatingPoint,
         kind: VoltageKind,
-        lines: Column<'a, Message>,
-    ) -> Column<'a, Message> {
+        lines: Column<'a, M>,
+    ) -> Column<'a, M> {
         let lines = lines
             .push(text(format!("Resonance f0: {:.3} Hz", op.resonant_hz)).size(12))
             .push(text(format!("Q factor: {:.3}", op.q_factor)).size(12))

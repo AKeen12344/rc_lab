@@ -1,14 +1,11 @@
 //! First-order RC filter page.
-use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
+use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::rc::{FilterInput, OperatingPoint, RcOutput};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::Message;
 use iced::widget::{text, Column};
-
-pub type State = CalcState<RcPage>;
 
 pub struct RcPage;
 
@@ -50,10 +47,6 @@ impl Circuit for RcPage {
         output.subtitle()
     }
 
-    fn wrap(msg: CalcMsg<RcOutput>) -> Message {
-        Message::Rc(msg)
-    }
-
     fn build(f: &Fields, output: RcOutput) -> FilterInput {
         FilterInput {
             voltage_rms: f.get("voltage"),
@@ -79,11 +72,11 @@ impl Circuit for RcPage {
         netlist::rc(input, plan)
     }
 
-    fn result_lines<'a>(
+    fn result_lines<'a, M: 'a>(
         op: OperatingPoint,
         kind: VoltageKind,
-        lines: Column<'a, Message>,
-    ) -> Column<'a, Message> {
+        lines: Column<'a, M>,
+    ) -> Column<'a, M> {
         let lines = lines
             .push(text(format!("Cutoff: {:.3} Hz", op.cutoff_hz)).size(12))
             .push(text(format!("Gain: {:.4} (Vout/Vin)", op.gain_linear)).size(12))

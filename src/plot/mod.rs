@@ -1,9 +1,5 @@
 //! Interactive Bode plot drawn on an Iced canvas (vector graphics, so it stays sharp).
 //! Wheel = zoom at cursor, drag = pan, double-click = reset, hover = readout.
-use crate::model::coupled::CoupledInput;
-use crate::model::lcr::{LcrInput, LcrOutput};
-use crate::model::rc::{FilterInput, RcOutput};
-use crate::model::rl::{RlInput, RlOutput};
 use iced::{
     alignment, mouse,
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke, Text},
@@ -11,9 +7,9 @@ use iced::{
 };
 use std::time::{Duration, Instant};
 
-const MIN_LOG: f64 = -6.0;
-const MAX_LOG: f64 = 12.0;
-const MIN_SPAN: f64 = 0.02; // decades
+pub(super) const MIN_LOG: f64 = -6.0;
+pub(super) const MAX_LOG: f64 = 12.0;
+pub(super) const MIN_SPAN: f64 = 0.02; // decades
 
 const ML: f32 = 66.0;
 const MR: f32 = 66.0;
@@ -61,163 +57,11 @@ impl Colors {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Model: what the plot knows how to evaluate
-// ---------------------------------------------------------------------------
+mod model;
+mod ticks;
 
-#[derive(Debug, Clone, Copy)]
-pub enum Model {
-    Rc(FilterInput),
-    Lcr(LcrInput),
-    Coupled(CoupledInput),
-    Rl(RlInput),
-}
-
-impl Model {
-    fn gain_db(self, f: f64) -> f64 {
-        let mag = match self {
-            Model::Rc(m) => m.magnitude(f),
-            Model::Lcr(m) => m.magnitude(f),
-            Model::Coupled(m) => m.magnitude(f),
-            Model::Rl(m) => m.magnitude(f),
-        };
-        20.0 * mag.max(1e-12).log10()
-    }
-
-    fn phase_deg(self, f: f64) -> f64 {
-        match self {
-            Model::Rc(m) => m.phase_deg(f),
-            Model::Lcr(m) => m.phase_deg(f),
-            Model::Coupled(m) => m.phase_deg(f),
-            Model::Rl(m) => m.phase_deg(f),
-        }
-    }
-
-    /// Cutoff (RC) or resonance (LCR), with its label.
-    /// Cutoff (RC) or resonance (LCR), with its label. Always finite and inside the plot limits.
-    fn key_freq(self) -> (f64, &'static str) {
-        let (f, name) = match self {
-            Model::Rc(m) => (m.cutoff_hz(), "fc"),
-            Model::Lcr(m) => (m.resonant_hz(), "f0"),
-            Model::Coupled(m) => (m.high_pass_hz(), "fHP"),
-            Model::Rl(m) => (m.pole_hz(), "fp"),
-        };
-        let f = if f.is_finite() {
-            f.clamp(1e-6, 1e12)
-        } else {
-            1e3
-        };
-        (f, name)
-    }
-
-    /// Every critical frequency to mark on the plot, as (Hz, label).
-    /// Every critical frequency to mark on the plot, as (Hz, label).
-    fn key_freqs(self) -> Vec<(f64, &'static str)> {
-        fn safe(f: f64) -> f64 {
-            if f.is_finite() {
-                f.clamp(1e-6, 1e12)
-            } else {
-                1e3
-            }
-        }
-        match self {
-            Model::Coupled(m) => {
-                let hp = safe(m.high_pass_hz());
-                let lp = safe(m.low_pass_hz());
-                vec![(hp, "fHP"), (lp, "fLP"), ((hp * lp).sqrt(), "fMid")]
-            }
-            Model::Rl(m) => {
-                let fp = safe(m.pole_hz());
-                match m.zero_hz() {
-                    // High-pass with winding resistance: a zero and a pole, plus their midpoint.
-                    Some(fz) => {
-                        let fz = safe(fz);
-                        vec![(fz, "fz"), (fp, "fp"), ((fz * fp).sqrt(), "fMid")]
-                    }
-                    // Ideal filters have a single corner, so use the usual one.
-                    None => vec![self.key_freq()],
-                }
-            }
-            _ => vec![self.key_freq()],
-        }
-    }
-
-    /// Frequency span in Hz that covers the default view and the marker: what QSPICE sweeps.
-    pub fn sweep_hz(self, marker_hz: f64) -> (f64, f64) {
-        let (lo, hi) = self.auto_range(Some(marker_hz));
-        (10f64.powf(lo), 10f64.powf(hi))
-    }
-
-    /// Default view as a log10(frequency) range.
-    fn auto_range(self, marker_hz: Option<f64>) -> (f64, f64) {
-        let (kf, _) = self.key_freq();
-        let (mut lo, mut hi) = match self {
-            Model::Rc(_) => (kf.log10() - 2.0, kf.log10() + 2.0),
-            Model::Rl(m) => {
-                // Include the zero too, when winding resistance creates one.
-                let low = m.zero_hz().map_or(kf, |z| z.min(kf));
-                (low.log10() - 1.5, kf.log10() + 1.5)
-            }
-            Model::Lcr(m) => {
-                let half = if m.q_factor() >= 5.0 { 1.0 } else { 2.0 };
-                (kf.log10() - half, kf.log10() + half)
-            }
-            Model::Coupled(m) => (
-                m.high_pass_hz().log10() - 1.5,
-                m.low_pass_hz().log10() + 1.5,
-            ),
-        };
-        if let Some(mf) = marker_hz.filter(|f| *f > 0.0) {
-            let l = mf.log10();
-            lo = lo.min(l - 0.5);
-            hi = hi.max(l + 0.5);
-        }
-        let lo = lo.max(MIN_LOG);
-        (lo, hi.min(MAX_LOG).max(lo + MIN_SPAN))
-    }
-
-    fn gain_range(self) -> (f64, f64) {
-        match self {
-            Model::Rc(_) => (-60.0, 5.0),
-            Model::Rl(m) => {
-                // Leave room below the DC floor that winding resistance creates.
-                let floor = m
-                    .dc_gain_db()
-                    .map_or(-60.0, |g| (g - 15.0).min(-60.0))
-                    .max(-140.0);
-                ((floor / 10.0).floor() * 10.0, 5.0)
-            }
-            Model::Lcr(m) => {
-                let peak = match m.output {
-                    LcrOutput::LowPass | LcrOutput::HighPass => {
-                        20.0 * m.q_factor().max(1.0).log10()
-                    }
-                    _ => 0.0,
-                };
-                (-80.0, (((peak + 5.0) / 10.0).ceil() * 10.0).max(10.0))
-            }
-            Model::Coupled(m) => {
-                let hi = (((m.passband_gain_db() + 5.0) / 10.0).ceil() * 10.0).max(10.0);
-                (hi - 80.0, hi)
-            }
-        }
-    }
-
-    fn phase_range(self) -> (f64, f64) {
-        match self {
-            Model::Rc(m) => match m.output {
-                RcOutput::HighPass => (0.0, 90.0),
-                RcOutput::LowPass => (-90.0, 0.0),
-            },
-            Model::Rl(m) => match m.output {
-                RlOutput::HighPass => (0.0, 90.0),
-                RlOutput::LowPass => (-90.0, 0.0),
-            },
-            Model::Lcr(_) => (-180.0, 180.0),
-            Model::Coupled(_) => (-90.0, 90.0),
-        }
-    }
-}
+pub use model::Model;
+use ticks::{fmt_hz, fmt_tick, freq_ticks, pick_step, ticks};
 
 // ---------------------------------------------------------------------------
 // Events and persistent view state (owned by the app)
@@ -740,10 +584,6 @@ impl<M> canvas::Program<M> for BodePlot<M> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------------
-
 fn label(
     frame: &mut Frame,
     content: String,
@@ -765,101 +605,4 @@ fn label(
         align_y: v,
         ..Text::default()
     });
-}
-
-fn pick_step(range: f64, steps: &[f64], max_ticks: f64) -> f64 {
-    steps
-        .iter()
-        .copied()
-        .find(|s| range / s <= max_ticks)
-        .unwrap_or(*steps.last().unwrap_or(&1.0))
-}
-
-fn ticks(lo: f64, hi: f64, step: f64) -> impl Iterator<Item = f64> {
-    let first = (lo / step).ceil() as i64;
-    let last = (hi / step).floor() as i64;
-    (first..=last).map(move |i| i as f64 * step)
-}
-
-/// (frequency, is_major, has_label) for the vertical grid.
-fn freq_ticks(lo: f64, hi: f64) -> Vec<(f64, bool, bool)> {
-    let span = hi - lo;
-    let mut out = Vec::new();
-
-    // Deeply zoomed in: switch from decade lines to evenly spaced linear ticks.
-    if span < 0.3 {
-        let (a, b) = (10f64.powf(lo), 10f64.powf(hi));
-        let raw = (b - a) / 6.0;
-        if !(raw.is_finite() && raw > 0.0) {
-            return out;
-        }
-        let mag = 10f64.powf(raw.log10().floor());
-        let step = [1.0, 2.0, 5.0, 10.0]
-            .iter()
-            .map(|m| m * mag)
-            .find(|s| *s >= raw)
-            .unwrap_or(10.0 * mag);
-        let mut f = (a / step).ceil() * step;
-        let mut guard = 0;
-        while f <= b && guard < 40 {
-            out.push((f, true, true));
-            f += step;
-            guard += 1;
-        }
-        return out;
-    }
-
-    for d in (lo.floor() as i32)..=(hi.ceil() as i32) {
-        let base = 10f64.powi(d);
-        for k in 1..=9 {
-            let f = base * k as f64;
-            let x = f.log10();
-            if x < lo || x > hi {
-                continue;
-            }
-            let major = k == 1;
-            if !major && span > 4.0 {
-                continue;
-            }
-            let labeled = major || span < 1.0 || (span < 2.0 && (k == 2 || k == 5));
-            out.push((f, major, labeled));
-        }
-    }
-    out
-}
-
-fn trim_num(v: f64, decimals: usize) -> String {
-    let s = format!("{v:.decimals$}");
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        s
-    }
-}
-
-fn fmt_tick(f: f64) -> String {
-    if f < 0.01 {
-        return format!("{f:.0e}");
-    }
-    let (v, suffix) = if f >= 1e9 {
-        (f / 1e9, "G")
-    } else if f >= 1e6 {
-        (f / 1e6, "M")
-    } else if f >= 1e3 {
-        (f / 1e3, "k")
-    } else {
-        (f, "")
-    };
-    format!("{}{}", trim_num(v, 3), suffix)
-}
-
-fn fmt_hz(f: f64) -> String {
-    let (v, unit) = if f >= 1e6 {
-        (f / 1e6, "MHz")
-    } else if f >= 1e3 {
-        (f / 1e3, "kHz")
-    } else {
-        (f, "Hz")
-    };
-    format!("{} {}", trim_num(v, 3), unit)
 }

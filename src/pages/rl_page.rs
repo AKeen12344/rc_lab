@@ -1,14 +1,11 @@
 //! First-order RL filter page (with optional inductor winding resistance).
-use super::calc_page::{CalcMsg, CalcState, Circuit, FieldSpec, Fields};
+use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::rl::{RlInput, RlOperatingPoint, RlOutput};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
 use crate::ui::push_vout_lines;
-use crate::Message;
 use iced::widget::{text, Column};
-
-pub type State = CalcState<RlPage>;
 
 pub struct RlPage;
 
@@ -52,10 +49,6 @@ impl Circuit for RlPage {
         output.subtitle()
     }
 
-    fn wrap(msg: CalcMsg<RlOutput>) -> Message {
-        Message::Rl(msg)
-    }
-
     fn build(f: &Fields, output: RlOutput) -> RlInput {
         RlInput {
             voltage_rms: f.get("voltage"),
@@ -82,11 +75,11 @@ impl Circuit for RlPage {
         netlist::rl(input, plan)
     }
 
-    fn result_lines<'a>(
+    fn result_lines<'a, M: 'a>(
         op: RlOperatingPoint,
         kind: VoltageKind,
-        lines: Column<'a, Message>,
-    ) -> Column<'a, Message> {
+        lines: Column<'a, M>,
+    ) -> Column<'a, M> {
         let mut lines = lines.push(text(format!("Pole fp: {:.3} Hz", op.pole_hz)).size(12));
         if let Some(fz) = op.zero_hz {
             lines = lines.push(text(format!("Zero fz: {:.3} Hz", fz)).size(12));

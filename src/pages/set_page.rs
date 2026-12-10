@@ -7,7 +7,6 @@ use super::{color_practice_page, worksheet_page as worksheet};
 use crate::practice::problem_set::{self, Circuit, Entry, Export, Problem};
 use crate::practice::{csv, Rng};
 use crate::ui::ERROR_RED;
-use crate::{Message, Page};
 use iced::{
     widget::{button, column, container, pick_list, row, scrollable, text, Space},
     Alignment, Element, Fill, Font, Length, Task, Theme,
@@ -75,14 +74,8 @@ pub enum Msg {
     /// Where the file went, or `None` if the Save window was cancelled.
     Saved(Result<Option<String>, String>),
     Close,
-}
-
-fn sheet_msg(m: worksheet::Msg) -> Message {
-    Message::Set(Msg::Sheet(m))
-}
-
-fn color_msg(m: color_practice_page::Msg) -> Message {
-    Message::Set(Msg::Color(m))
+    /// Leave the page. The host decides where to.
+    Back,
 }
 
 enum Ui {
@@ -99,7 +92,7 @@ impl Slot {
     fn new(entry: Entry) -> Self {
         let ui = match entry.problem.worksheet() {
             Some(sheet) => {
-                let mut s = worksheet::State::for_problem(sheet, sheet_msg);
+                let mut s = worksheet::State::for_problem(sheet);
                 s.restore(&entry.answers);
                 Ui::Sheet(s)
             }
@@ -107,7 +100,7 @@ impl Slot {
                 let Problem::Color(p) = entry.problem else {
                     unreachable!("only colour problems have no worksheet")
                 };
-                let mut s = color_practice_page::State::for_problem(p, color_msg);
+                let mut s = color_practice_page::State::for_problem(p);
                 s.restore(&entry.answers);
                 Ui::Color(s)
             }
@@ -194,7 +187,7 @@ impl State {
         });
     }
 
-    pub fn update(&mut self, msg: Msg) -> Task<Message> {
+    pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Sheet(m) => {
                 if let Some(Slot {
@@ -228,7 +221,7 @@ impl State {
                 self.say(format!("Made {n} new problems."), vec![], false);
             }
             Msg::Open => {
-                return Task::perform(open_dialog(), |r| Message::Set(Msg::Opened(r)));
+                return Task::perform(open_dialog(), Msg::Opened);
             }
             Msg::Opened(Ok(None)) | Msg::Saved(Ok(None)) => {}
             Msg::Opened(Err(e)) => self.say("The file could not be opened.".into(), vec![e], true),
@@ -260,10 +253,11 @@ impl State {
                 };
                 let file = format!("{}{suffix}.csv", self.name.trim_end_matches(suffix));
                 let text = problem_set::export(&self.entries(), opts);
-                return Task::perform(save_dialog(file, text), |r| Message::Set(Msg::Saved(r)));
+                return Task::perform(save_dialog(file, text), Msg::Saved);
             }
             Msg::Saved(Ok(Some(path))) => self.say(format!("Saved to {path}."), vec![], false),
             Msg::Saved(Err(e)) => self.say("The file could not be saved.".into(), vec![e], true),
+            Msg::Back => {}
             Msg::Close => {
                 self.slots.clear();
                 self.current = 0;
@@ -315,7 +309,7 @@ async fn save_dialog(file_name: String, text: String) -> Result<Option<String>, 
 // View
 // ---------------------------------------------------------------------------
 
-fn status_view<'a>(status: &'a Status) -> Element<'a, Message> {
+fn status_view<'a>(status: &'a Status) -> Element<'a, Msg> {
     let color = if status.error { ERROR_RED } else { GREEN };
     let mut c = column![text(&status.headline).size(13).color(color)].spacing(3);
     for line in &status.lines {
@@ -331,7 +325,7 @@ const EXAMPLE: &str = "Problem,Circuit,Item,Given,Unit\n\
 1,RC,Vin (RMS),5,V\n\
 1,RC,Frequency,1.2,kHz";
 
-fn setup_view<'a>(state: &'a State) -> Element<'a, Message> {
+fn setup_view<'a>(state: &'a State) -> Element<'a, Msg> {
     let secondary = |s: &'static str| text(s).size(13).style(text::secondary);
     let mut c = column![
         text("RC FILTER LAB / PRACTICE / SETS").size(18),
@@ -340,7 +334,7 @@ fn setup_view<'a>(state: &'a State) -> Element<'a, Message> {
         Space::new().height(6),
         text("Open a set").size(17),
         row![
-            button("Open a file…").on_press(Message::Set(Msg::Open)),
+            button("Open a file…").on_press(Msg::Open),
             secondary("A CSV saved from here, or one you wrote in Excel."),
         ]
         .spacing(12)
@@ -348,14 +342,10 @@ fn setup_view<'a>(state: &'a State) -> Element<'a, Message> {
         Space::new().height(6),
         text("Make a new set").size(17),
         row![
-            pick_list(Scope::ALL, Some(state.scope), |s| Message::Set(Msg::Scope(
-                s
-            )))
-            .width(Length::Fixed(200.0)),
-            pick_list(COUNTS, Some(state.count), |n| Message::Set(Msg::Count(n)))
-                .width(Length::Fixed(70.0)),
+            pick_list(Scope::ALL, Some(state.scope), Msg::Scope).width(Length::Fixed(200.0)),
+            pick_list(COUNTS, Some(state.count), Msg::Count).width(Length::Fixed(70.0)),
             text("problems").size(13),
-            button("Make").on_press(Message::Set(Msg::Make)),
+            button("Make").on_press(Msg::Make),
         ]
         .spacing(10)
         .align_y(Alignment::Center),
@@ -374,7 +364,7 @@ fn setup_view<'a>(state: &'a State) -> Element<'a, Message> {
         ))
         .push(container(text(EXAMPLE).font(Font::MONOSPACE).size(12)).padding(8).style(container::rounded_box))
         .push(Space::new().height(6))
-        .push(button("Back").style(button::secondary).on_press(Message::Navigate(Page::PracticeMenu)));
+        .push(button("Back").style(button::secondary).on_press(Msg::Back));
 
     container(scrollable(container(c).padding(24).center_x(Fill)))
         .width(Fill)
@@ -382,7 +372,7 @@ fn setup_view<'a>(state: &'a State) -> Element<'a, Message> {
         .into()
 }
 
-fn nav<'a>(state: &'a State) -> Element<'a, Message> {
+fn nav<'a>(state: &'a State) -> Element<'a, Msg> {
     let n = state.slots.len();
     let jumps: Vec<Jump> = state
         .slots
@@ -417,11 +407,11 @@ fn nav<'a>(state: &'a State) -> Element<'a, Message> {
         row![
             button("◀")
                 .style(button::secondary)
-                .on_press_maybe((state.current > 0).then_some(Message::Set(Msg::Prev))),
-            pick_list(jumps, Some(here), |j| Message::Set(Msg::Go(j.index))).width(Fill),
+                .on_press_maybe((state.current > 0).then_some(Msg::Prev)),
+            pick_list(jumps, Some(here), |j| Msg::Go(j.index)).width(Fill),
             button("▶")
                 .style(button::secondary)
-                .on_press_maybe((state.current + 1 < n).then_some(Message::Set(Msg::Next))),
+                .on_press_maybe((state.current + 1 < n).then_some(Msg::Next)),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -442,25 +432,23 @@ fn nav<'a>(state: &'a State) -> Element<'a, Message> {
     c.into()
 }
 
-fn controls<'a>(state: &'a State) -> Element<'a, Message> {
+fn controls<'a>(state: &'a State) -> Element<'a, Msg> {
     let check = match &state.slots[state.current].ui {
-        Ui::Sheet(_) => Message::Set(Msg::Sheet(worksheet::Msg::Check)),
-        Ui::Color(_) => Message::Set(Msg::Color(color_practice_page::Msg::Check)),
+        Ui::Sheet(_) => Msg::Sheet(worksheet::Msg::Check),
+        Ui::Color(_) => Msg::Color(color_practice_page::Msg::Check),
     };
     let small = |label: &'static str, opts: Export| {
         button(text(label).size(12))
             .style(button::secondary)
-            .on_press(Message::Set(Msg::Save(opts)))
+            .on_press(Msg::Save(opts))
     };
     column![
         row![
             button("Check answers").on_press(check),
             button("Close set")
                 .style(button::secondary)
-                .on_press(Message::Set(Msg::Close)),
-            button("Back")
-                .style(button::secondary)
-                .on_press(Message::Navigate(Page::PracticeMenu)),
+                .on_press(Msg::Close),
+            button("Back").style(button::secondary).on_press(Msg::Back),
         ]
         .spacing(8),
         text("Save this set as a CSV file:")
@@ -477,14 +465,14 @@ fn controls<'a>(state: &'a State) -> Element<'a, Message> {
     .into()
 }
 
-pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Msg> {
     let Some(slot) = state.slots.get(state.current) else {
         return setup_view(state);
     };
     let (top, bottom) = (Some(nav(state)), Some(controls(state)));
     match &slot.ui {
-        Ui::Sheet(s) => worksheet::view_with(s, theme, top, bottom),
-        Ui::Color(s) => color_practice_page::view_with(s, top, bottom),
+        Ui::Sheet(s) => worksheet::view_with(s, theme, Msg::Sheet, Msg::Back, top, bottom),
+        Ui::Color(s) => color_practice_page::view_with(s, Msg::Color, Msg::Back, top, bottom),
     }
 }
 

@@ -1,0 +1,213 @@
+//! The one place that lists the circuits.
+//!
+//! Everything per-circuit in the app (the page state, the message variants, update, view,
+//! the QSPICE netlist, the shared voltage unit, the menu tile) is generated from the lists
+//! below, so adding a calculator is one line in [`calculators!`] plus its own page module, and
+//! adding a practice worksheet is one entry in [`WorksheetId`]. `main.rs` does not change.
+use crate::netlist::Analysis;
+use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
+use crate::pages::{
+    coupled_page::CoupledPage, lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, worksheet_page,
+};
+use crate::practice::{self, Generator};
+use iced::{Element, Theme};
+
+use crate::model::units::VoltageKind;
+
+/// What the host app has to do after a calculator handled a message.
+pub enum Effect {
+    None,
+    /// The curve moved, so the plot should re-sharpen from a coarse draw.
+    CurveChanged,
+    /// Run this netlist (or report why there is none) in QSPICE.
+    Simulate(Result<String, String>),
+    Back,
+    OpenGuide,
+    VoltageKind(VoltageKind),
+}
+
+fn step<C: Circuit>(state: &mut CalcState<C>, msg: CalcMsg<C::Output>) -> Effect {
+    match msg {
+        CalcMsg::Simulate(analysis) => Effect::Simulate(state.netlist(analysis)),
+        CalcMsg::Back => Effect::Back,
+        CalcMsg::OpenGuide => Effect::OpenGuide,
+        CalcMsg::VoltageKind(kind) => Effect::VoltageKind(kind),
+        other => {
+            if state.update(other) {
+                Effect::CurveChanged
+            } else {
+                Effect::None
+            }
+        }
+    }
+}
+
+macro_rules! calculators {
+    ($($Id:ident => $field:ident: $page:ty, $label:literal, $blurb:literal;)+) => {
+        /// Which calculator.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum CalcId { $($Id),+ }
+
+        impl CalcId {
+            pub const ALL: &'static [CalcId] = &[$(CalcId::$Id),+];
+
+            pub fn label(self) -> &'static str {
+                match self { $(CalcId::$Id => $label),+ }
+            }
+
+            pub fn blurb(self) -> &'static str {
+                match self { $(CalcId::$Id => $blurb),+ }
+            }
+        }
+
+        /// A message for one calculator page.
+        #[derive(Debug, Clone)]
+        pub enum CalcMessage {
+            $($Id(CalcMsg<<$page as Circuit>::Output>)),+
+        }
+
+        /// The state of every calculator page.
+        pub struct Calculators {
+            $($field: CalcState<$page>),+
+        }
+
+        impl Default for Calculators {
+            fn default() -> Self {
+                Self { $($field: CalcState::new()),+ }
+            }
+        }
+
+        impl Calculators {
+            pub fn update(&mut self, msg: CalcMessage) -> Effect {
+                match msg {
+                    $(CalcMessage::$Id(m) => step(&mut self.$field, m)),+
+                }
+            }
+
+            pub fn view<'a>(
+                &'a self,
+                id: CalcId,
+                theme: &Theme,
+                refine_step: u8,
+                sim: SimUi<'a>,
+            ) -> Element<'a, CalcMessage> {
+                match id {
+                    $(CalcId::$Id => crate::pages::calc_page::view(&self.$field, theme, refine_step, sim)
+                        .map(CalcMessage::$Id)),+
+                }
+            }
+
+            /// The netlist a page would run, without running it (tests use this).
+            #[cfg_attr(not(test), allow(dead_code))]
+            pub fn netlist(&self, id: CalcId, analysis: Analysis) -> Result<String, String> {
+                match id {
+                    $(CalcId::$Id => self.$field.netlist(analysis)),+
+                }
+            }
+
+            /// One unit picker drives every calculator.
+            pub fn set_voltage_kind(&mut self, kind: VoltageKind) {
+                $(self.$field.set_voltage_kind(kind);)+
+            }
+        }
+    };
+}
+
+calculators! {
+    Rc => rc: RcPage, "RC", "First-order high / low-pass";
+    Rl => rl: RlPage, "RL", "First-order RL filters";
+    Lcr => lcr: LcrPage, "LCR", "Series RLC filters";
+    Coupled => coupled: CoupledPage, "AC+DC", "Coupled bias network";
+}
+
+/// Which practice worksheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorksheetId {
+    Rc,
+    Rl,
+    Lcr,
+    Coupled,
+}
+
+impl WorksheetId {
+    pub const ALL: &'static [WorksheetId] = &[Self::Rc, Self::Rl, Self::Lcr, Self::Coupled];
+
+    pub fn label(self) -> &'static str {
+        CalcId::from(self).label()
+    }
+
+    pub fn blurb(self) -> &'static str {
+        CalcId::from(self).blurb()
+    }
+
+    fn generator(self) -> Generator {
+        match self {
+            Self::Rc => practice::rc_problem::generate,
+            Self::Rl => practice::rl_problem::generate,
+            Self::Lcr => practice::lcr_problem::generate,
+            Self::Coupled => practice::coupled_problem::generate,
+        }
+    }
+
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|w| *w == self).unwrap_or(0)
+    }
+}
+
+impl From<WorksheetId> for CalcId {
+    fn from(w: WorksheetId) -> Self {
+        match w {
+            WorksheetId::Rc => CalcId::Rc,
+            WorksheetId::Rl => CalcId::Rl,
+            WorksheetId::Lcr => CalcId::Lcr,
+            WorksheetId::Coupled => CalcId::Coupled,
+        }
+    }
+}
+
+/// The state of every practice worksheet.
+pub struct Worksheets(Vec<worksheet_page::State>);
+
+impl Default for Worksheets {
+    fn default() -> Self {
+        Self(
+            WorksheetId::ALL
+                .iter()
+                .map(|w| worksheet_page::State::new(w.generator()))
+                .collect(),
+        )
+    }
+}
+
+impl Worksheets {
+    pub fn get(&self, id: WorksheetId) -> &worksheet_page::State {
+        &self.0[id.index()]
+    }
+
+    pub fn get_mut(&mut self, id: WorksheetId) -> &mut worksheet_page::State {
+        &mut self.0[id.index()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_worksheet_has_a_calculator_of_the_same_name() {
+        for w in WorksheetId::ALL {
+            assert_eq!(w.label(), CalcId::from(*w).label());
+        }
+    }
+
+    #[test]
+    fn every_calculator_builds_a_netlist_for_both_analyses() {
+        let calcs = Calculators::default();
+        for id in CalcId::ALL {
+            for a in [Analysis::Ac, Analysis::Transient] {
+                let n = calcs.netlist(*id, a).unwrap();
+                assert!(n.contains(".plot v(Vout)") && n.ends_with(".end\n"));
+            }
+        }
+    }
+}

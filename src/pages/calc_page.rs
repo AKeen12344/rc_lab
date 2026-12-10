@@ -6,6 +6,9 @@
 //! and [`view`] do everything else (parsing, validation, plot state, voltage-unit switching,
 //! schematic placeholders, layout).
 //!
+//! Nothing here knows the application's `Message` or `Page`: the view returns `CalcMsg`s
+//! (including `Back` and `OpenGuide`) and the host maps them. `registry.rs` lists the circuits.
+//!
 //! The field table (`Circuit::FIELDS`) is the single source of truth for a page's inputs: the
 //! widgets, the schematic placeholders, the defaults and "does editing this change the curve?"
 //! are all derived from it.
@@ -17,7 +20,6 @@ use crate::ui::{
     inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel, voltage_row,
     ERROR_RED, LABEL_WIDTH,
 };
-use crate::Message;
 use iced::{
     widget::{button, column, container, pick_list, row, text, Column},
     Alignment, Element, Fill, Length, Theme,
@@ -172,8 +174,6 @@ pub trait Circuit: Sized + 'static {
     fn default_output() -> Self::Output;
     fn schematic_file(output: Self::Output) -> &'static str;
     fn subtitle(output: Self::Output) -> &'static str;
-    /// Routes this page's messages into the app's `Message`.
-    fn wrap(msg: CalcMsg<Self::Output>) -> Message;
 
     fn build(fields: &Fields, output: Self::Output) -> Self::Input;
     fn validate(input: &Self::Input) -> Result<(), String>;
@@ -183,11 +183,11 @@ pub trait Circuit: Sized + 'static {
     fn netlist(input: &Self::Input, plan: &Plan) -> String;
 
     /// Append the result lines (under `RESULTS_TITLE`) for a valid operating point.
-    fn result_lines<'a>(
+    fn result_lines<'a, M: 'a>(
         op: Self::Op,
         kind: VoltageKind,
-        lines: Column<'a, Message>,
-    ) -> Column<'a, Message>;
+        lines: Column<'a, M>,
+    ) -> Column<'a, M>;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +202,11 @@ pub enum CalcMsg<O> {
     Plot(PlotEvent),
     /// Run this page's circuit in QSPICE. The app handles it; the page ignores it.
     Simulate(Analysis),
+    /// The voltage unit picker changed. The app applies it to every calculator.
+    VoltageKind(VoltageKind),
+    /// Navigation requests, for whoever hosts the page to act on.
+    Back,
+    OpenGuide,
 }
 
 /// What the page needs to know about QSPICE to draw its buttons.
@@ -251,7 +256,11 @@ impl<C: Circuit> CalcState<C> {
         match msg {
             CalcMsg::Field(i, _) => C::FIELDS.get(*i).is_some_and(|f| f.affects_curve),
             CalcMsg::Output(_) => true,
-            CalcMsg::Plot(_) | CalcMsg::Simulate(_) => false,
+            CalcMsg::Plot(_)
+            | CalcMsg::Simulate(_)
+            | CalcMsg::VoltageKind(_)
+            | CalcMsg::Back
+            | CalcMsg::OpenGuide => false,
         }
     }
 
@@ -271,7 +280,9 @@ impl<C: Circuit> CalcState<C> {
                 self.refresh();
             }
             CalcMsg::Plot(e) => self.plot_ui.apply(e),
-            CalcMsg::Simulate(_) => {}
+            // Handled by the host, which owns navigation and the shared voltage unit.
+            CalcMsg::Simulate(_) | CalcMsg::VoltageKind(_) | CalcMsg::Back | CalcMsg::OpenGuide => {
+            }
         }
         if changes {
             self.plot_ui.view = None; // recentre on the new curve
@@ -366,10 +377,10 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
     }
 }
 
-fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, Message> {
+fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::Output>> {
     row![
         container(text("Output").size(12)).width(Length::Fixed(LABEL_WIDTH)),
-        pick_list(C::OUTPUTS, Some(selected), |o| C::wrap(CalcMsg::Output(o)))
+        pick_list(C::OUTPUTS, Some(selected), CalcMsg::Output)
             .text_size(13)
             .padding(6)
             .width(Fill),
@@ -384,20 +395,20 @@ pub fn view<'a, C: Circuit>(
     theme: &Theme,
     refine_step: u8,
     sim: SimUi<'a>,
-) -> Element<'a, Message> {
+) -> Element<'a, CalcMsg<C::Output>> {
     // Plot
     let canvas = plot_canvas(
         state.parsed.map(|(input, _)| C::model(input)),
         state.parsed.map(|(_, f)| f),
         state.plot_ui,
         refine_step,
-        |e| C::wrap(CalcMsg::Plot(e)),
+        CalcMsg::Plot,
     );
     let plot = plot_panel(
         canvas,
         state.plot_ui,
         refine_step,
-        C::wrap(CalcMsg::Plot(PlotEvent::View(None))),
+        CalcMsg::Plot(PlotEvent::View(None)),
     );
 
     // Schematic, filled from the same table as the inputs below.
@@ -419,7 +430,7 @@ pub fn view<'a, C: Circuit>(
     let schematic = schematic_view(&state.schematics[idx], theme, &values);
 
     // Inputs
-    let mut inputs: Column<'a, Message> = column![].spacing(8).width(Fill);
+    let mut inputs: Column<'a, CalcMsg<C::Output>> = column![].spacing(8).width(Fill);
     let mut group = "";
     for (i, (spec, value)) in C::FIELDS.iter().zip(&state.texts).enumerate() {
         if spec.group != group {
@@ -429,9 +440,11 @@ pub fn view<'a, C: Circuit>(
             }
             group = spec.group;
         }
-        let on_change = move |v: String| C::wrap(CalcMsg::Field(i, v));
+        let on_change = move |v: String| CalcMsg::Field(i, v);
         inputs = inputs.push(match spec.kind {
-            FieldKind::Voltage => voltage_row(value, state.voltage_kind, on_change),
+            FieldKind::Voltage => {
+                voltage_row(value, state.voltage_kind, on_change, CalcMsg::VoltageKind)
+            }
             _ => inline_field(spec.label, value, on_change),
         });
     }
@@ -449,10 +462,10 @@ pub fn view<'a, C: Circuit>(
     }
 
     let actions = row![
-        button("Back").on_press(Message::BackToMenu),
+        button("Back").on_press(CalcMsg::Back),
         button("Input guide")
             .style(button::secondary)
-            .on_press(Message::GuideOpen),
+            .on_press(CalcMsg::OpenGuide),
     ]
     .spacing(8);
 
@@ -460,7 +473,7 @@ pub fn view<'a, C: Circuit>(
     let run = |label: &'static str, analysis| {
         button(label)
             .style(button::secondary)
-            .on_press_maybe(sim.available.then(|| C::wrap(CalcMsg::Simulate(analysis))))
+            .on_press_maybe(sim.available.then_some(CalcMsg::Simulate(analysis)))
     };
     let status = if sim.status.is_empty() && !sim.available {
         "QSPICE needs Windows and an install (the Q button, top right)."
@@ -487,7 +500,7 @@ pub fn view<'a, C: Circuit>(
     page_shell(
         C::BREADCRUMB,
         C::subtitle(state.output),
-        Message::BackToMenu,
+        CalcMsg::Back,
         plot,
         side,
     )
