@@ -92,11 +92,11 @@ impl State {
     /// Fill the boxes from saved answers (see `answers`) and grade them. Boxes up to the last
     /// one with an answer, and the one after it, are open, so nothing is ever hidden.
     pub fn restore(&mut self, saved: &[String]) {
-        for i in 0..READ {
-            self.answers[i] = saved.get(i).cloned().unwrap_or_default();
+        for (i, answer) in self.answers.iter_mut().enumerate().take(READ) {
+            *answer = saved.get(i).cloned().unwrap_or_default();
         }
-        for band in 0..4 {
-            self.picks[band] = saved.get(READ + band).and_then(|t| BandColor::from_name(t));
+        for (band, pick) in self.picks.iter_mut().enumerate() {
+            *pick = saved.get(READ + band).and_then(|t| BandColor::from_name(t));
         }
         let filled = |s: &State, i: usize| {
             if i < READ {
