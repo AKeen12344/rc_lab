@@ -200,7 +200,8 @@ impl Session {
         &self.status
     }
 
-    /// Everything the simulator has printed to its console.
+    /// Everything the simulator has printed to its console. Only the tests read it so far.
+    #[cfg(test)]
     pub fn console(&self) -> &[String] {
         &self.console
     }
