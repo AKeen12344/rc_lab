@@ -479,7 +479,12 @@ mod tests {
         w.borrow_mut().sim_running = false;
         s.poll();
         s.poll();
-        assert_eq!(w.borrow().viewer_args, [vec!["/w/rc_lab.qraw".to_string()]]);
+        // Built with `join`, so the separator is the platform's (`/w\rc_lab.qraw` on Windows).
+        let waveform = Path::new("/w").join("rc_lab.qraw");
+        assert_eq!(
+            w.borrow().viewer_args,
+            [vec![waveform.to_string_lossy().into_owned()]]
+        );
     }
 
     #[test]
