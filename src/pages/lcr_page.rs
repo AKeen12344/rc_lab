@@ -24,17 +24,15 @@ impl Circuit for LcrPage {
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
             LcrInput::default().resistance_ohm
         }),
-        FieldSpec::new("inductance", "Inductance", "Inductance (mH)", || {
+        FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
             LcrInput::default().inductance_h
-        })
-        .scale(1.0e-3),
+        }),
         FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
             LcrInput::default().winding_ohm
         }),
-        FieldSpec::new("capacitance", "Capacitance", "Capacitance (µF)", || {
+        FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             LcrInput::default().capacitance_f
         })
-        .scale(1.0e-6),
     ];
     const OUTPUTS: &'static [LcrOutput] = &LcrOutput::ALL;
 

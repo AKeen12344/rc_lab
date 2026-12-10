@@ -24,10 +24,9 @@ impl Circuit for RlPage {
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
             RlInput::default().resistance_ohm
         }),
-        FieldSpec::new("inductance", "Inductance", "Inductance (mH)", || {
+        FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
             RlInput::default().inductance_h
-        })
-        .scale(1.0e-3),
+        }),
         FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
             RlInput::default().winding_ohm
         }),

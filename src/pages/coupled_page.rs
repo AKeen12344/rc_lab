@@ -28,10 +28,9 @@ impl Circuit for CoupledPage {
             CoupledInput::default().r1_ohm
         })
         .group(AC),
-        FieldSpec::new("c1", "C1", "C1 coupling (µF)", || {
+        FieldSpec::new("c1", "C1", "C1 coupling", || {
             CoupledInput::default().c1_f
         })
-        .scale(1.0e-6)
         .group(AC),
         FieldSpec::new("r2", "R2", "R2 series (Ω)", || {
             CoupledInput::default().r2_ohm
@@ -54,10 +53,9 @@ impl Circuit for CoupledPage {
             CoupledInput::default().r4_ohm
         })
         .group(DC),
-        FieldSpec::new("c2", "C2", "C2 shunt (µF)", || {
+        FieldSpec::new("c2", "C2", "C2 shunt", || {
             CoupledInput::default().c2_f
         })
-        .scale(1.0e-6)
         .group(DC),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];

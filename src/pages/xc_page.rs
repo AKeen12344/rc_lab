@@ -22,10 +22,9 @@ impl Circuit for XcPage {
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
         FieldSpec::voltage("Voltage", || CapacitorInput::default().voltage_rms),
-        FieldSpec::new("capacitance", "Capacitance", "Capacitance (µF)", || {
+        FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             CapacitorInput::default().capacitance_f
         })
-        .scale(1.0e-6),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 

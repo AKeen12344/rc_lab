@@ -22,10 +22,9 @@ impl Circuit for XlPage {
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
         FieldSpec::voltage("Voltage", || InductorInput::default().voltage_rms),
-        FieldSpec::new("inductance", "Inductance", "Inductance (mH)", || {
+        FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
             InductorInput::default().inductance_h
-        })
-        .scale(1.0e-3),
+        }),
         FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
             InductorInput::default().winding_ohm
         }),

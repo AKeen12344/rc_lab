@@ -25,10 +25,9 @@ impl Circuit for RcPage {
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
             FilterInput::default().resistance_ohm
         }),
-        FieldSpec::new("capacitance", "Capacitance", "Capacitance (µF)", || {
+        FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             FilterInput::default().capacitance_f
-        })
-        .scale(1.0e-6),
+        }),
     ];
     const OUTPUTS: &'static [RcOutput] = &RcOutput::ALL;
 
