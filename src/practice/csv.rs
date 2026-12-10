@@ -37,12 +37,7 @@ pub fn decode(bytes: &[u8]) -> String {
 }
 
 fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> String {
-    let words: Vec<u16> = bytes
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|p| word(*p))
-        .collect();
+    let words: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|p| word(*p)).collect();
     String::from_utf16_lossy(&words)
 }
 
