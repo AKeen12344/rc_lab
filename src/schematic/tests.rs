@@ -255,7 +255,8 @@ fn schematic_text_rasterises_with_a_matching_font() {
     }));
     log::set_max_level(log::LevelFilter::Warn);
 
-    // The exact construction iced_wgpu uses (iced_wgpu/src/image/vector.rs).
+    // The same font database iced_wgpu builds (iced_wgpu/src/image/vector.rs): every system
+    // font, loaded once. usvg 0.51 takes it through a font resolver instead of `Options`.
     let mut fontdb = usvg::fontdb::Database::new();
     fontdb.load_system_fonts();
     let families: Vec<String> = fontdb
@@ -295,14 +296,16 @@ fn schematic_text_rasterises_with_a_matching_font() {
     assert_ne!(shapes_only, svg);
 
     let painted = |svg: &str| -> usize {
-        let tree = usvg::Tree::from_data(
-            svg.as_bytes(),
-            &usvg::Options {
-                fontdb: fontdb.clone().into(),
-                ..usvg::Options::default()
-            },
-        )
-        .expect("the app's own SVG must parse");
+        let font = usvg::FontdbResolver::new({
+            let fontdb = fontdb.clone();
+            move || fontdb
+        });
+        let resolvers = usvg::Resolvers {
+            font: &font,
+            ..usvg::Resolvers::default()
+        };
+        let tree = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default(), &resolvers)
+            .expect("the app's own SVG must parse");
         let size = tree.size();
         let mut pixmap = tiny_skia::Pixmap::new(size.width() as u32, size.height() as u32).unwrap();
         resvg::render(

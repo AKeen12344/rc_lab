@@ -4,11 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    ignore:
-      # Dev-only, used by a test that renders SVG text exactly as iced_wgpu does, so they
-      # must stay on the versions iced's own renderer uses. Bump them when iced does.
-      - dependency-name: resvg
-      - dependency-name: tiny-skia
   - package-ecosystem: github-actions
     directory: /
     schedule:
