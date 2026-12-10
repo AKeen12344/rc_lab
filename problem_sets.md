@@ -76,6 +76,12 @@ does not know, an answer for a question that is not there) are listed too.
 ## Where the code is
 
 * `practice/csv.rs`: reading and writing CSV (quotes, BOM, delimiters, encodings).
-* `practice/batch.rs`: problems as rows and back; all the rules above; `generate`.
-* `pages/set.rs`: the page. Each problem is drawn and graded by the usual `worksheet` and
-  `practice_color` pages.
+* `practice/problem_set/`: everything else about the file format, one module per concern:
+  * `problem.rs`: a problem as givens and questions (`Circuit`, `Problem`).
+  * `entry.rs`: a problem plus what was typed (`Entry`, `Line`, `Kind`) and `generate`.
+  * `matching.rs`: the loose-matching rules for names, numbers, units and spreadsheet-safe cells.
+  * `import.rs`: grouping rows into problems and collecting every issue (`import`, `Issue`).
+  * `parse.rs`: reading one problem's givens per circuit, with the aliases for each item.
+  * `export.rs`: writing a set blank, with answers, or with the key (`export`, `Export`).
+* `pages/set_page.rs`: the page. Each problem is drawn and graded by the usual
+  `worksheet_page` and `color_practice_page` pages.

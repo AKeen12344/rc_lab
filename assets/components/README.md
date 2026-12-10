@@ -1,7 +1,9 @@
 # Schematic artwork
 
 This folder holds the component SVGs and the layout configs that the app assembles into
-schematics. Override the location with the `RC_LAB_SCHEMATICS` environment variable.
+schematics. The files are compiled into the program, so an installed build needs no `assets/`
+folder. While editing, set `RC_LAB_COMPONENTS` and `RC_LAB_SCHEMATICS` to real folders to use
+them instead of the built-in copies without rebuilding.
 
 ## Files the RC high-pass layout expects
 

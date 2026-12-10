@@ -1,19 +1,19 @@
 //! Practice problems. Pure logic: no Iced, no plotting.
 //!
-//! A generator (`rc`, `rl`, `lcr`, `coupled`) rolls a random circuit and turns it into a
+//! A generator (`rc_problem`, `rl_problem`, `lcr_problem`, `coupled_problem`) rolls a random circuit and turns it into a
 //! [`Worksheet`]: the givens, a drawing, and an ordered list of [`Question`]s grouped into
 //! sections. Every right answer comes from the same model the calculators use, so practice can
-//! never disagree with them. The worksheet page (`pages/worksheet.rs`) draws and grades any
+//! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
 //! worksheet, so a new circuit only needs a new generator.
-pub mod batch;
-pub mod color;
+pub mod color_problem;
+pub mod coupled_problem;
 pub mod csv;
-pub mod coupled;
-pub mod lcr;
-pub mod rc;
-pub mod rl;
+pub mod lcr_problem;
+pub mod problem_set;
+pub mod rc_problem;
+pub mod rl_problem;
 
-use crate::units::parse_si;
+use crate::model::units::parse_si;
 use std::f64::consts::PI;
 use std::ops::RangeInclusive;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -86,7 +86,9 @@ impl Rng {
 
 /// Round to `sig` significant figures (also cleans up float noise like 81999.99999999999).
 fn round_sig(x: f64, sig: usize) -> f64 {
-    format!("{:.*e}", sig.saturating_sub(1), x).parse().unwrap_or(x)
+    format!("{:.*e}", sig.saturating_sub(1), x)
+        .parse()
+        .unwrap_or(x)
 }
 
 /// Magnitude of a capacitor's reactance, 1 / (2π f C), in ohms.
@@ -224,7 +226,11 @@ pub const GRID_STEPS: [i32; 6] = [-3, -2, -1, 1, 2, 3];
 /// the frequency itself, which would hand over the reference (×2 or ×10 from the -1 row).
 pub fn grid_label(span: Span, steps: i32, reference: &str) -> String {
     let n = steps.unsigned_abs();
-    let word = if n == 1 { span.singular() } else { span.label() };
+    let word = if n == 1 {
+        span.singular()
+    } else {
+        span.label()
+    };
     let side = if steps < 0 { "below" } else { "above" };
     format!("{n} {word} {side} {reference}")
 }
@@ -266,7 +272,12 @@ pub struct Question {
 impl Question {
     /// Loose enough for a hand calculation with rounded intermediate values.
     fn new(label: &'static str, unit: &'static str, tolerance: Tolerance, answer: f64) -> Self {
-        Self { label, unit, tolerance, answer }
+        Self {
+            label,
+            unit,
+            tolerance,
+            answer,
+        }
     }
 
     pub fn hz(label: &'static str, answer: f64) -> Self {
@@ -469,7 +480,10 @@ impl Worksheet {
     /// The right answer of the first question with this label (tests).
     #[cfg(test)]
     fn answer_of(&self, label: &str) -> Option<f64> {
-        self.questions.iter().find(|q| q.label == label).map(|q| q.answer)
+        self.questions
+            .iter()
+            .find(|q| q.label == label)
+            .map(|q| q.answer)
     }
 
     /// The right answers of the grid section, row by row (tests).
@@ -522,10 +536,10 @@ mod tests {
     use super::*;
 
     pub const GENERATORS: [(&str, Generator); 4] = [
-        ("rc", rc::generate),
-        ("rl", rl::generate),
-        ("lcr", lcr::generate),
-        ("coupled", coupled::generate),
+        ("rc", rc_problem::generate),
+        ("rl", rl_problem::generate),
+        ("lcr", lcr_problem::generate),
+        ("coupled", coupled_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {

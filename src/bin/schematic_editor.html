@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schematic editor</title>
+<style>
+  :root { --bg:#1e1f22; --panel:#2b2d31; --text:#e6e6e6; --dim:#9aa0a6; --line:#3a3c41; --accent:#6b75ff; --bad:#ff6b6b; --warn:#ffb347; --ok:#4ccd6a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; gap:10px; align-items:center; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0 10px 0 0; }
+  select, button, input[type=text] { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 9px; font:inherit; }
+  button { cursor:pointer; } button:hover:not(:disabled) { border-color:var(--accent); } button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  label.check { display:flex; gap:5px; align-items:center; color:var(--dim); }
+  #status { margin-left:auto; color:var(--dim); }
+  main { flex:1; display:flex; min-height:0; }
+  #left { width:42%; min-width:300px; display:flex; flex-direction:column; border-right:1px solid var(--line); }
+  #editor { flex:1; resize:none; width:100%; background:#17181a; color:var(--text); border:0; padding:12px; font:13px/1.45 ui-monospace, Consolas, monospace; tab-size:2; outline:none; white-space:pre; overflow:auto; }
+  #messages { max-height:34%; overflow:auto; border-top:1px solid var(--line); padding:8px 12px; font-size:13px; }
+  #messages:empty { display:none; }
+  .err { color:var(--bad); margin:2px 0; } .warn { color:var(--warn); margin:2px 0; } .good { color:var(--ok); }
+  #right { flex:1; display:flex; flex-direction:column; min-width:0; overflow:auto; }
+  #values { display:flex; flex-wrap:wrap; gap:6px 12px; padding:8px 12px; border-bottom:1px solid var(--line); }
+  #values label { color:var(--dim); font-size:12px; display:flex; gap:5px; align-items:center; }
+  #values input { width:90px; padding:3px 6px; }
+  #preview { flex:1; display:flex; align-items:flex-start; justify-content:center; padding:18px; }
+  #preview svg { max-width:100%; height:auto; cursor:crosshair; box-shadow:0 0 0 1px var(--line); }
+  #parts { border-top:1px solid var(--line); padding:8px 12px; font-size:12px; color:var(--dim); }
+  #parts b { color:var(--text); font-weight:600; } #parts span { margin-right:14px; white-space:nowrap; }
+</style></head>
+<body>
+<header>
+  <h1>Schematic editor</h1>
+  <select id="file" title="Layout file"></select>
+  <button id="save" class="primary" title="Ctrl+S">Save</button>
+  <button id="revert">Revert</button>
+  <select id="theme" title="Theme colours, as in the program"></select>
+  <label class="check"><input type="checkbox" id="overlay"> grid + pins</label>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="left">
+    <textarea id="editor" spellcheck="false"></textarea>
+    <div id="messages"></div>
+  </div>
+  <div id="right">
+    <div id="values"></div>
+    <div id="preview"></div>
+    <div id="parts"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const editor = $('editor'), preview = $('preview'), messages = $('messages'), status = $('status');
+let info = null, name = '', savedText = '', diskMtime = 0, lastStamp = 0, values = {}, timer = null, seq = 0;
+
+const api = async (path, body) => {
+  const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
+  return r.json();
+};
+const dirty = () => editor.value !== savedText;
+const setStatus = (t, cls) => { status.textContent = t; status.style.color = cls === 'bad' ? 'var(--bad)' : cls === 'ok' ? 'var(--ok)' : 'var(--dim)'; };
+
+async function init() {
+  info = await api('/api/info');
+  lastStamp = info.stamp;
+  $('file').innerHTML = info.layouts.map(n => `<option>${n}</option>`).join('');
+  $('theme').innerHTML = Object.keys(info.themes).map(t => `<option>${t}</option>`).join('');
+  $('theme').value = localStorage.getItem('theme') || info.defaultTheme;
+  $('overlay').checked = localStorage.getItem('overlay') === '1';
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  if (info.layouts.includes(wanted)) $('file').value = wanted;
+  if (!info.layouts.length) { messages.innerHTML = `<div class="err">No .json layouts in ${info.schematicsDir}</div>`; return; }
+  await openFile($('file').value);
+  renderParts();
+  setInterval(poll, 1000);
+}
+
+function renderParts() {
+  $('parts').innerHTML = '<b>Components</b> (size in the part\'s own units) &nbsp; ' + info.components.map(c =>
+    `<span title="${c.folder}/">${c.name} ${c.size ? '· ' + c.size : '· <i>' + (c.error || '') + '</i>'}</span>`).join('');
+}
+
+async function openFile(n) {
+  if (dirty() && !confirm('Discard unsaved changes?')) { $('file').value = name; return; }
+  const r = await api('/api/file?name=' + encodeURIComponent(n));
+  if (r.error) { setStatus(r.error, 'bad'); return; }
+  name = n; location.hash = n;
+  editor.value = savedText = r.text; diskMtime = r.mtime;
+  const fam = Object.entries(info.families).find(([p]) => n.startsWith(p));
+  values = fam ? {...fam[1]} : {};
+  buildValues([]);
+  setStatus('');
+  refresh();
+}
+
+function buildValues(placeholders) {
+  const names = [...new Set([...placeholders])];
+  $('values').style.display = names.length ? '' : 'none';
+  $('values').innerHTML = names.map(k =>
+    `<label>${k}<input type="text" data-k="${k}" value="${(values[k] ?? '').toString().replace(/"/g, '&quot;')}"></label>`).join('');
+  $('values').querySelectorAll('input').forEach(i => i.oninput = () => { values[i.dataset.k] = i.value; schedule(); });
+}
+
+function schedule() { clearTimeout(timer); timer = setTimeout(refresh, 150); }
+
+async function refresh() {
+  const mine = ++seq;
+  const r = await api('/api/render', {name, text: editor.value, theme: $('theme').value, values, overlay: $('overlay').checked});
+  if (mine !== seq) return;
+  messages.innerHTML = r.errors.map(e => `<div class="err">✗ ${esc(e)}</div>`).join('') + r.warnings.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+  if (r.svg) {
+    preview.innerHTML = r.svg;
+    preview.style.background = info.themes[$('theme').value].bg;
+    const have = [...$('values').querySelectorAll('input')].map(i => i.dataset.k).join();
+    if (have !== r.placeholders.join()) buildValues(r.placeholders);
+  }
+  setStatus(dirty() ? 'unsaved changes' : 'saved', dirty() ? '' : 'ok');
+}
+
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+async function save() {
+  const r = await api('/api/save', {name, text: editor.value});
+  if (r.error) { setStatus(r.error, 'bad'); return; }
+  savedText = editor.value; diskMtime = r.mtime; setStatus('saved', 'ok');
+}
+
+async function poll() {
+  const s = (await api('/api/stamp')).stamp;
+  if (s === lastStamp) return;
+  lastStamp = s;
+  const fresh = await api('/api/file?name=' + encodeURIComponent(name));
+  if (fresh.text !== undefined && fresh.mtime !== diskMtime) {
+    diskMtime = fresh.mtime;
+    if (!dirty()) { editor.value = savedText = fresh.text; setStatus('reloaded from disk', 'ok'); }
+    else setStatus('file changed on disk (you have unsaved edits)', 'bad');
+  }
+  info = await api('/api/info'); renderParts();
+  refresh();
+}
+
+editor.addEventListener('input', schedule);
+editor.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+});
+$('file').onchange = e => openFile(e.target.value);
+$('save').onclick = save;
+$('revert').onclick = () => { editor.value = savedText; refresh(); };
+$('theme').onchange = e => { localStorage.setItem('theme', e.target.value); refresh(); };
+$('overlay').onchange = e => { localStorage.setItem('overlay', e.target.checked ? '1' : '0'); refresh(); };
+window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+// Click the drawing to copy the position as [x, y], for "at" and "via" values.
+preview.addEventListener('click', e => {
+  const svg = preview.querySelector('svg'); if (!svg) return;
+  const box = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+  const x = Math.round((e.clientX - box.left) / box.width * vb.width);
+  const y = Math.round((e.clientY - box.top) / box.height * vb.height);
+  const text = `[${x}, ${y}]`;
+  navigator.clipboard?.writeText(text).catch(() => {});
+  setStatus(`${text} copied`, 'ok');
+});
+
+init();
+</script>
+</body></html>

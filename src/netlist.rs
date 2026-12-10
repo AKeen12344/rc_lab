@@ -3,10 +3,10 @@
 //! Pure text: no Iced, no QSPICE. Node names match the schematics (`N01` is the source side,
 //! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
 //! the calculator model, so a wrong topology fails here rather than in QSPICE.
-use crate::calculator::{FilterInput, RcOutput};
-use crate::coupled::CoupledInput;
-use crate::lcr::{LcrInput, LcrOutput};
-use crate::rl::{RlInput, RlOutput};
+use crate::model::coupled::CoupledInput;
+use crate::model::lcr::{LcrInput, LcrOutput};
+use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::rl::{RlInput, RlOutput};
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,7 +181,10 @@ mod tests {
         type Output = Z;
         fn div(self, o: Z) -> Z {
             let d = o.0 * o.0 + o.1 * o.1;
-            Z((self.0 * o.0 + self.1 * o.1) / d, (self.1 * o.0 - self.0 * o.1) / d)
+            Z(
+                (self.0 * o.0 + self.1 * o.1) / d,
+                (self.1 * o.0 - self.0 * o.1) / d,
+            )
         }
     }
 
@@ -257,6 +260,7 @@ mod tests {
             for row in 0..size {
                 if row != col {
                     let f = m[row][col] / m[col][col];
+                    #[allow(clippy::needless_range_loop)]
                     for k in col..=size {
                         let sub = f * m[col][k];
                         m[row][k] = m[row][k] - sub;
@@ -268,7 +272,11 @@ mod tests {
     }
 
     fn plan(analysis: Analysis) -> Plan {
-        Plan { analysis, frequency_hz: 1000.0, sweep_hz: (1.0, 1.0e5) }
+        Plan {
+            analysis,
+            frequency_hz: 1000.0,
+            sweep_hz: (1.0, 1.0e5),
+        }
     }
 
     /// Solved |Vout| and phase against the model (gain × entered RMS voltage).
@@ -276,7 +284,10 @@ mod tests {
         for hz in [3.0, 47.0, 330.0, 1000.0, 5200.0, 41_000.0] {
             let z = solve(netlist, hz);
             let (gain, phase) = model_gain(hz);
-            assert!((z.0.hypot(z.1) - gain * vrms).abs() < 1e-9 * vrms.max(1.0), "{hz} Hz gain\n{netlist}");
+            assert!(
+                (z.0.hypot(z.1) - gain * vrms).abs() < 1e-9 * vrms.max(1.0),
+                "{hz} Hz gain\n{netlist}"
+            );
             let d = (z.1.atan2(z.0).to_degrees() - phase + 180.0).rem_euclid(360.0) - 180.0;
             assert!(d.abs() < 1e-6, "{hz} Hz phase {d}\n{netlist}");
         }
@@ -285,8 +296,14 @@ mod tests {
     #[test]
     fn rc_netlists_match_the_model() {
         for output in RcOutput::ALL {
-            let i = FilterInput { voltage_rms: 2.0, output, ..FilterInput::default() };
-            agrees(&rc(&i, &plan(Analysis::Ac)), 2.0, |f| (i.magnitude(f), i.phase_deg(f)));
+            let i = FilterInput {
+                voltage_rms: 2.0,
+                output,
+                ..FilterInput::default()
+            };
+            agrees(&rc(&i, &plan(Analysis::Ac)), 2.0, |f| {
+                (i.magnitude(f), i.phase_deg(f))
+            });
         }
     }
 
@@ -294,8 +311,15 @@ mod tests {
     fn rl_netlists_match_the_model_with_and_without_winding() {
         for output in RlOutput::ALL {
             for winding in [0.0, 5.0, 30.0] {
-                let i = RlInput { voltage_rms: 1.5, winding_ohm: winding, output, ..RlInput::default() };
-                agrees(&rl(&i, &plan(Analysis::Ac)), 1.5, |f| (i.magnitude(f), i.phase_deg(f)));
+                let i = RlInput {
+                    voltage_rms: 1.5,
+                    winding_ohm: winding,
+                    output,
+                    ..RlInput::default()
+                };
+                agrees(&rl(&i, &plan(Analysis::Ac)), 1.5, |f| {
+                    (i.magnitude(f), i.phase_deg(f))
+                });
             }
         }
     }
@@ -304,8 +328,14 @@ mod tests {
     fn lcr_netlists_match_the_model_for_every_output() {
         for output in LcrOutput::ALL {
             for winding in [0.0, 2.0] {
-                let i = LcrInput { winding_ohm: winding, output, ..LcrInput::default() };
-                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms, |f| (i.magnitude(f), i.phase_deg(f)));
+                let i = LcrInput {
+                    winding_ohm: winding,
+                    output,
+                    ..LcrInput::default()
+                };
+                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms, |f| {
+                    (i.magnitude(f), i.phase_deg(f))
+                });
             }
         }
     }
@@ -313,14 +343,26 @@ mod tests {
     #[test]
     fn coupled_netlist_matches_the_model_with_r3_zero_and_not() {
         for r3 in [0.0, 324.0] {
-            let i = CoupledInput { r3_ohm: r3, ..CoupledInput::default() };
-            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms, |f| (i.magnitude(f), i.phase_deg(f)));
+            let i = CoupledInput {
+                r3_ohm: r3,
+                ..CoupledInput::default()
+            };
+            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms, |f| {
+                (i.magnitude(f), i.phase_deg(f))
+            });
         }
     }
 
     #[test]
     fn the_ac_deck_has_the_directives_qspice_wrote_for_the_user_s_own_file() {
-        let net = rc(&FilterInput::default(), &Plan { analysis: Analysis::Ac, frequency_hz: 1.0, sweep_hz: (1.0, 1.0e5) });
+        let net = rc(
+            &FilterInput::default(),
+            &Plan {
+                analysis: Analysis::Ac,
+                frequency_hz: 1.0,
+                sweep_hz: (1.0, 1.0e5),
+            },
+        );
         assert!(net.contains("V1 N01 0 AC =1\n"));
         assert!(net.contains("C1 N01 Vout 1e-4\n"));
         assert!(net.contains("R1 Vout 0 1e3\n"));
@@ -332,8 +374,18 @@ mod tests {
 
     #[test]
     fn the_transient_deck_drives_a_sine_at_the_entered_peak_and_frequency() {
-        let i = FilterInput { voltage_rms: 1.0, ..FilterInput::default() };
-        let net = rc(&i, &Plan { analysis: Analysis::Transient, frequency_hz: 50.0, sweep_hz: (1.0, 1.0e5) });
+        let i = FilterInput {
+            voltage_rms: 1.0,
+            ..FilterInput::default()
+        };
+        let net = rc(
+            &i,
+            &Plan {
+                analysis: Analysis::Transient,
+                frequency_hz: 50.0,
+                sweep_hz: (1.0, 1.0e5),
+            },
+        );
         assert!(net.contains(&format!("V1 N01 0 SIN(0 {} 50)\n", SQRT_2)));
         assert!(net.contains(".tran 2e-1\n")); // ten cycles at 50 Hz
         assert!(!net.contains(".ac"));
@@ -341,9 +393,19 @@ mod tests {
 
     #[test]
     fn no_zero_ohm_resistors_are_written() {
-        let i = RlInput { winding_ohm: 0.0, ..RlInput::default() };
-        assert!(!rl(&i, &plan(Analysis::Ac)).lines().any(|l| l.starts_with("RW")));
-        let i = CoupledInput { r3_ohm: 0.0, ..CoupledInput::default() };
-        assert!(!coupled(&i, &plan(Analysis::Ac)).lines().any(|l| l.starts_with("R3")));
+        let i = RlInput {
+            winding_ohm: 0.0,
+            ..RlInput::default()
+        };
+        assert!(!rl(&i, &plan(Analysis::Ac))
+            .lines()
+            .any(|l| l.starts_with("RW")));
+        let i = CoupledInput {
+            r3_ohm: 0.0,
+            ..CoupledInput::default()
+        };
+        assert!(!coupled(&i, &plan(Analysis::Ac))
+            .lines()
+            .any(|l| l.starts_with("R3")));
     }
 }

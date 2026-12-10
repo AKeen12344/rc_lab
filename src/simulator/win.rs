@@ -114,7 +114,14 @@ impl WinOs {
         let window = ready_rx
             .recv()
             .map_err(|_| "The QSPICE message window thread stopped.".to_string())??;
-        Ok(Self { simulator, window, inbox: msg_rx, thread: Some(thread), child: None, viewer: None })
+        Ok(Self {
+            simulator,
+            window,
+            inbox: msg_rx,
+            thread: Some(thread),
+            child: None,
+            viewer: None,
+        })
     }
 }
 
@@ -182,7 +189,9 @@ impl Os for WinOs {
 
     fn waveform_ready(&self, path: &Path) -> bool {
         // The file starts with a text header ending in "Binary:"; data follows it.
-        let Ok(bytes) = std::fs::read(path) else { return false };
+        let Ok(bytes) = std::fs::read(path) else {
+            return false;
+        };
         const MARK: &[u8] = b"Binary:\n";
         bytes
             .windows(MARK.len())

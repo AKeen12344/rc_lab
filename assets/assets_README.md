@@ -6,7 +6,6 @@ two kinds of file:
 ```
 assets/
 ├── README.md             this file
-├── schematic\_tool.py     live editor and checker (needs only Python 3.8+)
 ├── components/           the parts: one small SVG each (terminal.svg, resistor.svg, ...)
 └── schematics/           the layouts: one JSON per drawing (rc\_lowpass.json, ...)
 ```
@@ -144,27 +143,25 @@ through. File → Save As → **Plain SVG** produces a cleaner file if you want 
 the input box's own unit, cut to 14 characters (longer text ends in `…`). An empty box
 shows `?`. The page does not add units, so write them in the layout (`{inductance} mH`).
 
-|Layouts|Names the program fills in|
-|-|-|
-|`rc\_\*`|`frequency`, `voltage`, `voltage\_kind`, `resistance`, `capacitance` (µF)|
-|`rl\_\*`|`frequency`, `voltage`, `voltage\_kind`, `resistance`, `inductance` (mH), `winding`|
-|`lcr\_\*`|`frequency`, `voltage`, `voltage\_kind`, `resistance`, `inductance` (mH), `winding`, `capacitance` (µF)|
-|`coupled`|`frequency`, `voltage`, `voltage\_kind`, `vdc`, `r1`, `r2`, `r3`, `r4`, `r5`, `c1` (µF), `c2` (µF)|
-
-`voltage\_kind` is `RMS`, `Peak` or the like, to follow the voltage box. A name the page does
-not supply stays on screen as the literal `{name}`. The tool warns about this.
+Which names a layout may use depends on its page's input table (`Circuit::FIELDS` in
+`src/pages/`), plus `voltage\_kind`, which is `RMS`, `Peak` or the like, to follow the voltage
+box. A unit test loads every drawing and fails if a layout uses a name its page does not
+supply, so a stray `{name}` cannot reach the screen.
 
 ## The editing tool
 
 ```
-python schematic\_tool.py                    live editor and preview in your browser
-python schematic\_tool.py serve rc\_lowpass.json
-python schematic\_tool.py check              check every layout
-python schematic\_tool.py check rc\_lowpass.json lcr\_bandpass.json
-python schematic\_tool.py render rc\_lowpass.json --theme "Nord" -o out.svg
+cargo run --bin schematic\_tool                    live editor and preview in your browser
+cargo run --bin schematic\_tool -- serve rc\_lowpass.json
+cargo run --bin schematic\_tool -- check              check every layout
+cargo run --bin schematic\_tool -- check rc\_lowpass.json lcr\_bandpass.json
+cargo run --bin schematic\_tool -- render rc\_lowpass.json --theme "Nord" -o out.svg
 ```
 
-Run it from this folder (`assets/`). No packages are needed, only Python 3.8 or newer.
+It is part of this Rust project and uses the same assembler as the program, so the preview
+is the program's own drawing. Run it from anywhere inside the repository; it edits the files
+in `assets/`. `--schematics DIR` and `--components DIR` (before the command) point it elsewhere.
+Rebuild the program after editing: the artwork is compiled in.
 
 ### Live editor (`serve`, the default)
 
@@ -191,8 +188,7 @@ have unsaved edits in the browser, it tells you instead of overwriting them.)
 
 Loads each layout the way the program does and prints every problem it finds: unknown keys,
 missing component files, duplicate ids, pins that do not exist, bad numbers. The program
-stops at the first problem; this lists them all. It also warns about placeholders the
-program will not fill, and parts rotated by something other than a multiple of 90°. The exit
+stops at the first problem; this lists them all. It also warns about parts rotated by something other than a multiple of 90°. The exit
 code is 1 if any layout has an error, so it can run before a commit.
 
 ### `render`

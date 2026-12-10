@@ -1,0 +1,240 @@
+//! Component artwork and SVG text: reading a part's SVG, theming it, and escaping text.
+use iced::Color;
+
+pub(super) struct Loaded {
+    /// Everything between the root `<svg>` tags.
+    pub(super) inner: String,
+    /// viewBox as (x, y, width, height).
+    pub(super) view_box: (f64, f64, f64, f64),
+    /// `xmlns:prefix="uri"` declarations from the root `<svg>`, as (prefix, uri). The root tag
+    /// is dropped, but the artwork inside may still use the prefixes (Inkscape leaves
+    /// `sodipodi:` and `inkscape:` attributes and elements behind), so the assembled
+    /// document has to declare them again or it is not well-formed XML and draws nothing.
+    pub(super) namespaces: Vec<(String, String)>,
+}
+
+pub(super) fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    for q in ['"', '\''] {
+        let key = format!(" {name}={q}");
+        if let Some(i) = tag.find(&key) {
+            let rest = &tag[i + key.len()..];
+            if let Some(end) = rest.find(q) {
+                return Some(&rest[..end]);
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn num_attr(tag: &str, name: &str) -> Option<f64> {
+    attr(tag, name)?.trim().trim_end_matches("px").parse().ok()
+}
+
+/// Every `xmlns:prefix="uri"` on a tag. The default `xmlns` is not included: the assembled
+/// document declares that itself.
+pub(super) fn namespace_decls(tag: &str) -> Vec<(String, String)> {
+    const KEY: &str = " xmlns:";
+    let mut out = Vec::new();
+    let mut rest = tag;
+    while let Some(i) = rest.find(KEY) {
+        rest = &rest[i + KEY.len()..];
+        let Some(eq) = rest.find('=') else { break };
+        let prefix = rest[..eq].trim();
+        let after = rest[eq + 1..].trim_start();
+        let Some(q) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            continue;
+        };
+        let Some(end) = after[1..].find(q) else { break };
+        if !prefix.is_empty() {
+            out.push((prefix.to_string(), after[1..1 + end].to_string()));
+        }
+        rest = &after[1 + end + 1..];
+    }
+    out
+}
+
+pub(super) fn parse_component(src: &str) -> Result<Loaded, String> {
+    let start = src.find("<svg").ok_or("no <svg> element found")?;
+    let rest = &src[start..];
+    let tag_end = rest.find('>').ok_or("unterminated <svg> tag")?;
+    let tag = rest[..tag_end].replace(['\n', '\r', '\t'], " ");
+
+    let inner = if tag.ends_with('/') {
+        String::new()
+    } else {
+        let body = &rest[tag_end + 1..];
+        let close = body.rfind("</svg>").ok_or("missing </svg>")?;
+        body[..close].to_string()
+    };
+
+    let from_view_box = attr(&tag, "viewBox").and_then(|v| {
+        let n: Vec<f64> = v
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        (n.len() == 4).then(|| (n[0], n[1], n[2], n[3]))
+    });
+    let view_box = from_view_box
+        .or_else(|| {
+            Some((
+                0.0,
+                0.0,
+                num_attr(&tag, "width")?,
+                num_attr(&tag, "height")?,
+            ))
+        })
+        .ok_or("needs a viewBox (or width and height) on the root <svg>")?;
+
+    if !(view_box.2 > 0.0 && view_box.3 > 0.0) {
+        return Err("viewBox width and height must be greater than zero".into());
+    }
+    Ok(Loaded {
+        inner,
+        view_box,
+        namespaces: namespace_decls(&tag),
+    })
+}
+
+pub(super) fn xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Value as typed by the user, shortened so it cannot blow out the drawing.
+pub(super) fn display_value(raw: &str) -> String {
+    let t = raw.trim();
+    if t.is_empty() {
+        return "?".into();
+    }
+    let mut chars = t.chars();
+    let head: String = chars.by_ref().take(14).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+pub(super) fn fill_template(template: &str, values: &[(&str, &str)]) -> String {
+    let mut out = template.to_string();
+    for (key, value) in values {
+        out = out.replace(&format!("{{{key}}}"), &display_value(value));
+    }
+    out
+}
+
+/// Replace a colour keyword used as an attribute value or inside a `style`.
+pub(super) fn replace_color_word(s: String, word: &str, to: &str) -> String {
+    let mut s = s;
+    for q in ['"', '\''] {
+        s = s.replace(&format!("={q}{word}{q}"), &format!("={q}{to}{q}"));
+    }
+    for end in [';', '"', '\'', ' ', '}'] {
+        s = s.replace(&format!(":{word}{end}"), &format!(":{to}{end}"));
+        s = s.replace(&format!(": {word}{end}"), &format!(": {to}{end}"));
+    }
+    s
+}
+
+/// Make component artwork follow the theme.
+/// * `currentColor`, black and any near-black grey (e.g. `#141517`) become `main`
+///   (the theme's text colour).
+/// * white and near-white become `bg` (the theme's background), so knock-out fills work.
+/// * other colours are left alone.
+pub(super) fn recolor(src: &str, main: &str, bg: &str) -> String {
+    let mut s = src.replace("currentColor", main);
+    for word in ["rgb(0,0,0)", "rgb(0, 0, 0)", "black"] {
+        s = replace_color_word(s, word, main);
+    }
+    s = replace_color_word(s, "white", bg);
+
+    // Hex colours: #rgb or #rrggbb.
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let rest = &s[i..];
+        if let Some(digits) = rest.strip_prefix('#') {
+            let n = digits.bytes().take_while(|b| b.is_ascii_hexdigit()).count();
+            if n == 3 || n == 6 {
+                let h = &rest[1..1 + n];
+                let ch = |k: usize| -> u8 {
+                    if n == 3 {
+                        u8::from_str_radix(&h[k..k + 1], 16).unwrap_or(0) * 17
+                    } else {
+                        u8::from_str_radix(&h[2 * k..2 * k + 2], 16).unwrap_or(0)
+                    }
+                };
+                let (r, g, b) = (ch(0), ch(1), ch(2));
+                if r <= 0x50 && g <= 0x50 && b <= 0x50 {
+                    out.push_str(main);
+                } else if r >= 0xf0 && g >= 0xf0 && b >= 0xf0 {
+                    out.push_str(bg);
+                } else {
+                    out.push_str(&rest[..1 + n]);
+                }
+                i += 1 + n;
+                continue;
+            }
+        }
+        let c = rest.chars().next().unwrap_or(' ');
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
+}
+
+/// Prefix every selector in a component's `<style>` blocks with `.class`, so one part's
+/// CSS (e.g. `circle{fill:none}`) cannot leak onto wires, junctions or other parts.
+pub(super) fn scope_css(css: &str, class: &str) -> String {
+    let mut out = String::new();
+    for rule in css.split('}') {
+        let Some((sel, body)) = rule.split_once('{') else {
+            out.push_str(rule);
+            continue;
+        };
+        let scoped: Vec<String> = sel
+            .split(',')
+            .map(|s| format!(".{class} {}", s.trim()))
+            .collect();
+        out.push_str(&scoped.join(","));
+        out.push('{');
+        out.push_str(body);
+        out.push('}');
+    }
+    out
+}
+
+pub(super) fn scope_styles(inner: &str, class: &str) -> String {
+    let mut out = String::new();
+    let mut rest = inner;
+    while let Some(start) = rest.find("<style") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start..];
+        let (Some(open_end), Some(close)) = (after.find('>'), after.find("</style>")) else {
+            out.push_str(after);
+            return out;
+        };
+        out.push_str(&after[..open_end + 1]);
+        out.push_str(&scope_css(&after[open_end + 1..close], class));
+        out.push_str("</style>");
+        rest = &after[close + "</style>".len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+pub(super) fn hex(c: Color) -> String {
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b))
+}

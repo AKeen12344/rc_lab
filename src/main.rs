@@ -1,45 +1,33 @@
-mod calculator;
-mod colorcode;
-mod coupled;
-mod lcr;
+mod model;
 mod netlist;
 mod pages;
 mod plot;
 mod practice;
 mod qspice;
-mod rl;
-mod schematic;
+mod registry;
+pub use rc_filter_lab::schematic;
 mod simulator;
 mod ui;
-mod units;
 
-use calculator::RcOutput;
 use iced::{window, Element, Size, Subscription, Task, Theme};
-use lcr::LcrOutput;
-use pages::calc::{self, CalcMsg, Fixed, SimUi};
+use model::units::VoltageKind;
+use pages::calc_page::SimUi;
 use pages::{
-    colorcode as colorcode_page, coupled as coupled_page, home, lcr as lcr_page,
-    practice_color, rc as rc_page, rl as rl_page, set, worksheet,
+    color_practice_page, colorcode_page, home_page as home, set_page as set,
+    worksheet_page as worksheet,
 };
-use rl::RlOutput;
+use registry::{CalcId, CalcMessage, Calculators, Effect, WorksheetId, Worksheets};
 use std::time::{Duration, Instant};
 use ui::MAX_STEP;
-use units::VoltageKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Landing,
     CalculateMenu,
-    Calculate,
-    CalculateLcr,
-    CalculateRl,
-    CalculateCoupled,
+    Calculate(CalcId),
     CalculateColor,
     PracticeMenu,
-    PracticeRc,
-    PracticeRl,
-    PracticeLcr,
-    PracticeCoupled,
+    Practice(WorksheetId),
     PracticeColor,
     PracticeSet,
     Quiz,
@@ -50,18 +38,11 @@ pub enum Message {
     Navigate(Page),
     Back,
     BackToMenu,
-    Rc(CalcMsg<RcOutput>),
-    Lcr(CalcMsg<LcrOutput>),
-    Rl(CalcMsg<RlOutput>),
-    Coupled(CalcMsg<Fixed>),
-    PracticeRc(worksheet::Msg),
-    PracticeRl(worksheet::Msg),
-    PracticeLcr(worksheet::Msg),
-    PracticeCoupled(worksheet::Msg),
-    PracticeColor(practice_color::Msg),
+    Calc(CalcMessage),
+    Practice(WorksheetId, worksheet::Msg),
+    PracticeColor(color_practice_page::Msg),
     Set(set::Msg),
     ColorCalc(colorcode_page::Msg),
-    VoltageKind(VoltageKind),
     Tick(Instant),
     Theme(Theme),
     QspiceClicked,
@@ -72,15 +53,9 @@ pub enum Message {
 
 pub struct App {
     page: Page,
-    rc: rc_page::State,
-    lcr: lcr_page::State,
-    rl: rl_page::State,
-    coupled: coupled_page::State,
-    practice_rc: worksheet::State,
-    practice_rl: worksheet::State,
-    practice_lcr: worksheet::State,
-    practice_coupled: worksheet::State,
-    practice_color: practice_color::State,
+    calcs: Calculators,
+    practice: Worksheets,
+    color_practice_page: color_practice_page::State,
     set: set::State,
     color_calc: colorcode_page::State,
     voltage_kind: VoltageKind,
@@ -100,18 +75,9 @@ impl Default for App {
     fn default() -> Self {
         Self {
             page: Page::Landing,
-            rc: rc_page::State::new(),
-            lcr: lcr_page::State::new(),
-            rl: rl_page::State::new(),
-            coupled: coupled_page::State::new(),
-            practice_rc: worksheet::State::new(practice::rc::generate, Message::PracticeRc),
-            practice_rl: worksheet::State::new(practice::rl::generate, Message::PracticeRl),
-            practice_lcr: worksheet::State::new(practice::lcr::generate, Message::PracticeLcr),
-            practice_coupled: worksheet::State::new(
-                practice::coupled::generate,
-                Message::PracticeCoupled,
-            ),
-            practice_color: practice_color::State::new(),
+            calcs: Calculators::default(),
+            practice: Worksheets::default(),
+            color_practice_page: color_practice_page::State::new(),
             set: set::State::new(),
             color_calc: colorcode_page::State::new(),
             voltage_kind: VoltageKind::Rms,
@@ -158,7 +124,10 @@ impl App {
             (Some(s), true) => s.status(),
             (None, true) => "",
         };
-        SimUi { available: cfg!(windows) && self.qspice.is_some(), status }
+        SimUi {
+            available: cfg!(windows) && self.qspice.is_some(),
+            status,
+        }
     }
 }
 
@@ -191,63 +160,31 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.page = Page::Landing;
             app.guide_open = false;
         }
-        Message::BackToMenu => {
-            app.page = Page::CalculateMenu;
-            app.guide_open = false;
-        }
+        Message::BackToMenu => update_back_to_menu(app),
         Message::GuideOpen => app.guide_open = true,
         Message::GuideClose => app.guide_open = false,
-        Message::Rc(CalcMsg::Simulate(a)) => {
-            let netlist = app.rc.netlist(a);
-            app.simulate(netlist);
-        }
-        Message::Rl(CalcMsg::Simulate(a)) => {
-            let netlist = app.rl.netlist(a);
-            app.simulate(netlist);
-        }
-        Message::Lcr(CalcMsg::Simulate(a)) => {
-            let netlist = app.lcr.netlist(a);
-            app.simulate(netlist);
-        }
-        Message::Coupled(CalcMsg::Simulate(a)) => {
-            let netlist = app.coupled.netlist(a);
-            app.simulate(netlist);
-        }
-        // `update` reports whether the curve moved, so the plot should re-sharpen.
-        Message::Rc(m) => {
-            if app.rc.update(m) {
-                app.restart_refine();
+        Message::Calc(m) => match app.calcs.update(m) {
+            Effect::None => {}
+            // The curve moved, so the plot should re-sharpen.
+            Effect::CurveChanged => app.restart_refine(),
+            Effect::Simulate(netlist) => app.simulate(netlist),
+            Effect::Back => update_back_to_menu(app),
+            Effect::OpenGuide => app.guide_open = true,
+            Effect::VoltageKind(kind) => {
+                app.voltage_kind = kind;
+                app.calcs.set_voltage_kind(kind);
             }
-        }
-        Message::Lcr(m) => {
-            if app.lcr.update(m) {
-                app.restart_refine();
-            }
-        }
-        Message::Rl(m) => {
-            if app.rl.update(m) {
-                app.restart_refine();
-            }
-        }
-        Message::Coupled(m) => {
-            if app.coupled.update(m) {
-                app.restart_refine();
-            }
-        }
-        Message::PracticeRc(m) => app.practice_rc.update(m),
-        Message::PracticeRl(m) => app.practice_rl.update(m),
-        Message::PracticeLcr(m) => app.practice_lcr.update(m),
-        Message::PracticeCoupled(m) => app.practice_coupled.update(m),
-        Message::PracticeColor(m) => app.practice_color.update(m),
-        Message::Set(m) => return app.set.update(m),
+        },
+        Message::Practice(id, m) => match m {
+            worksheet::Msg::Back => app.page = Page::PracticeMenu,
+            m => app.practice.get_mut(id).update(m),
+        },
+        Message::PracticeColor(color_practice_page::Msg::Back) => app.page = Page::PracticeMenu,
+        Message::PracticeColor(m) => app.color_practice_page.update(m),
+        Message::Set(set::Msg::Back) => app.page = Page::PracticeMenu,
+        Message::Set(m) => return app.set.update(m).map(Message::Set),
+        Message::ColorCalc(colorcode_page::Msg::Back) => update_back_to_menu(app),
         Message::ColorCalc(m) => app.color_calc.update(m),
-        Message::VoltageKind(kind) => {
-            app.voltage_kind = kind;
-            app.rc.set_voltage_kind(kind);
-            app.lcr.set_voltage_kind(kind);
-            app.rl.set_voltage_kind(kind);
-            app.coupled.set_voltage_kind(kind);
-        }
         Message::Tick(now) => {
             if let Some(sim) = app.sim.as_mut() {
                 if now.saturating_duration_since(app.last_sim_poll) >= Duration::from_millis(100) {
@@ -273,11 +210,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
     Task::none()
 }
 
+fn update_back_to_menu(app: &mut App) {
+    app.page = Page::CalculateMenu;
+    app.guide_open = false;
+}
+
 fn subscription(app: &App) -> Subscription<Message> {
-    let plotting = matches!(
-        app.page,
-        Page::Calculate | Page::CalculateLcr | Page::CalculateCoupled | Page::CalculateRl
-    );
+    let plotting = matches!(app.page, Page::Calculate(_));
     if app.sim.is_some() || (plotting && app.refine_step < MAX_STEP) {
         iced::window::frames().map(Message::Tick)
     } else {
@@ -290,18 +229,16 @@ fn view(app: &App) -> Element<'_, Message> {
     let page = match app.page {
         Page::Landing => home::landing_page(app),
         Page::CalculateMenu => home::calculate_menu_page(),
-        Page::Calculate => calc::view(&app.rc, theme, step, sim),
-        Page::CalculateRl => calc::view(&app.rl, theme, step, sim),
-        Page::CalculateLcr => calc::view(&app.lcr, theme, step, sim),
-        Page::CalculateCoupled => calc::view(&app.coupled, theme, step, sim),
-        Page::CalculateColor => colorcode_page::view(&app.color_calc),
+        Page::Calculate(id) => app.calcs.view(id, theme, step, sim).map(Message::Calc),
+        Page::CalculateColor => colorcode_page::view(&app.color_calc).map(Message::ColorCalc),
         Page::PracticeMenu => home::practice_menu_page(),
-        Page::PracticeRc => worksheet::view(&app.practice_rc, theme),
-        Page::PracticeRl => worksheet::view(&app.practice_rl, theme),
-        Page::PracticeLcr => worksheet::view(&app.practice_lcr, theme),
-        Page::PracticeCoupled => worksheet::view(&app.practice_coupled, theme),
-        Page::PracticeColor => practice_color::view(&app.practice_color),
-        Page::PracticeSet => set::view(&app.set, theme),
+        Page::Practice(id) => {
+            worksheet::view(app.practice.get(id), theme).map(move |m| Message::Practice(id, m))
+        }
+        Page::PracticeColor => {
+            color_practice_page::view(&app.color_practice_page).map(Message::PracticeColor)
+        }
+        Page::PracticeSet => set::view(&app.set, theme).map(Message::Set),
         Page::Quiz => home::placeholder_page(
             "Quiz",
             "Quiz mode will be added here.",
@@ -311,12 +248,13 @@ fn view(app: &App) -> Element<'_, Message> {
     };
 
     // The guide is a window over the calculator pages only; practice has none.
-    let on_calculator = matches!(
-        app.page,
-        Page::Calculate | Page::CalculateRl | Page::CalculateLcr | Page::CalculateCoupled
-    );
+    let on_calculator = matches!(app.page, Page::Calculate(_));
     if app.guide_open && on_calculator {
-        ui::modal(page, pages::guide::window(), Message::GuideClose)
+        ui::modal(
+            page,
+            pages::guide_page::window(Message::GuideClose),
+            Message::GuideClose,
+        )
     } else {
         page
     }
@@ -328,8 +266,10 @@ mod tests {
 
     #[test]
     fn guide_opens_closes_and_closes_when_leaving_the_page() {
-        let mut app = App::default();
-        app.page = Page::Calculate;
+        let mut app = App {
+            page: Page::Calculate(CalcId::Rc),
+            ..App::default()
+        };
         let _ = update(&mut app, Message::GuideOpen);
         assert!(app.guide_open);
         let _ = update(&mut app, Message::GuideClose);
@@ -346,9 +286,11 @@ mod simulate_tests {
 
     #[test]
     fn simulating_without_qspice_says_so_instead_of_failing() {
-        let mut app = App::default();
-        app.qspice = None;
-        let netlist = app.rc.netlist(netlist::Analysis::Ac);
+        let mut app = App {
+            qspice: None,
+            ..App::default()
+        };
+        let netlist = app.calcs.netlist(CalcId::Rc, netlist::Analysis::Ac);
         assert!(netlist.is_ok());
         app.simulate(netlist);
         assert_eq!(app.sim_ui().status, "QSPICE was not found.");
@@ -357,20 +299,47 @@ mod simulate_tests {
 
     #[test]
     fn a_bad_input_is_reported_as_the_reason_nothing_ran() {
+        use pages::calc_page::CalcMsg;
         let mut app = App::default();
-        let _ = update(&mut app, Message::Rc(CalcMsg::Field(2, "abc".into())));
-        let _ = update(&mut app, Message::Rc(CalcMsg::Simulate(netlist::Analysis::Ac)));
+        let _ = update(
+            &mut app,
+            Message::Calc(CalcMessage::Rc(CalcMsg::Field(2, "abc".into()))),
+        );
+        let _ = update(
+            &mut app,
+            Message::Calc(CalcMessage::Rc(CalcMsg::Simulate(netlist::Analysis::Ac))),
+        );
         assert_eq!(app.sim_ui().status, "Resistance must be a valid number");
     }
 
     #[test]
-    fn every_page_builds_a_netlist_for_both_analyses() {
-        let app = App::default();
-        for a in [netlist::Analysis::Ac, netlist::Analysis::Transient] {
-            for n in [app.rc.netlist(a), app.rl.netlist(a), app.lcr.netlist(a), app.coupled.netlist(a)] {
-                let n = n.unwrap();
-                assert!(n.contains(".plot v(Vout)") && n.ends_with(".end\n"));
-            }
-        }
+    fn back_buttons_lead_where_they_say() {
+        let mut app = App {
+            page: Page::Practice(WorksheetId::Rc),
+            ..App::default()
+        };
+        let _ = update(
+            &mut app,
+            Message::Practice(WorksheetId::Rc, worksheet::Msg::Back),
+        );
+        assert_eq!(app.page, Page::PracticeMenu);
+        app.page = Page::Calculate(CalcId::Lcr);
+        let _ = update(
+            &mut app,
+            Message::Calc(CalcMessage::Lcr(pages::calc_page::CalcMsg::Back)),
+        );
+        assert_eq!(app.page, Page::CalculateMenu);
+    }
+
+    #[test]
+    fn one_voltage_unit_drives_every_calculator() {
+        let mut app = App::default();
+        let _ = update(
+            &mut app,
+            Message::Calc(CalcMessage::Rl(pages::calc_page::CalcMsg::VoltageKind(
+                VoltageKind::Peak,
+            ))),
+        );
+        assert_eq!(app.voltage_kind, VoltageKind::Peak);
     }
 }
