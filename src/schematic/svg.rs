@@ -238,3 +238,16 @@ pub(super) fn hex(c: Color) -> String {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b))
 }
+
+/// Concrete families to name in generated `<text>`, tried in order.
+///
+/// A bare generic family like `sans-serif` is a poor choice here: resvg resolves it
+/// through fontdb, whose built-in mapping is the literal name "Arial" (and "Times
+/// New Roman" for serif), unless fontdb's fontconfig parser finds an alias. On a
+/// system without those Microsoft fonts the generic name matches nothing and every
+/// text node is silently dropped, even with hundreds of fonts installed. Naming
+/// common concrete families first means Linux (DejaVu/Liberation/Noto), Windows
+/// (Arial) and macOS (Helvetica) all resolve directly; the generic stays as a last
+/// resort for systems where fontconfig aliasing works.
+pub(super) const FONT_STACK: &str =
+    "DejaVu Sans, Liberation Sans, Noto Sans, Arial, Helvetica, sans-serif";
