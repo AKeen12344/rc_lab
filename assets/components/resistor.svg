@@ -39,7 +39,7 @@
   <title
      id="title1">Resistor (ANSI / IEEE 315) symbol</title>
   <style
-     id="style1">path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:Inter,Arial,sans-serif;font-weight:500}</style>
+     id="style1">path,rect,circle{fill:none;stroke:#141517;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.f{fill:#141517}.w{fill:#fff}text{fill:#141517;stroke:none;font-family:DejaVu Sans,Liberation Sans,Noto Sans,Arial,Helvetica,sans-serif;font-weight:500}</style>
   <path
      d="M 1,7.9998462 4,0.99984621 10,14.999846 16,0.99984621 22,14.999846 28,0.99984621 34,14.999846 37,7.9998462"
      id="path3" />

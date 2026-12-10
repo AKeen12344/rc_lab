@@ -3,7 +3,11 @@
 
 Installation is only with compilation at the moment. 
 
-Github repository is SHA-256. Minimum version is Git 2.30
+Github repository is SHA-256
+SHA-256 support was added in Git 2.30
+VSCode GUI support for SHA-256 was added in 1.150
+
+macOS Xcode users may not support this repo in GUI
 
 For a copy of Git visit: https://git-scm.com/
 
