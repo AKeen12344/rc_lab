@@ -4,6 +4,7 @@ use super::{MAX_LOG, MIN_LOG, MIN_SPAN};
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
 
 #[derive(Debug, Clone, Copy)]
@@ -12,15 +13,37 @@ pub enum Model {
     Lcr(LcrInput),
     Coupled(CoupledInput),
     Rl(RlInput),
+    /// Capacitor reactance: the curve is |Z| in dB re 1 Ω, not a gain.
+    Xc(CapacitorInput),
+    /// Inductor reactance with winding resistance: |Z| in dB re 1 Ω.
+    Xl(InductorInput),
 }
 
 impl Model {
+    /// Title of the left axis.
+    pub(super) fn y_title(self) -> &'static str {
+        match self {
+            Model::Xc(_) | Model::Xl(_) => "|Z| (dBΩ)",
+            _ => "Gain (dB)",
+        }
+    }
+
+    /// Unit written after the left-axis value in labels and the hover readout.
+    pub(super) fn y_unit(self) -> &'static str {
+        match self {
+            Model::Xc(_) | Model::Xl(_) => "dBΩ",
+            _ => "dB",
+        }
+    }
+
     pub(super) fn gain_db(self, f: f64) -> f64 {
         let mag = match self {
             Model::Rc(m) => m.magnitude(f),
             Model::Lcr(m) => m.magnitude(f),
             Model::Coupled(m) => m.magnitude(f),
             Model::Rl(m) => m.magnitude(f),
+            Model::Xc(m) => m.magnitude(f),
+            Model::Xl(m) => m.magnitude(f),
         };
         20.0 * mag.max(1e-12).log10()
     }
@@ -31,6 +54,8 @@ impl Model {
             Model::Lcr(m) => m.phase_deg(f),
             Model::Coupled(m) => m.phase_deg(f),
             Model::Rl(m) => m.phase_deg(f),
+            Model::Xc(m) => m.phase_deg(f),
+            Model::Xl(m) => m.phase_deg(f),
         }
     }
 
@@ -42,6 +67,8 @@ impl Model {
             Model::Lcr(m) => (m.resonant_hz(), "f0"),
             Model::Coupled(m) => (m.high_pass_hz(), "fHP"),
             Model::Rl(m) => (m.pole_hz(), "fp"),
+            Model::Xc(m) => (m.reference_hz(), "f1k"),
+            Model::Xl(m) => (m.reference_hz(), "f1k"),
         };
         let f = if f.is_finite() {
             f.clamp(1e-6, 1e12)
@@ -79,6 +106,13 @@ impl Model {
                     None => vec![self.key_freq()],
                 }
             }
+            // The 1 kΩ reference only centres the plot; nothing on the curve is special there.
+            Model::Xc(_) => Vec::new(),
+            // With winding resistance the curve bends where XL = Rw.
+            Model::Xl(m) => m
+                .corner_hz()
+                .map(|f| vec![(safe(f), "fRw")])
+                .unwrap_or_default(),
             _ => vec![self.key_freq()],
         }
     }
@@ -107,6 +141,7 @@ impl Model {
                 m.high_pass_hz().log10() - 1.5,
                 m.low_pass_hz().log10() + 1.5,
             ),
+            Model::Xc(_) | Model::Xl(_) => (kf.log10() - 2.0, kf.log10() + 2.0),
         };
         if let Some(mf) = marker_hz.filter(|f| *f > 0.0) {
             let l = mf.log10();
@@ -141,6 +176,8 @@ impl Model {
                 let hi = (((m.passband_gain_db() + 5.0) / 10.0).ceil() * 10.0).max(10.0);
                 (hi - 80.0, hi)
             }
+            // 0.1 Ω to 1 MΩ.
+            Model::Xc(_) | Model::Xl(_) => (-20.0, 120.0),
         }
     }
 
@@ -156,6 +193,9 @@ impl Model {
             },
             Model::Lcr(_) => (-180.0, 180.0),
             Model::Coupled(_) => (-90.0, 90.0),
+            // Room either side of the flat -90° line.
+            Model::Xc(_) => (-135.0, 45.0),
+            Model::Xl(_) => (-45.0, 135.0),
         }
     }
 }

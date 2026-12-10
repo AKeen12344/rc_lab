@@ -8,6 +8,7 @@ use crate::netlist::Analysis;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
     coupled_page::CoupledPage, lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, worksheet_page,
+    xc_page::XcPage, xl_page::XlPage,
 };
 use crate::practice::{self, Generator};
 use iced::{Element, Theme};
@@ -118,6 +119,8 @@ calculators! {
     Rl => rl: RlPage, "RL", "First-order RL filters";
     Lcr => lcr: LcrPage, "LCR", "Series RLC filters";
     Coupled => coupled: CoupledPage, "AC+DC", "Coupled bias network";
+    Xc => xc: XcPage, "XC", "Capacitive reactance";
+    Xl => xl: XlPage, "XL", "Inductive reactance";
 }
 
 /// Which practice worksheet.
@@ -127,10 +130,19 @@ pub enum WorksheetId {
     Rl,
     Lcr,
     Coupled,
+    Xc,
+    Xl,
 }
 
 impl WorksheetId {
-    pub const ALL: &'static [WorksheetId] = &[Self::Rc, Self::Rl, Self::Lcr, Self::Coupled];
+    pub const ALL: &'static [WorksheetId] = &[
+        Self::Rc,
+        Self::Rl,
+        Self::Lcr,
+        Self::Coupled,
+        Self::Xc,
+        Self::Xl,
+    ];
 
     pub fn label(self) -> &'static str {
         CalcId::from(self).label()
@@ -146,6 +158,8 @@ impl WorksheetId {
             Self::Rl => practice::rl_problem::generate,
             Self::Lcr => practice::lcr_problem::generate,
             Self::Coupled => practice::coupled_problem::generate,
+            Self::Xc => practice::xc_problem::generate,
+            Self::Xl => practice::xl_problem::generate,
         }
     }
 
@@ -161,6 +175,8 @@ impl From<WorksheetId> for CalcId {
             WorksheetId::Rl => CalcId::Rl,
             WorksheetId::Lcr => CalcId::Lcr,
             WorksheetId::Coupled => CalcId::Coupled,
+            WorksheetId::Xc => CalcId::Xc,
+            WorksheetId::Xl => CalcId::Xl,
         }
     }
 }

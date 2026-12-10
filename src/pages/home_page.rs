@@ -73,7 +73,8 @@ pub fn placeholder_page<'a>(
 // ----- Calculate and Practice menus: the same grid of fixed-size squares -----
 
 const TILE: f32 = 180.0;
-const MENU_COLUMNS: usize = 2;
+// Three across keeps every menu within the 600 px minimum window height.
+const MENU_COLUMNS: usize = 3;
 
 type MenuItem = (&'static str, &'static str, Page);
 

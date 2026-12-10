@@ -4,5 +4,6 @@ pub mod colorcode;
 pub mod coupled;
 pub mod lcr;
 pub mod rc;
+pub mod reactance;
 pub mod rl;
 pub mod units;

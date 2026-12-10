@@ -6,6 +6,7 @@
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
 use std::f64::consts::SQRT_2;
 
@@ -95,6 +96,26 @@ pub fn rl(i: &RlInput, plan: &Plan) -> String {
         }
     };
     deck("RL filter", plan, i.voltage_rms, parts)
+}
+
+/// The part sits straight across the source, with a current-sense resistor to ground under it.
+/// `Vout` is the voltage across that resistor, so with 1 mΩ it reads the current in the part
+/// at 1 mV per ampere. The resistor is far smaller than any reactance the plots cover (≥ 0.1 Ω),
+/// so it does not disturb the circuit.
+const SENSE_OHM: f64 = 1.0e-3;
+
+pub fn xc(i: &CapacitorInput, plan: &Plan) -> String {
+    let parts = vec![
+        format!("C1 N01 Vout {}", n(i.capacitance_f)),
+        format!("RS Vout 0 {}", n(SENSE_OHM)),
+    ];
+    deck("Capacitor reactance", plan, i.voltage_rms, parts)
+}
+
+pub fn xl(i: &InductorInput, plan: &Plan) -> String {
+    let mut parts = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
+    parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
+    deck("Inductor reactance", plan, i.voltage_rms, parts)
 }
 
 pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
@@ -320,6 +341,54 @@ mod tests {
                 agrees(&rl(&i, &plan(Analysis::Ac)), 1.5, |f| {
                     (i.magnitude(f), i.phase_deg(f))
                 });
+            }
+        }
+    }
+
+    #[test]
+    fn reactance_netlists_give_the_current_through_the_part() {
+        // Vout is the voltage across the 1 mΩ sense resistor, so |Vout| / 1 mΩ is the current
+        // the model predicts, and Vout is in phase with it.
+        let c = CapacitorInput {
+            voltage_rms: 2.0,
+            ..CapacitorInput::default()
+        };
+        let net = xc(&c, &plan(Analysis::Ac));
+        for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+            let z = solve(&net, hz);
+            let amps = z.0.hypot(z.1) / SENSE_OHM;
+            let want = c.operating_point(hz).unwrap().current_rms;
+            assert!(
+                (amps / want - 1.0).abs() < 1e-3,
+                "{hz} Hz: {amps} vs {want}"
+            );
+            // Current leads the source (at 0°) by 90° in a capacitor.
+            assert!((z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.1);
+        }
+        for winding in [0.0, 5.0, 30.0] {
+            let l = InductorInput {
+                voltage_rms: 1.5,
+                winding_ohm: winding,
+                ..InductorInput::default()
+            };
+            let net = xl(&l, &plan(Analysis::Ac));
+            for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+                let z = solve(&net, hz);
+                let amps = z.0.hypot(z.1) / SENSE_OHM;
+                let op = l.operating_point(hz).unwrap();
+                assert!(
+                    (amps / op.current_rms - 1.0).abs() < 1e-3,
+                    "{hz} Hz, Rw {winding}: {amps} vs {}",
+                    op.current_rms
+                );
+                // The current lags the voltage by the impedance angle. At 3 Hz an ideal 10 mH
+                // coil is only 0.19 Ω, where the 1 mΩ sense resistor moves the phase by 0.3°.
+                let lag = -z.1.atan2(z.0).to_degrees();
+                assert!(
+                    (lag - op.phase_deg).abs() < 0.5,
+                    "{lag} vs {}",
+                    op.phase_deg
+                );
             }
         }
     }

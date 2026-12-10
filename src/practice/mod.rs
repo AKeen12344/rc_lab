@@ -1,6 +1,7 @@
 //! Practice problems. Pure logic: no Iced, no plotting.
 //!
-//! A generator (`rc_problem`, `rl_problem`, `lcr_problem`, `coupled_problem`) rolls a random circuit and turns it into a
+//! A generator (`rc_problem`, `rl_problem`, `lcr_problem`, `coupled_problem`, `xc_problem`,
+//! `xl_problem`) rolls a random circuit and turns it into a
 //! [`Worksheet`]: the givens, a drawing, and an ordered list of [`Question`]s grouped into
 //! sections. Every right answer comes from the same model the calculators use, so practice can
 //! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
@@ -12,6 +13,8 @@ pub mod lcr_problem;
 pub mod problem_set;
 pub mod rc_problem;
 pub mod rl_problem;
+pub mod xc_problem;
+pub mod xl_problem;
 
 use crate::model::units::parse_si;
 use std::f64::consts::PI;
@@ -205,6 +208,11 @@ impl Span {
     }
 }
 
+/// A frequency like 1.2 kHz or 470 Hz: an E12 value times a power of ten, 1 Hz to 8.2 kHz.
+fn nice_frequency(rng: &mut Rng) -> f64 {
+    round_sig(rng.pick(&E12) * 10f64.powi(rng.below(4) as i32), 3)
+}
+
 /// Where a circuit's reference frequency (fc, f0 or fMid) may sit, by grid span. The grid
 /// reaches 8× either way for octaves and 1000× for decades, so decade problems need a
 /// reference where 1000× below is still ≥ 1 Hz and 1000× above is still ≤ 10 MHz.
@@ -294,6 +302,19 @@ impl Question {
 
     pub fn amps(label: &'static str, answer: f64) -> Self {
         Self::new(label, "A", Tolerance::Relative(0.03), answer)
+    }
+
+    /// Reactive power, in volt-amperes reactive.
+    pub fn var(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "var", Tolerance::Relative(0.03), answer)
+    }
+
+    pub fn farads(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "F", Tolerance::Relative(0.03), answer)
+    }
+
+    pub fn henries(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "H", Tolerance::Relative(0.03), answer)
     }
 
     /// A value read straight off the resistor, where hand rounding is not an excuse.
@@ -535,11 +556,13 @@ pub fn si(value: f64, unit: &str) -> String {
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 4] = [
+    pub const GENERATORS: [(&str, Generator); 6] = [
         ("rc", rc_problem::generate),
         ("rl", rl_problem::generate),
         ("lcr", lcr_problem::generate),
         ("coupled", coupled_problem::generate),
+        ("xc", xc_problem::generate),
+        ("xl", xl_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {
@@ -660,6 +683,9 @@ mod tests {
         assert_eq!(xc.grade("4.7kΩ"), Verdict::Correct);
         assert_eq!(xc.grade("4.7"), Verdict::Incorrect); // bare means ohms
         assert_eq!(Question::volts("", 0.5).grade("500m"), Verdict::Correct);
+        assert_eq!(Question::farads("", 4.7e-6).grade("4.7u"), Verdict::Correct);
+        assert_eq!(Question::henries("", 0.01).grade("10m"), Verdict::Correct);
+        assert_eq!(Question::var("", 0.025).grade("25m"), Verdict::Correct);
         assert_eq!(Question::amps("", 0.0025).grade("2.5m"), Verdict::Correct);
         assert_eq!(Question::ohms("", 82.0e6).grade("8.2e7"), Verdict::Correct);
         assert_eq!(Question::gain_db(-3.01).grade("-3dB"), Verdict::Correct);

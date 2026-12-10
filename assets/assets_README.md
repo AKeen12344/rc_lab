@@ -25,6 +25,8 @@ edit and preview without building the program (see [The editing tool](#the-editi
 |`rl\_lowpass.json`, `rl\_highpass.json`|RL calculator and practice|
 |`lcr\_bandpass.json`, `lcr\_lowpass.json`, `lcr\_highpass.json`, `lcr\_bandstop.json`|LCR calculator and practice|
 |`coupled.json`|AC+DC calculator and practice|
+|`xc.json`|XC (capacitive reactance) calculator and practice|
+|`xl.json`|XL (inductive reactance) calculator and practice|
 
 ## Layout JSON
 
