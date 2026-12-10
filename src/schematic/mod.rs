@@ -26,7 +26,9 @@ use config::{Anchor, Config, Role, TextCfg};
 use geometry::{route, Placed};
 use iced::Theme;
 use std::collections::{BTreeSet, HashMap};
-use svg::{fill_template, hex, parse_component, recolor, scope_styles, xml_escape, Loaded};
+use svg::{
+    fill_template, hex, parse_component, recolor, scope_styles, xml_escape, Loaded, FONT_STACK,
+};
 
 /// Everything wrong (or worth knowing) about a layout, all at once.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -321,7 +323,7 @@ impl Schematic {
         let mut push_text = |x: f64, y: f64, t: &TextCfg| {
             let (color, opacity) = style(t.role);
             out.push_str(&format!(
-                r#"<text x="{x:.2}" y="{y:.2}" font-size="{}" font-family="sans-serif" text-anchor="{}" fill="{color}" fill-opacity="{opacity}">{}</text>"#,
+                r#"<text x="{x:.2}" y="{y:.2}" font-size="{}" font-family="{FONT_STACK}" text-anchor="{}" fill="{color}" fill-opacity="{opacity}">{}</text>"#,
                 t.size,
                 t.anchor.svg(),
                 xml_escape(&fill_template(&t.text, values))
@@ -345,8 +347,8 @@ impl Schematic {
 
     fn overlay_markup(&self, placed: &HashMap<&str, Placed>, main: &str, accent: &str) -> String {
         let (w, h) = (self.cfg.width, self.cfg.height);
-        let mut out = String::from(
-            r#"<g id="overlay" font-family="sans-serif" font-size="9" pointer-events="none">"#,
+        let mut out = format!(
+            r#"<g id="overlay" font-family="{FONT_STACK}" font-size="9" pointer-events="none">"#
         );
         for x in (0..=w as i64).step_by(50) {
             out.push_str(&format!(
