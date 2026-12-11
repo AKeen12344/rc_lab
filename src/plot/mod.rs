@@ -638,14 +638,24 @@ impl<M> PlanePlot<M> {
         }
     }
 
-    /// Top of the automatic Im window: the reactance at the sweep's high end (XL is
-    /// monotonic in f, so that is the locus maximum), lifted to a clean 1-2-5 value.
+    /// Top of the automatic Im window, lifted to a clean 1-2-5 value. Sized to the
+    /// frequencies the user actually cares about — the operating point and the critical
+    /// frequencies, with 3× headroom so the markers sit a third of the way up rather
+    /// than pinned to an edge. The sweep's high end is deliberately ignored: it reaches
+    /// two decades past the reference, and fitting that would flatten everything near
+    /// the operating point into the bottom pixel row.
     fn auto_im_top(&self) -> f64 {
-        let (_, hi_log) = self.sweep();
-        let im_hi = self
-            .model
-            .map_or(0.0, |m| m.impedance(10f64.powf(hi_log)).1);
-        nice_ceiling(im_hi * 1.05)
+        let Some(model) = self.model else {
+            return 1.0;
+        };
+        let mut peak: f64 = 0.0;
+        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
+            peak = peak.max(model.impedance(mf).1);
+        }
+        for (kf, _) in model.key_freqs() {
+            peak = peak.max(model.impedance(kf).1);
+        }
+        nice_ceiling(peak * 3.0)
     }
 
     /// Im axis in ohms: the user's zoom window when set, otherwise 0 to the automatic
@@ -1144,4 +1154,68 @@ fn label(
         align_y: v,
         ..Text::default()
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::reactance::InductorInput;
+    use std::f64::consts::PI;
+
+    fn plane(coil: InductorInput, marker_hz: f64) -> PlanePlot<()> {
+        PlanePlot {
+            model: Some(Model::Xl(coil)),
+            marker_hz: Some(marker_hz),
+            view: None,
+            hover: None,
+            points: 24,
+            on_event: |_| (),
+        }
+    }
+
+    #[test]
+    fn the_default_window_fits_the_operating_point_not_the_sweep_end() {
+        // The sweep runs two decades past the reference, reaching XL ≈ 100 kΩ for the
+        // default coil; fitting that left the 1 kHz operating point (XL ≈ 63 Ω) a
+        // fraction of a pixel tall. The window now comes from the marker itself.
+        let coil = InductorInput {
+            voltage_rms: 1.0,
+            inductance_h: 0.01,
+            winding_ohm: 8.0,
+        };
+        let top = plane(coil, 1_000.0).auto_im_top();
+        let xl = 2.0 * PI * 1_000.0 * 0.01;
+        assert!((top - nice_ceiling(xl * 3.0)).abs() < 1e-9, "top = {top}");
+        assert!(
+            top < 10.0 * xl,
+            "window must stay near the operating point, got {top}"
+        );
+    }
+
+    #[test]
+    fn the_default_window_always_leaves_headroom_over_the_marker() {
+        // Whatever the coil and frequency, the operating point sits below the ceiling
+        // (3× headroom, snapped up to a 1-2-5 value).
+        for (henry, hz) in [(0.01, 1.0e3), (1.0e-3, 50.0), (10.0, 1.0e6)] {
+            let coil = InductorInput {
+                voltage_rms: 1.0,
+                inductance_h: henry,
+                winding_ohm: 0.0,
+            };
+            let top = plane(coil, hz).auto_im_top();
+            let xl = 2.0 * PI * hz * henry;
+            assert!(
+                xl > 0.0 && top >= xl,
+                "f = {hz}: ceiling {top} below XL {xl}"
+            );
+        }
+    }
+
+    #[test]
+    fn nice_ceiling_snaps_up_to_a_one_two_five_value() {
+        assert_eq!(nice_ceiling(189.5), 200.0);
+        assert_eq!(nice_ceiling(1.0), 1.0);
+        assert_eq!(nice_ceiling(0.0), 1.0);
+        assert_eq!(nice_ceiling(f64::NAN), 1.0);
+    }
 }
