@@ -7,7 +7,8 @@
 use crate::netlist::Analysis;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
-    coupled_page::CoupledPage, lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, worksheet_page,
+    caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
+    rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, worksheet_page,
     xc_page::XcPage, xl_page::XlPage,
 };
 use crate::practice::{self, Generator};
@@ -121,6 +122,9 @@ calculators! {
     Coupled => coupled: CoupledPage, "AC+DC", "Coupled bias network";
     Xc => xc: XcPage, "XC", "Capacitive reactance";
     Xl => xl: XlPage, "XL", "Inductive reactance";
+    Caps => caps: CapsPage, "CAPS", "Series / parallel capacitors";
+    Inds => inds: IndsPage, "INDS", "Series / parallel inductors";
+    Xfmr => xfmr: TransformerPage, "XFMR", "Centre-tapped transformer";
 }
 
 /// Which practice worksheet.
@@ -132,6 +136,9 @@ pub enum WorksheetId {
     Coupled,
     Xc,
     Xl,
+    Caps,
+    Inds,
+    Xfmr,
 }
 
 impl WorksheetId {
@@ -142,6 +149,9 @@ impl WorksheetId {
         Self::Coupled,
         Self::Xc,
         Self::Xl,
+        Self::Caps,
+        Self::Inds,
+        Self::Xfmr,
     ];
 
     pub fn label(self) -> &'static str {
@@ -160,6 +170,9 @@ impl WorksheetId {
             Self::Coupled => practice::coupled_problem::generate,
             Self::Xc => practice::xc_problem::generate,
             Self::Xl => practice::xl_problem::generate,
+            Self::Caps => practice::caps_problem::generate,
+            Self::Inds => practice::inds_problem::generate,
+            Self::Xfmr => practice::transformer_problem::generate,
         }
     }
 
@@ -177,6 +190,9 @@ impl From<WorksheetId> for CalcId {
             WorksheetId::Coupled => CalcId::Coupled,
             WorksheetId::Xc => CalcId::Xc,
             WorksheetId::Xl => CalcId::Xl,
+            WorksheetId::Caps => CalcId::Caps,
+            WorksheetId::Inds => CalcId::Inds,
+            WorksheetId::Xfmr => CalcId::Xfmr,
         }
     }
 }

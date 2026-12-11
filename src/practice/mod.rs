@@ -6,13 +6,16 @@
 //! sections. Every right answer comes from the same model the calculators use, so practice can
 //! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
 //! worksheet, so a new circuit only needs a new generator.
+pub mod caps_problem;
 pub mod color_problem;
 pub mod coupled_problem;
 pub mod csv;
+pub mod inds_problem;
 pub mod lcr_problem;
 pub mod problem_set;
 pub mod rc_problem;
 pub mod rl_problem;
+pub mod transformer_problem;
 pub mod xc_problem;
 pub mod xl_problem;
 
@@ -309,6 +312,11 @@ impl Question {
         Self::new(label, "var", Tolerance::Relative(0.03), answer)
     }
 
+    /// Apparent power, in volt-amperes.
+    pub fn va(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "VA", Tolerance::Relative(0.03), answer)
+    }
+
     pub fn farads(label: &'static str, answer: f64) -> Self {
         Self::new(label, "F", Tolerance::Relative(0.03), answer)
     }
@@ -556,13 +564,16 @@ pub fn si(value: f64, unit: &str) -> String {
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 6] = [
+    pub const GENERATORS: [(&str, Generator); 9] = [
         ("rc", rc_problem::generate),
         ("rl", rl_problem::generate),
         ("lcr", lcr_problem::generate),
         ("coupled", coupled_problem::generate),
         ("xc", xc_problem::generate),
         ("xl", xl_problem::generate),
+        ("caps", caps_problem::generate),
+        ("inds", inds_problem::generate),
+        ("xfmr", transformer_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {

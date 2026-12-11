@@ -510,8 +510,9 @@ pub fn view<'a, C: Circuit>(
 mod tests {
     use super::*;
     use crate::pages::{
-        coupled_page::CoupledPage, lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage,
-        xc_page::XcPage, xl_page::XlPage,
+        caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
+        rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, xc_page::XcPage,
+        xl_page::XlPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -551,6 +552,9 @@ mod tests {
         healthy::<CoupledPage>();
         healthy::<XcPage>();
         healthy::<XlPage>();
+        healthy::<CapsPage>();
+        healthy::<IndsPage>();
+        healthy::<TransformerPage>();
     }
 
     #[test]

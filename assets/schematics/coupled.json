@@ -14,7 +14,7 @@
     { "id": "c1", "file": "capacitor.svg", "at": [150, 150],
       "texts": [
         { "at": [0, -35], "text": "C1" },
-        { "at": [0, -20], "text": "{c1} µF", "role": "text" }
+        { "at": [0, -20], "text": "{c1}F", "role": "text" }
       ] },
     { "id": "r2", "file": "resistor.svg", "at": [200, 150],
       "texts": [
@@ -44,7 +44,7 @@
     { "id": "c2", "file": "capacitor.svg", "at": [350, 300], "rotate": 90,
       "texts": [
         { "at": [15, -2], "text": "C2", "anchor": "start" },
-        { "at": [15, 16], "text": "{c2} µF", "anchor": "start", "role": "accent" }
+        { "at": [15, 16], "text": "{c2}F", "anchor": "start", "role": "accent" }
       ] },
     { "id": "gnd2", "file": "ground.svg", "at": [350, 350] }
   ],
