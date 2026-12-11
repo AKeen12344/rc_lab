@@ -26,12 +26,13 @@ const EDITOR_PAGE: &str = include_str!("schematic_editor.html");
 /// Sample values so the preview has something to show. Preview data only: which names the
 /// program really supplies is checked by the application's tests against its field tables.
 const SAMPLES: &[(&str, &str)] = &[
-    ("frequency", "1000"),
+    // In the form the program supplies them: engineering notation.
+    ("frequency", "1k"),
     ("voltage", "1"),
     ("voltage_kind", "RMS"),
     ("resistance", "100"),
-    ("capacitance", "0.1"),
-    ("inductance", "10"),
+    ("capacitance", "100n"),
+    ("inductance", "10m"),
     ("winding", "5"),
     ("vdc", "10"),
     ("r1", "50"),

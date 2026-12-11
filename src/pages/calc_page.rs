@@ -372,8 +372,11 @@ impl<C: Circuit> CalcState<C> {
 /// is shown as typed.
 fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
     match parse_si(typed) {
-        Some(p) if p.suffixed => format_prefixed(p.value / spec.scale),
-        _ => typed.to_string(),
+        // Anything that parses draws in engineering notation, so 0.001 shows as 1m and
+        // 1500 as 1.5k whether or not a prefix was typed. The drawing is a summary of
+        // the circuit, not a copy of the input boxes.
+        Some(p) => format_prefixed(p.value / spec.scale),
+        None => typed.to_string(),
     }
 }
 
@@ -655,11 +658,14 @@ mod tests {
     }
 
     #[test]
-    fn schematic_shows_prefixed_input_in_base_units() {
+    fn schematic_shows_every_number_in_engineering_notation() {
         let cap = &RcPage::FIELDS[3]; // capacitance
         assert_eq!(schematic_text(cap, "100n"), "100n");
         assert_eq!(schematic_text(cap, "0.1µF"), "100n");
-        assert_eq!(schematic_text(cap, "4.70"), "4.70"); // bare input is left as typed
+        // Bare input is normalised too: same circuit, shorter drawing.
+        assert_eq!(schematic_text(cap, "0.0000001"), "100n");
+        assert_eq!(schematic_text(cap, "4.70"), "4.7");
+        // Junk is not a number, so it is left for the user to see.
         assert_eq!(schematic_text(cap, "junk"), "junk");
     }
 
