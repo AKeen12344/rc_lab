@@ -617,7 +617,11 @@ mod tests {
                 .iter()
                 .find(|(k, _)| *k == "frequency")
                 .unwrap_or_else(|| panic!("{name}: no frequency"));
-            let hz: f64 = f.1.parse().unwrap();
+            // The drawing's frequency is formatted with an SI prefix ("1k"), so parse it
+            // the way the input boxes do.
+            let hz = crate::model::units::parse_si(&f.1)
+                .unwrap_or_else(|| panic!("{name}: frequency {:?} does not parse", f.1))
+                .value;
             assert!(FREQ_RANGE_HZ.contains(&hz), "{name}: {hz}");
             assert!(ws.drawing.file.ends_with(".json"));
         }

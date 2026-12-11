@@ -8,7 +8,7 @@
     { "id": "c1", "file": "capacitor.svg", "at": [170, 100],
       "texts": [
         { "at": [0, -40], "text": "C" },
-        { "at": [0, 52], "text": "{capacitance} µF", "role": "accent" }
+        { "at": [0, 52], "text": "{capacitance}F", "role": "accent" }
       ] },
     { "id": "vout", "file": "terminal.svg", "at": [370, 100], "rotate": 180 },
     { "id": "r1", "file": "resistor.svg", "at": [280, 190], "rotate": 90,
@@ -30,6 +30,6 @@
     { "at": [50, 62], "text": "Vin" },
     { "at": [370, 62], "text": "Vout" },
     { "at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim" },
-    { "at": [20, 352], "text": "f = {frequency} Hz", "anchor": "start", "role": "dim" }
+    { "at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim" }
   ]
 }

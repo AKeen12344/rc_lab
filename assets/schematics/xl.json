@@ -8,7 +8,7 @@
     { "id": "l1", "file": "inductor.svg", "at": [210, 150], "rotate": 90,
       "texts": [
         { "at": [24, -2], "text": "L", "anchor": "start" },
-        { "at": [24, 16], "text": "{inductance} mH", "anchor": "start", "role": "accent" }
+        { "at": [24, 16], "text": "{inductance}H", "anchor": "start", "role": "accent" }
       ] },
     { "id": "rw", "file": "resistor.svg", "at": [210, 210], "rotate": 90,
       "texts": [
@@ -28,6 +28,6 @@
     { "at": [90, 62], "text": "Vin" },
     { "at": [230, 100], "text": "XL = 2πfL", "anchor": "start", "role": "dim" },
     { "at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim" },
-    { "at": [20, 352], "text": "f = {frequency} Hz", "anchor": "start", "role": "dim" }
+    { "at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim" }
   ]
 }

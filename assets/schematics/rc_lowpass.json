@@ -14,7 +14,7 @@
     { "id": "c1", "file": "capacitor.svg", "at": [210, 150], "rotate": 90,
       "texts": [
         { "at": [20, -2], "text": "C", "anchor": "start" },
-        { "at": [20, 16], "text": "{capacitance} µF", "anchor": "start", "role": "accent" }
+        { "at": [20, 16], "text": "{capacitance}F", "anchor": "start", "role": "accent" }
       ] },
     { "id": "gnd", "file": "ground.svg", "at": [210, 195] }
   ],
@@ -30,6 +30,6 @@
     { "at": [90, 62], "text": "Vin" },
     { "at": [250, 62], "text": "Vout" },
     { "at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim" },
-    { "at": [20, 352], "text": "f = {frequency} Hz", "anchor": "start", "role": "dim" }
+    { "at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim" }
   ]
 }

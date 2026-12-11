@@ -3,7 +3,7 @@
 //! reactance, where XL = Rw, and a grid stepping up and down in frequency from that frequency.
 use super::*;
 use crate::model::reactance::InductorInput;
-use crate::model::units::format_value;
+use crate::model::units::format_prefixed;
 use crate::pages::calc_page::{Circuit, Fixed};
 use crate::pages::xl_page::XlPage;
 
@@ -93,10 +93,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: XlPage::schematic_file(Fixed::Only),
             values: vec![
-                ("frequency", format_value(f0)),
-                ("voltage", format_value(input.voltage_rms)),
-                ("inductance", format_value(input.inductance_h / 1.0e-3)),
-                ("winding", format_value(input.winding_ohm)),
+                ("frequency", format_prefixed(f0)),
+                ("voltage", format_prefixed(input.voltage_rms)),
+                ("inductance", format_prefixed(input.inductance_h)),
+                ("winding", format_prefixed(input.winding_ohm)),
                 ("voltage_kind", "RMS".into()),
             ],
         },

@@ -59,6 +59,36 @@ pub fn format_value(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// A base-SI value as a short typed string with an SI prefix where that helps: `22.6e-9`
+/// becomes `22.6n`, while `0.1` stays `0.1`. The result always parses back with [`parse_si`]
+/// to (approximately) the same value, which plain [`format_value`] cannot do for sub-milli
+/// magnitudes — its six fixed decimals render them as `0`.
+pub fn format_prefixed(v: f64) -> String {
+    const BIG: [(f64, &str); 3] = [(1e9, "G"), (1e6, "M"), (1e3, "k")];
+    const SMALL: [(f64, &str); 4] = [(1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")];
+    if v == 0.0 || !v.is_finite() {
+        return format_value(v);
+    }
+    let magnitude = v.abs();
+    let (scale, prefix) = if magnitude >= 1e3 {
+        BIG.iter()
+            .copied()
+            .find(|(scale, _)| magnitude >= *scale)
+            .unwrap_or((1e3, "k"))
+    } else if magnitude >= 1e-3 {
+        // In the range a person reads comfortably; six decimals are enough.
+        return format_value(v);
+    } else {
+        SMALL.iter()
+            .copied()
+            .find(|(scale, _)| magnitude >= *scale)
+            .unwrap_or((1e-12, "p"))
+    };
+    let s = format!("{:.6}", v / scale);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    format!("{s}{prefix}")
+}
+
 /// Re-express a typed voltage in another unit. Unparseable text is left alone.
 pub fn convert_text(text: &str, from: VoltageKind, to: VoltageKind) -> String {
     match parse_si(text) {
@@ -315,5 +345,40 @@ mod tests {
             convert_text("junk", VoltageKind::Rms, VoltageKind::Peak),
             "junk"
         );
+    }
+
+    #[test]
+    fn prefixed_formatting_shortens_small_and_large_values() {
+        assert_eq!(format_prefixed(22.6e-9), "22.6n");
+        assert_eq!(format_prefixed(4.7e-6), "4.7µ");
+        assert_eq!(format_prefixed(1.0e-7), "100n");
+        assert_eq!(format_prefixed(0.0005), "500µ");
+        assert_eq!(format_prefixed(0.1), "0.1");
+        assert_eq!(format_prefixed(87.226), "87.226");
+        assert_eq!(format_prefixed(1000.0), "1k");
+        assert_eq!(format_prefixed(4700.0), "4.7k");
+        assert_eq!(format_prefixed(0.0), "0");
+    }
+
+    #[test]
+    fn prefixed_formatting_round_trips_through_parse_si() {
+        for v in [
+            22.6e-9,
+            4.7e-6,
+            1.0e-7,
+            0.1,
+            1.0,
+            1000.0,
+            1.0e6,
+            2.262742,
+            1.5e-12,
+            3.3e9,
+        ] {
+            let text = format_prefixed(v);
+            let back = parse_si(&text)
+                .unwrap_or_else(|| panic!("{text:?} should parse"))
+                .value;
+            assert!((back - v).abs() <= 1e-6 * v.abs().max(1e-30), "{text:?}");
+        }
     }
 }

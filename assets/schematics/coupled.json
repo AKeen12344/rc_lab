@@ -70,9 +70,9 @@
     { "at": [50, 135], "text": "VAC" },
     { "at": [350, 135], "text": "Vout" },
     { "at": [260, 50], "text": "VDC", "anchor": "start"},
-    { "at": [260, 64], "text": "{vdc} V", "anchor": "start", "role": "accent" },
+    { "at": [260, 64], "text": "{vdc}V", "anchor": "start", "role": "accent" },
     { "at": [20, 25], "text": "R3 = 0 puts C2 on Vout", "anchor": "start", "role": "dim" },
     { "at": [50, 170], "text": "{voltage}V {voltage_kind}", "role": "dim" },
-    { "at": [50, 185], "text": "{frequency} Hz", "role": "dim" }
+    { "at": [50, 185], "text": "{frequency}Hz", "role": "dim" }
   ]
 }
