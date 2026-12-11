@@ -71,12 +71,12 @@ impl Model {
         !matches!(self, Model::Xlcr(_))
     }
 
-    /// Whether the plane answers the cursor with a Z readout. The series loop's
-    /// locus is the vertical line at R, so a readout that follows the cursor along
-    /// it would just re-display the reactance at whatever height the cursor sits —
-    /// the very point the plane's own coordinates already state.
-    pub(super) fn tracks_hover(self) -> bool {
-        !matches!(self, Model::Xlcr(_))
+    /// Whether the plane shows a coordinate readout of where the cursor sits, as
+    /// the Bode plot does. Only the series loop asks for it: a cursor readout of
+    /// the locus itself would just re-display the reactance at whatever height the
+    /// cursor is, which the plane's own coordinates already state.
+    pub(super) fn reads_cursor(self) -> bool {
+        matches!(self, Model::Xlcr(_))
     }
 
     /// Title of the left axis.
@@ -387,14 +387,14 @@ mod tests {
     }
 
     #[test]
-    fn the_series_loop_marks_no_corners_and_answers_no_cursor() {
-        // Its X = R points are just two spots on a straight locus, and a cursor
-        // readout along the R line would only repeat the coordinates the plane
-        // already states. The single-part pages keep both.
+    fn the_series_loop_marks_no_corners_but_answers_the_cursor() {
+        // Its X = R points are just two spots on a straight locus, so they stay
+        // unmarked; its cursor readout is pure coordinates, which the single-part
+        // pages do not need (their phasor is the whole story).
         assert!(!Model::Xlcr(LOOP).marks_corners());
-        assert!(!Model::Xlcr(LOOP).tracks_hover());
-        assert!(Model::Xl(COIL).marks_corners() && Model::Xl(COIL).tracks_hover());
-        assert!(Model::Xc(CAP).marks_corners() && Model::Xc(CAP).tracks_hover());
+        assert!(Model::Xlcr(LOOP).reads_cursor());
+        assert!(Model::Xl(COIL).marks_corners() && !Model::Xl(COIL).reads_cursor());
+        assert!(Model::Xc(CAP).marks_corners() && !Model::Xc(CAP).reads_cursor());
     }
 
     #[test]

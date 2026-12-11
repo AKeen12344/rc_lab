@@ -606,15 +606,11 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 /// only ever produces +X, so its page offers the positive imaginary half. The axes
 /// share one ohms-per-pixel scale, so the drawn angle is the true ∠Z at every zoom
 /// level. The shared `view` window is reinterpreted as the X axis range in ohms:
-/// nothing to zoom or pan on the x axis. `hover` stays log10(frequency) as the internal
-/// cursor-to-phasor mapping, so the `PlotView` plumbing that the page already owns keeps
-/// working unchanged.
+/// nothing to zoom or pan on the x axis.
 pub struct PlanePlot<M> {
     pub model: Option<Model>,
     pub marker_hz: Option<f64>,
     pub view: Option<(f64, f64)>,
-    pub hover: Option<f64>,
-    pub points: usize,
     pub on_event: fn(PlotEvent) -> M,
 }
 
@@ -689,13 +685,6 @@ fn fmt_z_rect(re: f64, im: f64, unit: &str) -> String {
 }
 
 impl<M> PlanePlot<M> {
-    fn sweep(&self) -> (f64, f64) {
-        match self.model {
-            Some(m) => m.auto_range(self.marker_hz),
-            None => (0.0, 4.0),
-        }
-    }
-
     /// The automatic X window, lifted to clean 1-2-5 values. The plane is
     /// sign-agnostic — a capacitive locus lives below the real axis — so the window
     /// always includes the real axis and simply grows toward whichever side the data
@@ -753,38 +742,6 @@ impl<M> PlanePlot<M> {
     /// Only the first quadrant is drawn — resistance is never negative.
     fn re_range(&self, im_span: f64, aspect: f64) -> (f64, f64) {
         (0.0, im_span * aspect)
-    }
-
-    /// Points along the sweep as (log10 f, R, X), with key frequencies and the operating
-    /// point inserted, so hover snaps to exact interesting points on the phasor's track.
-    fn samples(&self) -> Vec<(f64, f64, f64)> {
-        let Some(model) = self.model else {
-            return Vec::new();
-        };
-        let (lo, hi) = self.sweep();
-        let n = self.points.max(8);
-        let mut logs: Vec<f64> = (0..n)
-            .map(|i| lo + (hi - lo) * i as f64 / (n - 1) as f64)
-            .collect();
-        for (kf, _) in model.key_freqs() {
-            let kl = kf.log10();
-            if kl > lo && kl < hi {
-                logs.push(kl);
-            }
-        }
-        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
-            let l = mf.log10();
-            if l > lo && l < hi {
-                logs.push(l);
-            }
-        }
-        logs.sort_by(|a, b| a.total_cmp(b));
-        logs.iter()
-            .map(|&l| {
-                let (re, im) = model.impedance(10f64.powf(l));
-                (l, re, im)
-            })
-            .collect()
     }
 }
 
@@ -869,6 +826,9 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             }
 
             mouse::Event::CursorMoved { .. } => {
+                // Panning is the only cursor-driven behaviour here. The coordinate
+                // readout (where a model asks for one) reads the cursor's position
+                // directly in draw, so no hover state flows through the view.
                 if let Some(drag) = state.drag {
                     let p = rel?;
                     let s = drag.range.1 - drag.range.0;
@@ -876,48 +836,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     let new_lo = (drag.range.0 + dy * s).max(auto_lo.min(0.0));
                     return Some(emit(PlotEvent::View(Some((new_lo, new_lo + s)))).and_capture());
                 }
-                match inside {
-                    Some(p) => {
-                        // Models that opt out of the cursor readout never emit hover
-                        // events at all, so nothing downstream can react to one.
-                        if !self.model.is_some_and(|m| m.tracks_hover()) {
-                            return None;
-                        }
-                        state.hovering = true;
-                        // The cursor no longer maps to a curve point by x alone (the
-                        // locus is a vertical line), so hover means the nearest sample
-                        // within ~30 px.
-                        let samples = self.samples();
-                        let (re_lo, re_hi) = self.re_range(span, aspect);
-                        if !(re_hi - re_lo).is_finite() || re_hi - re_lo <= 1e-12 {
-                            return Some(emit(PlotEvent::Hover(None)).and_capture());
-                        }
-                        let x_of = |re: f64| {
-                            area.x + (((re - re_lo) / (re_hi - re_lo)) as f32) * area.width
-                        };
-                        let y_of = |im: f64| area.y + (((hi - im) / span) as f32) * area.height;
-                        let mut best: Option<(f32, f64)> = None;
-                        for &(l, re, im) in &samples {
-                            let dx = x_of(re) - p.x;
-                            let dy = y_of(im) - p.y;
-                            let d2 = dx * dx + dy * dy;
-                            if d2 < 900.0 && best.is_none_or(|(bd, _)| d2 < bd) {
-                                best = Some((d2, l));
-                            }
-                        }
-                        Some(emit(PlotEvent::Hover(best.map(|(_, l)| l))))
-                    }
-                    None if state.hovering => {
-                        state.hovering = false;
-                        Some(emit(PlotEvent::Hover(None)))
-                    }
-                    None => None,
-                }
-            }
-
-            mouse::Event::CursorLeft if state.hovering => {
-                state.hovering = false;
-                Some(emit(PlotEvent::Hover(None)))
+                None
             }
 
             _ => None,
@@ -930,7 +849,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         renderer: &Renderer,
         theme: &Theme,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let c = Colors::from_theme(theme);
         let size = bounds.size();
@@ -1296,20 +1215,18 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             }
         }
 
-        // ---- hover readout (hidden while dragging): the phasor under the cursor in
-        // rectangular coordinates, with the polar form underneath. Hover is still
-        // tracked as log10(f) internally, but the plane never shows a frequency. ----
-        if state.drag.is_none() && model.tracks_hover() {
-            let (slo, shi) = self.sweep();
-            if let Some(hl) = self.hover.filter(|h| *h >= slo && *h <= shi) {
-                let f = 10f64.powf(hl);
-                let (re, im) = model.impedance(f);
-                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im.clamp(im_lo, im_hi)));
-                dot(&mut frame, p, c.gain);
-
-                // A pure part reads cleaner as "j1.59 kΩ" than as "0 + j1.59 kΩ".
-                let z_rect = format!("Z = {}", fmt_z_rect(re, im, "Ω"));
-                let z_polar = format!("  = {} ∠ {:.1}°", si(re.hypot(im), "Ω"), model.phase_deg(f));
+        // ---- cursor coordinate readout (hidden while dragging): where the cursor
+        // sits on the plane, in both rectangular and polar form — pure coordinates,
+        // no snapping to the locus and no frequency, the way the Bode plot's readout
+        // answers the cursor. ----
+        if state.drag.is_none() && model.reads_cursor() {
+            let at = cursor
+                .position()
+                .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y))
+                .filter(|p| area.contains(*p));
+            if let Some(p) = at {
+                let re = re_lo + ((p.x - area.x) / area.width) as f64 * (re_hi - re_lo);
+                let im = im_hi - ((p.y - area.y) / area.height) as f64 * (im_hi - im_lo);
                 frame.fill_rectangle(
                     Point::new(area.x + 6.0, area.y + 4.0),
                     Size::new(340.0, 40.0),
@@ -1317,7 +1234,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 );
                 label(
                     &mut frame,
-                    z_rect,
+                    format!("Z = {}", fmt_z_rect(re, im, "Ω")),
                     Point::new(area.x + 14.0, area.y + 15.0),
                     c.text,
                     12.0,
@@ -1326,7 +1243,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 );
                 label(
                     &mut frame,
-                    z_polar,
+                    format!(
+                        "  = {} ∠ {:.1}°",
+                        si(re.hypot(im), "Ω"),
+                        im.atan2(re).to_degrees()
+                    ),
                     Point::new(area.x + 14.0, area.y + 33.0),
                     c.text,
                     12.0,
@@ -1389,8 +1310,6 @@ mod tests {
             model: Some(Model::Xl(coil)),
             marker_hz: Some(marker_hz),
             view: None,
-            hover: None,
-            points: 24,
             on_event: |_| (),
         }
     }
@@ -1400,8 +1319,6 @@ mod tests {
             model: Some(Model::Xc(cap)),
             marker_hz: Some(marker_hz),
             view: None,
-            hover: None,
-            points: 24,
             on_event: |_| (),
         }
     }

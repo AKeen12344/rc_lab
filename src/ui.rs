@@ -63,8 +63,6 @@ pub fn plot_canvas<M: 'static>(
             model,
             marker_hz,
             view: ui.view,
-            hover: ui.hover,
-            points: points_for(step),
             on_event,
         })
         .width(Fill)
