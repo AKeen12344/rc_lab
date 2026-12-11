@@ -2,7 +2,7 @@
 //! response at one frequency near a corner, and a grid of gain and phase around fMid.
 use super::*;
 use crate::model::coupled::CoupledInput;
-use crate::model::units::format_value;
+use crate::model::units::format_prefixed;
 use crate::pages::calc_page::{Circuit, Fixed};
 use crate::pages::coupled_page::CoupledPage;
 
@@ -115,16 +115,16 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: CoupledPage::schematic_file(Fixed::Only),
             values: vec![
-                ("frequency", format_value(s.frequency_hz)),
-                ("voltage", format_value(input.ac_rms)),
-                ("vdc", format_value(input.vdc)),
-                ("r1", format_value(input.r1_ohm)),
-                ("r2", format_value(input.r2_ohm)),
-                ("r3", format_value(input.r3_ohm)),
-                ("r4", format_value(input.r4_ohm)),
-                ("r5", format_value(input.r5_ohm)),
-                ("c1", format_value(input.c1_f / 1.0e-6)),
-                ("c2", format_value(input.c2_f / 1.0e-6)),
+                ("frequency", format_prefixed(s.frequency_hz)),
+                ("voltage", format_prefixed(input.ac_rms)),
+                ("vdc", format_prefixed(input.vdc)),
+                ("r1", format_prefixed(input.r1_ohm)),
+                ("r2", format_prefixed(input.r2_ohm)),
+                ("r3", format_prefixed(input.r3_ohm)),
+                ("r4", format_prefixed(input.r4_ohm)),
+                ("r5", format_prefixed(input.r5_ohm)),
+                ("c1", format_prefixed(input.c1_f)),
+                ("c2", format_prefixed(input.c2_f)),
                 ("voltage_kind", "RMS".into()),
             ],
         },

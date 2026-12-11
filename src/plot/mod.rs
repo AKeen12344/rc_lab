@@ -348,7 +348,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
         );
         label(
             &mut frame,
-            "Gain (dB)".into(),
+            self.model.map_or("Gain (dB)", |m| m.y_title()).into(),
             Point::new(10.0, 16.0),
             c.gain,
             12.0,
@@ -492,7 +492,12 @@ impl<M> canvas::Program<M> for BodePlot<M> {
                 );
             }
 
-            let text = format!("{kname} = {} · {:.1} dB", fmt_hz(*kf), model.gain_db(*kf));
+            let text = format!(
+                "{kname} = {} · {:.1} {}",
+                fmt_hz(*kf),
+                model.gain_db(*kf),
+                model.y_unit()
+            );
             let y = area.y + base_y + 14.0 * i as f32;
             if x > right - 190.0 {
                 label(
@@ -551,9 +556,10 @@ impl<M> canvas::Program<M> for BodePlot<M> {
                 label(
                     &mut frame,
                     format!(
-                        "{}   |   {:.2} dB   |   {:.1}°",
+                        "{}   |   {:.2} {}   |   {:.1}°",
                         fmt_hz(f),
                         model.gain_db(f),
+                        model.y_unit(),
                         model.phase_deg(f)
                     ),
                     Point::new(area.x + 14.0, area.y + 15.0),

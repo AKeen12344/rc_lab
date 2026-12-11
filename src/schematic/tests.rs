@@ -313,7 +313,13 @@ fn schematic_text_rasterizes_with_a_matching_font() {
             tiny_skia::Transform::identity(),
             &mut pixmap.as_mut(),
         );
-        pixmap.data().chunks_exact(4).filter(|px| px[3] > 0).count()
+        pixmap
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[3] > 0)
+            .count()
     };
 
     let with_text = painted(&svg);

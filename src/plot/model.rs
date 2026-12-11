@@ -1,10 +1,13 @@
 //! What the plot knows how to evaluate: each circuit's response over frequency, and the
 //! frequency range worth drawing. No drawing code in here.
 use super::{MAX_LOG, MIN_LOG, MIN_SPAN};
+use crate::model::combo::{CapacitorNetwork, InductorNetwork};
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
+use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
+use crate::model::transformer::TransformerNetwork;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Model {
@@ -12,15 +15,54 @@ pub enum Model {
     Lcr(LcrInput),
     Coupled(CoupledInput),
     Rl(RlInput),
+    /// Capacitor reactance: the curve is |Z| in dB re 1 Ω, not a gain.
+    Xc(CapacitorInput),
+    /// Inductor reactance with winding resistance: |Z| in dB re 1 Ω.
+    Xl(InductorInput),
+    /// A network of three capacitors: |Z| in dB re 1 Ω, Xc of the equivalent part.
+    CapCombo(CapacitorNetwork),
+    /// A network of three inductors: |Z| in dB re 1 Ω, XL of the equivalent part.
+    IndCombo(InductorNetwork),
+    /// An ideal centre-tapped transformer: the reflected load, flat in frequency.
+    Transformer(TransformerNetwork),
 }
 
 impl Model {
+    /// Title of the left axis.
+    pub(super) fn y_title(self) -> &'static str {
+        match self {
+            Model::Xc(_)
+            | Model::Xl(_)
+            | Model::CapCombo(_)
+            | Model::IndCombo(_)
+            | Model::Transformer(_) => "|Z| (dBΩ)",
+            _ => "Gain (dB)",
+        }
+    }
+
+    /// Unit written after the left-axis value in labels and the hover readout.
+    pub(super) fn y_unit(self) -> &'static str {
+        match self {
+            Model::Xc(_)
+            | Model::Xl(_)
+            | Model::CapCombo(_)
+            | Model::IndCombo(_)
+            | Model::Transformer(_) => "dBΩ",
+            _ => "dB",
+        }
+    }
+
     pub(super) fn gain_db(self, f: f64) -> f64 {
         let mag = match self {
             Model::Rc(m) => m.magnitude(f),
             Model::Lcr(m) => m.magnitude(f),
             Model::Coupled(m) => m.magnitude(f),
             Model::Rl(m) => m.magnitude(f),
+            Model::Xc(m) => m.magnitude(f),
+            Model::Xl(m) => m.magnitude(f),
+            Model::CapCombo(m) => m.magnitude(f),
+            Model::IndCombo(m) => m.magnitude(f),
+            Model::Transformer(m) => m.magnitude(f),
         };
         20.0 * mag.max(1e-12).log10()
     }
@@ -31,6 +73,11 @@ impl Model {
             Model::Lcr(m) => m.phase_deg(f),
             Model::Coupled(m) => m.phase_deg(f),
             Model::Rl(m) => m.phase_deg(f),
+            Model::Xc(m) => m.phase_deg(f),
+            Model::Xl(m) => m.phase_deg(f),
+            Model::CapCombo(m) => m.phase_deg(f),
+            Model::IndCombo(m) => m.phase_deg(f),
+            Model::Transformer(m) => m.phase_deg(f),
         }
     }
 
@@ -42,6 +89,12 @@ impl Model {
             Model::Lcr(m) => (m.resonant_hz(), "f0"),
             Model::Coupled(m) => (m.high_pass_hz(), "fHP"),
             Model::Rl(m) => (m.pole_hz(), "fp"),
+            Model::Xc(m) => (m.reference_hz(), "f1k"),
+            Model::Xl(m) => (m.reference_hz(), "f1k"),
+            Model::CapCombo(m) => (m.reference_hz(), "f1k"),
+            Model::IndCombo(m) => (m.reference_hz(), "f1k"),
+            // An ideal transformer has no frequency behaviour; centre the flat line anywhere.
+            Model::Transformer(_) => (1e3, "f1k"),
         };
         let f = if f.is_finite() {
             f.clamp(1e-6, 1e12)
@@ -79,6 +132,15 @@ impl Model {
                     None => vec![self.key_freq()],
                 }
             }
+            // The 1 kΩ reference only centres the plot; nothing on the curve is special there.
+            Model::Xc(_) | Model::CapCombo(_) | Model::IndCombo(_) | Model::Transformer(_) => {
+                Vec::new()
+            }
+            // With winding resistance the curve bends where XL = Rw.
+            Model::Xl(m) => m
+                .corner_hz()
+                .map(|f| vec![(safe(f), "fRw")])
+                .unwrap_or_default(),
             _ => vec![self.key_freq()],
         }
     }
@@ -107,6 +169,10 @@ impl Model {
                 m.high_pass_hz().log10() - 1.5,
                 m.low_pass_hz().log10() + 1.5,
             ),
+            Model::Xc(_) | Model::Xl(_) | Model::CapCombo(_) | Model::IndCombo(_) => {
+                (kf.log10() - 2.0, kf.log10() + 2.0)
+            }
+            Model::Transformer(_) => (0.0, 5.0),
         };
         if let Some(mf) = marker_hz.filter(|f| *f > 0.0) {
             let l = mf.log10();
@@ -141,6 +207,11 @@ impl Model {
                 let hi = (((m.passband_gain_db() + 5.0) / 10.0).ceil() * 10.0).max(10.0);
                 (hi - 80.0, hi)
             }
+            // 0.1 Ω to 1 MΩ.
+            Model::Xc(_) | Model::Xl(_) | Model::CapCombo(_) | Model::IndCombo(_) => (-20.0, 120.0),
+            // A reflected resistance sits somewhere between a short and an open; a wide,
+            // fixed window keeps the flat line readable without zoom logic of its own.
+            Model::Transformer(_) => (-20.0, 80.0),
         }
     }
 
@@ -156,6 +227,10 @@ impl Model {
             },
             Model::Lcr(_) => (-180.0, 180.0),
             Model::Coupled(_) => (-90.0, 90.0),
+            // Room either side of the flat -90° line.
+            Model::Xc(_) | Model::CapCombo(_) => (-135.0, 45.0),
+            Model::Xl(_) | Model::IndCombo(_) => (-45.0, 135.0),
+            Model::Transformer(_) => (-45.0, 45.0),
         }
     }
 }

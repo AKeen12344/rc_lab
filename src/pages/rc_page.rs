@@ -4,6 +4,7 @@ use crate::model::rc::{FilterInput, OperatingPoint, RcOutput};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
+use crate::practice::si;
 use crate::ui::push_vout_lines;
 use iced::widget::{text, Column};
 
@@ -25,10 +26,9 @@ impl Circuit for RcPage {
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
             FilterInput::default().resistance_ohm
         }),
-        FieldSpec::new("capacitance", "Capacitance", "Capacitance (µF)", || {
+        FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             FilterInput::default().capacitance_f
-        })
-        .scale(1.0e-6),
+        }),
     ];
     const OUTPUTS: &'static [RcOutput] = &RcOutput::ALL;
 
@@ -78,7 +78,7 @@ impl Circuit for RcPage {
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
         let lines = lines
-            .push(text(format!("Cutoff: {:.3} Hz", op.cutoff_hz)).size(12))
+            .push(text(format!("Cutoff: {}", si(op.cutoff_hz, "Hz"))).size(12))
             .push(text(format!("Gain: {:.4} (Vout/Vin)", op.gain_linear)).size(12))
             .push(text(format!("Gain: {:.3} dB", op.gain_db)).size(12))
             .push(text(format!("Phase: {:.2}°", op.phase_deg)).size(12));

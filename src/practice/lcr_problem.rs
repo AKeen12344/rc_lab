@@ -3,7 +3,7 @@
 //! f0. Rw adds to R in the loop, so it lowers Q and widens the bandwidth.
 use super::*;
 use crate::model::lcr::{LcrInput, LcrOutput};
-use crate::model::units::format_value;
+use crate::model::units::format_prefixed;
 use crate::pages::calc_page::Circuit;
 use crate::pages::lcr_page::LcrPage;
 
@@ -108,12 +108,12 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: LcrPage::schematic_file(input.output),
             values: vec![
-                ("frequency", format_value(s.frequency_hz)),
-                ("voltage", format_value(input.voltage_rms)),
-                ("resistance", format_value(input.resistance_ohm)),
-                ("inductance", format_value(input.inductance_h / 1.0e-3)),
-                ("winding", format_value(input.winding_ohm)),
-                ("capacitance", format_value(input.capacitance_f / 1.0e-6)),
+                ("frequency", format_prefixed(s.frequency_hz)),
+                ("voltage", format_prefixed(input.voltage_rms)),
+                ("resistance", format_prefixed(input.resistance_ohm)),
+                ("inductance", format_prefixed(input.inductance_h)),
+                ("winding", format_prefixed(input.winding_ohm)),
+                ("capacitance", format_prefixed(input.capacitance_f)),
                 ("voltage_kind", "RMS".into()),
             ],
         },

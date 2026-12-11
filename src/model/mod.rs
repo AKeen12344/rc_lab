@@ -1,8 +1,11 @@
 //! Pure circuit models and unit helpers. Nothing in here depends on Iced, plotting or the
 //! practice generators, so it can be tested and reused on its own.
 pub mod colorcode;
+pub mod combo;
 pub mod coupled;
 pub mod lcr;
 pub mod rc;
+pub mod reactance;
 pub mod rl;
+pub mod transformer;
 pub mod units;

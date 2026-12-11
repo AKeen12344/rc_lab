@@ -4,6 +4,7 @@ use crate::model::coupled::{reference, CoupledInput, CoupledOperatingPoint};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
+use crate::practice::si;
 use crate::ui::push_vout_lines;
 use iced::widget::{text, Column, Space};
 
@@ -28,10 +29,9 @@ impl Circuit for CoupledPage {
             CoupledInput::default().r1_ohm
         })
         .group(AC),
-        FieldSpec::new("c1", "C1", "C1 coupling (µF)", || {
+        FieldSpec::new("c1", "C1", "C1 coupling (F)", || {
             CoupledInput::default().c1_f
         })
-        .scale(1.0e-6)
         .group(AC),
         FieldSpec::new("r2", "R2", "R2 series (Ω)", || {
             CoupledInput::default().r2_ohm
@@ -54,11 +54,7 @@ impl Circuit for CoupledPage {
             CoupledInput::default().r4_ohm
         })
         .group(DC),
-        FieldSpec::new("c2", "C2", "C2 shunt (µF)", || {
-            CoupledInput::default().c2_f
-        })
-        .scale(1.0e-6)
-        .group(DC),
+        FieldSpec::new("c2", "C2", "C2 shunt (F)", || CoupledInput::default().c2_f).group(DC),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 
@@ -110,12 +106,12 @@ impl Circuit for CoupledPage {
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
         let lines = lines
-            .push(text(format!("Vout DC: {:.4} V", op.vout_dc)).size(12))
-            .push(text(format!("R5 current: {:.3} mA", op.r5_current_a * 1e3)).size(12))
-            .push(text(format!("C1 holds {:.3} V DC (+ toward R2)", op.c1_dc_v)).size(12))
+            .push(text(format!("Vout DC: {}", si(op.vout_dc, "V"))).size(12))
+            .push(text(format!("R5 current: {}", si(op.r5_current_a, "A"))).size(12))
+            .push(text(format!("C1 holds {} DC (+ toward R2)", si(op.c1_dc_v, "V"))).size(12))
             .push(Space::new().height(6))
             .push(text("AC RESPONSE").size(13))
-            .push(text(format!("Rp = R5 ∥ (R3+R4): {:.1} Ω", op.rp_ohm)).size(12))
+            .push(text(format!("Rp = R5 ∥ (R3+R4): {}", si(op.rp_ohm, "Ω"))).size(12))
             .push(
                 text(format!(
                     "Passband gain: {:.3} ({:.2} dB)",
@@ -123,20 +119,33 @@ impl Circuit for CoupledPage {
                 ))
                 .size(12),
             )
-            .push(text(format!("High-pass corner (C1): {:.2} Hz", op.high_pass_hz)).size(12))
-            .push(text(format!("Low-pass corner (C2): {:.1} Hz", op.low_pass_hz)).size(12))
-            .push(text(format!("C2 holds {:.3} V DC", op.c2_dc_v)).size(12))
+            .push(
+                text(format!(
+                    "High-pass corner (C1): {}",
+                    si(op.high_pass_hz, "Hz")
+                ))
+                .size(12),
+            )
+            .push(
+                text(format!(
+                    "Low-pass corner (C2): {}",
+                    si(op.low_pass_hz, "Hz")
+                ))
+                .size(12),
+            )
+            .push(text(format!("C2 holds {} DC", si(op.c2_dc_v, "V"))).size(12))
             .push(match (op.zero_hz, op.shelf_gain_db) {
                 (Some(z), Some(g)) => text(format!(
-                    "C2 on the R3/R4 junction: zero at {z:.1} Hz, then levels off at {g:.2} dB"
+                    "C2 on the R3/R4 junction: zero at {}, then levels off at {g:.2} dB",
+                    si(z, "Hz")
                 ))
                 .size(12),
                 _ => text("R3 = 0: C2 is straight from Vout to ground").size(12),
             })
             .push(
                 text(format!(
-                    "fMid (√(fHP·fLP)): {:.1} Hz",
-                    (op.high_pass_hz * op.low_pass_hz).sqrt()
+                    "fMid (√(fHP·fLP)): {}",
+                    si((op.high_pass_hz * op.low_pass_hz).sqrt(), "Hz")
                 ))
                 .size(12),
             )
@@ -148,22 +157,24 @@ impl Circuit for CoupledPage {
         push_vout_lines(lines, op.vout_ac_rms, kind)
             .push(
                 text(format!(
-                    "Vout total: {:.3} V DC ± {:.3} V pk",
-                    op.vout_dc, op.vout_ac_peak
+                    "Vout total: {} DC ± {} pk",
+                    si(op.vout_dc, "V"),
+                    si(op.vout_ac_peak, "V")
                 ))
                 .size(12),
             )
             .push(
                 text(format!(
-                    "Swing: {:.3} V to {:.3} V",
-                    op.vout_min, op.vout_max
+                    "Swing: {} to {}",
+                    si(op.vout_min, "V"),
+                    si(op.vout_max, "V")
                 ))
                 .size(11),
             )
             .push(
                 text(format!(
-                    "Source current: {:.3} mA RMS",
-                    op.source_current_rms * 1e3
+                    "Source current: {} RMS",
+                    si(op.source_current_rms, "A")
                 ))
                 .size(11),
             )

@@ -436,10 +436,17 @@ mod tests {
     use super::*;
     use crate::practice::{
         coupled_problem as coupled, lcr_problem as lcr, rc_problem as rc, rl_problem as rl,
+        xc_problem as xc, xl_problem as xl,
     };
 
-    const GENERATORS: [Generator; 4] =
-        [rc::generate, rl::generate, lcr::generate, coupled::generate];
+    const GENERATORS: [Generator; 6] = [
+        rc::generate,
+        rl::generate,
+        lcr::generate,
+        coupled::generate,
+        xc::generate,
+        xl::generate,
+    ];
 
     fn state_for(generate: Generator) -> State {
         State::with(Rng::from_seed(1), generate)

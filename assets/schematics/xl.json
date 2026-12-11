@@ -1,0 +1,33 @@
+{
+  "width": 420,
+  "height": 360,
+  "stroke": 2,
+  "pin_inset": 0,
+  "components": [
+    { "id": "vin", "file": "ac-voltage-source.svg", "at": [90, 100] },
+    { "id": "l1", "file": "inductor.svg", "at": [210, 150], "rotate": 90,
+      "texts": [
+        { "at": [24, -2], "text": "L", "anchor": "start" },
+        { "at": [24, 16], "text": "{inductance}H", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "rw", "file": "resistor.svg", "at": [210, 210], "rotate": 90,
+      "texts": [
+        { "at": [24, -2], "text": "Rw", "anchor": "start", "role": "dim" },
+        { "at": [24, 16], "text": "{winding} Ω", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "gnd", "file": "ground.svg", "at": [210, 265] }
+  ],
+  "wires": [
+    { "from": "vin.right", "to": [210, 100] },
+    { "from": [210, 100], "to": "l1.left" },
+    { "from": "l1.right", "to": "rw.left" },
+    { "from": "rw.right", "to": "gnd.top" }
+  ],
+  "junctions": [],
+  "texts": [
+    { "at": [90, 62], "text": "Vin" },
+    { "at": [230, 100], "text": "XL = 2πfL", "anchor": "start", "role": "dim" },
+    { "at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim" },
+    { "at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim" }
+  ]
+}

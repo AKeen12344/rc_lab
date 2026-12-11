@@ -9,7 +9,7 @@
     { "id": "a", "file": "inductor.svg", "at": [100, 100],
       "texts": [
         { "at": [0, -40], "text": "L" },
-        { "at": [0, 52], "text": "{inductance} mH", "role": "accent" }
+        { "at": [0, 52], "text": "{inductance}H", "role": "accent" }
       ] },
     { "id": "w", "file": "resistor.svg", "at": [175, 100],
       "texts": [
@@ -19,7 +19,7 @@
     { "id": "b", "file": "capacitor.svg", "at": [250, 100],
       "texts": [
         { "at": [0, -40], "text": "C" },
-        { "at": [0, 52], "text": "{capacitance} µF", "role": "accent" }
+        { "at": [0, 52], "text": "{capacitance}F", "role": "accent" }
       ] },
     { "id": "vout", "file": "terminal.svg", "at": [640, 100], "rotate": 180 },
     { "id": "s", "file": "resistor.svg", "at": [540, 190], "rotate": 90,
@@ -43,6 +43,6 @@
     { "at": [50, 62], "text": "Vin" },
     { "at": [640, 62], "text": "Vout (across R)", "size": 13 },
     { "at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim" },
-    { "at": [20, 352], "text": "f = {frequency} Hz", "anchor": "start", "role": "dim" }
+    { "at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim" }
   ]
 }

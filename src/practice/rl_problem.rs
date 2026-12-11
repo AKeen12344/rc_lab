@@ -5,7 +5,7 @@
 //! and the high-pass no longer falls forever (it bottoms out at Rw / (R + Rw) below a zero).
 use super::*;
 use crate::model::rl::{RlInput, RlOutput};
-use crate::model::units::format_value;
+use crate::model::units::format_prefixed;
 use crate::pages::calc_page::Circuit;
 use crate::pages::rl_page::RlPage;
 
@@ -78,11 +78,11 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: RlPage::schematic_file(input.output),
             values: vec![
-                ("frequency", format_value(s.frequency_hz)),
-                ("voltage", format_value(input.voltage_rms)),
-                ("resistance", format_value(input.resistance_ohm)),
-                ("inductance", format_value(input.inductance_h / 1.0e-3)),
-                ("winding", format_value(input.winding_ohm)),
+                ("frequency", format_prefixed(s.frequency_hz)),
+                ("voltage", format_prefixed(input.voltage_rms)),
+                ("resistance", format_prefixed(input.resistance_ohm)),
+                ("inductance", format_prefixed(input.inductance_h)),
+                ("winding", format_prefixed(input.winding_ohm)),
                 ("voltage_kind", "RMS".into()),
             ],
         },
