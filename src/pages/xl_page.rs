@@ -77,15 +77,8 @@ impl Circuit for XlPage {
             None => "Q = XL / Rw: ∞ (no winding resistance)".to_string(),
         };
         lines
-            .push(
-                text(format!(
-                    "XL: {:.4} Ω  ({})",
-                    op.reactance_ohm,
-                    si(op.reactance_ohm, "Ω")
-                ))
-                .size(12),
-            )
-            .push(text(format!("|Z|: {:.4} Ω", op.impedance_ohm)).size(12))
+            .push(text(format!("XL: {}", si(op.reactance_ohm, "Ω"))).size(12))
+            .push(text(format!("|Z|: {}", si(op.impedance_ohm, "Ω"))).size(12))
             .push(
                 text(format!(
                     "Phase of Z: {:.2}°: voltage leads current",

@@ -1,5 +1,7 @@
 //! Axis tick placement and number formatting for the log-frequency and dB/phase axes.
 
+use crate::model::units::engineering_parts;
+
 pub(super) fn pick_step(range: f64, steps: &[f64], max_ticks: f64) -> f64 {
     steps
         .iter()
@@ -61,38 +63,16 @@ pub(super) fn freq_ticks(lo: f64, hi: f64) -> Vec<(f64, bool, bool)> {
     out
 }
 
-pub(super) fn trim_num(v: f64, decimals: usize) -> String {
-    let s = format!("{v:.decimals$}");
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        s
-    }
-}
+// Axis labels and hover readouts use the same engineering ladder as everything else
+// (`src/model/units.rs`), so a marker at 1.59 kHz reads the same on the plot as in the
+// result panel.
 
 pub(super) fn fmt_tick(f: f64) -> String {
-    if f < 0.01 {
-        return format!("{f:.0e}");
-    }
-    let (v, suffix) = if f >= 1e9 {
-        (f / 1e9, "G")
-    } else if f >= 1e6 {
-        (f / 1e6, "M")
-    } else if f >= 1e3 {
-        (f / 1e3, "k")
-    } else {
-        (f, "")
-    };
-    format!("{}{}", trim_num(v, 3), suffix)
+    let (mantissa, prefix) = engineering_parts(f, 3);
+    format!("{mantissa}{prefix}")
 }
 
 pub(super) fn fmt_hz(f: f64) -> String {
-    let (v, unit) = if f >= 1e6 {
-        (f / 1e6, "MHz")
-    } else if f >= 1e3 {
-        (f / 1e3, "kHz")
-    } else {
-        (f, "Hz")
-    };
-    format!("{} {}", trim_num(v, 3), unit)
+    let (mantissa, prefix) = engineering_parts(f, 3);
+    format!("{mantissa} {prefix}Hz")
 }

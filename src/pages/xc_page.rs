@@ -69,15 +69,8 @@ impl Circuit for XcPage {
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
         lines
-            .push(
-                text(format!(
-                    "Xc: {:.4} Ω  ({})",
-                    op.reactance_ohm,
-                    si(op.reactance_ohm, "Ω")
-                ))
-                .size(12),
-            )
-            .push(text(format!("Z: 0 − j{:.4} Ω", op.reactance_ohm)).size(12))
+            .push(text(format!("Xc: {}", si(op.reactance_ohm, "Ω"))).size(12))
+            .push(text(format!("Z: 0 − j{}", si(op.reactance_ohm, "Ω"))).size(12))
             .push(text("Phase of Z: -90°: current leads voltage by 90°").size(12))
             .push(text(format!("Current: {} RMS", si(op.current_rms, "A"))).size(12))
             .push(

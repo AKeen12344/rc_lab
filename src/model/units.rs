@@ -59,34 +59,52 @@ pub fn format_value(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// A base-SI value as a short typed string with an SI prefix where that helps: `22.6e-9`
-/// becomes `22.6n`, while `0.1` stays `0.1`. The result always parses back with [`parse_si`]
+fn trim_fixed(s: &str) -> String {
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// The engineering-notation prefix ladder, largest first. Each entry is the smallest
+/// magnitude that uses that prefix; the 0.01% fudge lets a value that rounds up onto the
+/// next step (999.95 with three decimals, say) be shown on that step.
+const PREFIX_LADDER: [(f64, &str); 8] = [
+    (1e9, "G"),
+    (1e6, "M"),
+    (1e3, "k"),
+    (1.0, ""),
+    (1e-3, "m"),
+    (1e-6, "µ"),
+    (1e-9, "n"),
+    (1e-12, "p"),
+];
+
+/// Split a value into an engineering-notation mantissa and SI prefix, so what the user
+/// reads is `mantissa × 10^(a multiple of three)` and the prefix carries the exponent:
+/// 0.123456 becomes `("123.456", "m")`. Zero and non-finite values have no prefix.
+/// Every renderer of a measured quantity (schematic text, result lines, plot readouts)
+/// goes through here, so they all agree on the notation.
+pub fn engineering_parts(value: f64, decimals: usize) -> (String, &'static str) {
+    if value == 0.0 || !value.is_finite() {
+        return (trim_fixed(&format!("{value:.decimals$}")), "");
+    }
+    let magnitude = value.abs();
+    let (scale, prefix) = PREFIX_LADDER
+        .iter()
+        .copied()
+        .find(|(scale, _)| magnitude >= scale * 0.9999)
+        .unwrap_or((1e-12, "p"));
+    (
+        trim_fixed(&format!("{:.*}", decimals, value / scale)),
+        prefix,
+    )
+}
+
+/// A base-SI value as a short typed string in engineering notation: `22.6e-9` becomes
+/// `22.6n` and `0.1` becomes `100m`. The result always parses back with [`parse_si`]
 /// to (approximately) the same value, which plain [`format_value`] cannot do for sub-milli
 /// magnitudes — its six fixed decimals render them as `0`.
 pub fn format_prefixed(v: f64) -> String {
-    const BIG: [(f64, &str); 3] = [(1e9, "G"), (1e6, "M"), (1e3, "k")];
-    const SMALL: [(f64, &str); 4] = [(1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")];
-    if v == 0.0 || !v.is_finite() {
-        return format_value(v);
-    }
-    let magnitude = v.abs();
-    let (scale, prefix) = if magnitude >= 1e3 {
-        BIG.iter()
-            .copied()
-            .find(|(scale, _)| magnitude >= *scale)
-            .unwrap_or((1e3, "k"))
-    } else if magnitude >= 1e-3 {
-        // In the range a person reads comfortably; six decimals are enough.
-        return format_value(v);
-    } else {
-        SMALL.iter()
-            .copied()
-            .find(|(scale, _)| magnitude >= *scale)
-            .unwrap_or((1e-12, "p"))
-    };
-    let s = format!("{:.6}", v / scale);
-    let s = s.trim_end_matches('0').trim_end_matches('.');
-    format!("{s}{prefix}")
+    let (mantissa, prefix) = engineering_parts(v, 6);
+    format!("{mantissa}{prefix}")
 }
 
 /// Re-express a typed voltage in another unit. Unparseable text is left alone.
@@ -188,11 +206,62 @@ fn suffix_multiplier(rest: &str) -> Option<f64> {
     (tail.is_empty() || is_unit(tail)).then_some(multiplier)
 }
 
-/// Parse a number with an optional SI prefix and unit: `4.7k`, `100n`, `2.2µF`, `10 mH`,
-/// `1meg`, `1e-7`. `m` is milli and `M` is mega. Returns `None` for anything else.
+/// Rewrite the written forms of an exponent — `123.456 × 10^-3`, `123.456*10^-3`,
+/// `123.456x10^-3` — into the `e` form the number reader below understands, so a number
+/// can be typed exactly as engineering notation is written on paper. The caret is
+/// optional. An `x`/`*` that is not followed by ten-to-the-something is left alone and
+/// rejected as before.
+fn exponent_form(text: &str) -> String {
+    // Digits, the caret, and the markers below are all case-neutral, so the text can be
+    // scanned without lowercasing it — which would erase the m/M milli/mega distinction.
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut mark = 0; // where out ends if the current run of chars is kept
+    let mut i = 0;
+    while i < chars.len() {
+        if matches!(chars[i], 'x' | 'X' | '*' | '×') {
+            // Space around the marker is allowed: "123.456 × 10^-3".
+            let mut j = i + 1;
+            while matches!(chars.get(j), Some(' ') | Some('\t')) {
+                j += 1;
+            }
+            let ten = chars.get(j) == Some(&'1') && chars.get(j + 1) == Some(&'0');
+            if ten {
+                let mut k = j + 2;
+                if chars.get(k) == Some(&'^') {
+                    k += 1;
+                }
+                let signed = matches!(chars.get(k), Some('+') | Some('-'));
+                let digit_at = if signed { k + 1 } else { k };
+                if matches!(chars.get(digit_at), Some(d) if d.is_ascii_digit()) {
+                    // Everything from the marker through the caret becomes "e"; an
+                    // explicit sign is kept, and the exponent digits are copied below.
+                    out.truncate(mark);
+                    while out.ends_with(' ') || out.ends_with('\t') {
+                        out.pop();
+                    }
+                    out.push('e');
+                    if signed {
+                        out.push(chars[k]);
+                    }
+                    i = digit_at;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        mark = out.len();
+        i += 1;
+    }
+    out
+}
+
+/// Parse a number in plain or engineering notation, with an optional SI prefix and unit:
+/// `4.7k`, `100n`, `2.2µF`, `10 mH`, `1meg`, `1e-7`, `123.456 × 10^-3`. `m` is milli and
+/// `M` is mega. Returns `None` for anything else.
 pub fn parse_si(text: &str) -> Option<Parsed> {
-    let t = text.trim();
-    let end = number_end(t)?;
+    let t = exponent_form(text.trim());
+    let end = number_end(&t)?;
     let number: f64 = t[..end].parse().ok()?;
     let rest = t[end..].trim();
     let (value, suffixed) = if rest.is_empty() {
@@ -353,11 +422,28 @@ mod tests {
         assert_eq!(format_prefixed(4.7e-6), "4.7µ");
         assert_eq!(format_prefixed(1.0e-7), "100n");
         assert_eq!(format_prefixed(0.0005), "500µ");
-        assert_eq!(format_prefixed(0.1), "0.1");
+        assert_eq!(format_prefixed(0.123456), "123.456m");
+        assert_eq!(format_prefixed(0.1), "100m");
+        assert_eq!(format_prefixed(0.5), "500m");
+        assert_eq!(format_prefixed(1.0), "1");
         assert_eq!(format_prefixed(87.226), "87.226");
+        assert_eq!(format_prefixed(999.0), "999");
         assert_eq!(format_prefixed(1000.0), "1k");
         assert_eq!(format_prefixed(4700.0), "4.7k");
         assert_eq!(format_prefixed(0.0), "0");
+    }
+
+    #[test]
+    fn engineering_exponent_notation_parses_as_typed() {
+        assert!(close(v("123.456e-3"), 0.123456));
+        assert!(close(v("123.456E-3"), 0.123456));
+        assert!(close(v("123.456 × 10^-3"), 0.123456));
+        assert!(close(v("123.456 × 10-3"), 0.123456)); // caret optional
+        assert!(close(v("47*10^3"), 47e3));
+        assert!(close(v("1.5x10^4Ω"), 15e3));
+        // An x or * that is not "times ten" is still not a number.
+        assert!(parse_si("5x").is_none());
+        assert!(parse_si("2 × 10 apples").is_none());
     }
 
     #[test]
@@ -366,6 +452,7 @@ mod tests {
             22.6e-9,
             4.7e-6,
             1.0e-7,
+            0.123456,
             0.1,
             1.0,
             1000.0,

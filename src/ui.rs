@@ -2,6 +2,7 @@
 //! circuit and nothing about the application's own `M` type: every widget is generic
 //! over the message `M` its caller wants back.
 use crate::model::units::VoltageKind;
+use crate::practice::si;
 use crate::plot::{BodePlot, Model, PlotEvent, PlotView};
 use crate::schematic::Schematic;
 use iced::{
@@ -189,25 +190,25 @@ pub fn push_vout_lines<'a, M: 'a>(
     content
         .push(
             text(format!(
-                "Vout: {:.4} V {}",
-                kind.rms_into(vout_rms),
+                "Vout: {} {}",
+                si(kind.rms_into(vout_rms), "V"),
                 kind.short()
             ))
             .size(12),
         )
         .push(
             text(format!(
-                "RMS {:.4} · Peak {:.4}",
-                VoltageKind::Rms.rms_into(vout_rms),
-                VoltageKind::Peak.rms_into(vout_rms)
+                "RMS {} · Peak {}",
+                si(VoltageKind::Rms.rms_into(vout_rms), "V"),
+                si(VoltageKind::Peak.rms_into(vout_rms), "V")
             ))
             .size(11),
         )
         .push(
             text(format!(
-                "Pk-Pk {:.4} · Avg {:.4}",
-                VoltageKind::PeakToPeak.rms_into(vout_rms),
-                VoltageKind::Average.rms_into(vout_rms)
+                "Pk-Pk {} · Avg {}",
+                si(VoltageKind::PeakToPeak.rms_into(vout_rms), "V"),
+                si(VoltageKind::Average.rms_into(vout_rms), "V")
             ))
             .size(11),
         )

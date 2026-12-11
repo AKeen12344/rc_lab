@@ -100,15 +100,8 @@ impl Circuit for IndsPage {
     ) -> Column<'a, M> {
         lines
             .push(text(format!("Leq: {}", si(op.equivalent, "H"))).size(12))
-            .push(
-                text(format!(
-                    "XL: {:.4} Ω  ({})",
-                    op.reactance_ohm,
-                    si(op.reactance_ohm, "Ω")
-                ))
-                .size(12),
-            )
-            .push(text(format!("Z: 0 + j{:.4} Ω", op.reactance_ohm)).size(12))
+            .push(text(format!("XL: {}", si(op.reactance_ohm, "Ω"))).size(12))
+            .push(text(format!("Z: 0 + j{}", si(op.reactance_ohm, "Ω"))).size(12))
             .push(text("Phase of Z: +90°: voltage leads current by 90°").size(12))
             .push(text(format!("Current: {} RMS", si(op.current_rms, "A"))).size(12))
             .push(
