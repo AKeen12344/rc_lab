@@ -599,13 +599,14 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 // The impedance-plane program (inductor page only)
 // ---------------------------------------------------------------------------
 
-/// Draws Z(f) = R + jX as a locus on the impedance plane instead of the Bode pair.
-/// For a series RL branch both parts stay in the first quadrant — resistance is never
-/// negative and the inductive reactance is +2πfL — so the axes run from 0 only. The
-/// shared `view` window is reinterpreted as the X axis range in ohms: the locus lives
-/// on the single vertical line R = Rw, so there is nothing to zoom or pan on the x
-/// axis. `hover` stays log10(frequency), so the `PlotView` plumbing that the page
-/// already owns keeps working unchanged.
+/// Draws Z = R + jX as a phasor from the origin on the impedance plane, instead of the
+/// Bode pair. For a series RL branch both parts stay in the first quadrant — resistance
+/// is never negative and the inductive reactance is +2πfL — so the axes run from 0 only.
+/// The track of Z over all frequency (the vertical line through R = Rw) is drawn as a
+/// dim axis-like guide. The shared `view` window is reinterpreted as the X axis range in
+/// ohms: nothing to zoom or pan on the x axis. `hover` stays log10(frequency) as the
+/// internal cursor-to-phasor mapping, so the `PlotView` plumbing that the page already
+/// owns keeps working unchanged.
 pub struct PlanePlot<M> {
     pub model: Option<Model>,
     pub marker_hz: Option<f64>,
@@ -679,8 +680,8 @@ impl<M> PlanePlot<M> {
         (0.0, rw + 0.08 * (rw.abs() + im_span))
     }
 
-    /// The locus as (log10 f, Re, Im) over the sweep, with key frequencies and the
-    /// operating point inserted so markers land on the curve exactly.
+    /// Points along the sweep as (log10 f, R, X), with key frequencies and the operating
+    /// point inserted, so hover snaps to exact interesting points on the phasor's track.
     fn samples(&self) -> Vec<(f64, f64, f64)> {
         let Some(model) = self.model else {
             return Vec::new();
@@ -985,24 +986,37 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             return vec![frame.into_geometry()];
         };
 
-        // ---- the locus, clamped to the panel so zoomed-in views run along the edge ----
-        let samples = self.samples();
-        let locus = Path::new(|b| {
-            let mut started = false;
-            for &(_, re, im) in &samples {
-                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im.clamp(im_lo, im_hi)));
-                if !(p.x.is_finite() && p.y.is_finite()) {
-                    continue;
-                }
-                if started {
-                    b.line_to(p);
+        // ---- the sweep track: as frequency runs from 0 to ∞, Z climbs the vertical
+        // line through R = Rw. That track is axis furniture, not data, so it is drawn
+        // dim and thin, like the frame — the phasor below is the data. ----
+        let rw = match self.model {
+            Some(Model::Xl(m)) => m.winding_ohm,
+            _ => 0.0,
+        };
+        frame.stroke(
+            &Path::line(Point::new(x_of(rw), area.y), Point::new(x_of(rw), bottom)),
+            Stroke::default().with_color(c.frame).with_width(1.0),
+        );
+
+        // ---- Z itself: the green phasor from the origin (0, 0) to the operating
+        // point. If the window has been panned above the origin, the line is clipped
+        // where it crosses the bottom edge rather than leaking out of the panel. ----
+        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
+            let (re_op, im_op) = model.impedance(mf);
+            if im_op >= im_lo && im_op <= im_hi {
+                let tip = Point::new(x_of(re_op), y_of(im_op));
+                let start = if im_lo > 0.0 && im_op > 1e-12 {
+                    let t = (im_lo / im_op).min(1.0);
+                    Point::new(x_of(re_op * t), y_of(im_lo))
                 } else {
-                    b.move_to(p);
-                    started = true;
-                }
+                    Point::new(x_of(0.0), y_of(0.0))
+                };
+                frame.stroke(
+                    &Path::line(start, tip),
+                    Stroke::default().with_color(c.gain).with_width(2.0),
+                );
             }
-        });
-        frame.stroke(&locus, Stroke::default().with_color(c.gain).with_width(2.0));
+        }
 
         // ---- the point where the locus crosses X = R (the corner the Bode plot calls
         // fRw), named by its geometry rather than by a frequency ----
