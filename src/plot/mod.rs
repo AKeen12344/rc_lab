@@ -599,11 +599,13 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 // The impedance-plane program (inductor page only)
 // ---------------------------------------------------------------------------
 
-/// Draws Z(f) = Re(Z) + j·Im(Z) as a locus on the complex plane instead of the Bode
-/// pair. The shared `view` window is reinterpreted as the Im axis range in ohms: the
-/// locus lives on the single vertical line Re = Rw, so there is nothing to zoom or pan
-/// on the x axis. `hover` stays log10(frequency), so the `PlotView` plumbing that the
-/// page already owns keeps working unchanged.
+/// Draws Z(f) = R + jX as a locus on the impedance plane instead of the Bode pair.
+/// For a series RL branch both parts stay in the first quadrant — resistance is never
+/// negative and the inductive reactance is +2πfL — so the axes run from 0 only. The
+/// shared `view` window is reinterpreted as the X axis range in ohms: the locus lives
+/// on the single vertical line R = Rw, so there is nothing to zoom or pan on the x
+/// axis. `hover` stays log10(frequency), so the `PlotView` plumbing that the page
+/// already owns keeps working unchanged.
 pub struct PlanePlot<M> {
     pub model: Option<Model>,
     pub marker_hz: Option<f64>,
@@ -655,16 +657,16 @@ impl<M> PlanePlot<M> {
         (0.0, self.auto_im_top())
     }
 
-    /// Re axis in ohms: the locus sits on the vertical line Re = Rw, so the window is
-    /// just Rw with breathing room proportional to the Im span (using Rw in the pad
+    /// Re axis in ohms: the locus sits on the vertical line Re = Rw. Only the first
+    /// quadrant is drawn — resistance is never negative and an inductor's reactance is
+    /// +X, so the window is 0 up to Rw with breathing room on the right (Rw in the pad
     /// keeps the line at a sane fraction of the width even when Rw dwarfs XL).
     fn re_range(&self, im_span: f64) -> (f64, f64) {
         let rw = match self.model {
             Some(Model::Xl(m)) => m.winding_ohm,
             _ => 0.0,
         };
-        let pad = 0.08 * (rw.abs() + im_span);
-        (-pad, rw + pad)
+        (0.0, rw + 0.08 * (rw.abs() + im_span))
     }
 
     /// The locus as (log10 f, Re, Im) over the sweep, with key frequencies and the
@@ -943,7 +945,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         );
         label(
             &mut frame,
-            "Im Z (Ω)".into(),
+            "X (Ω)".into(),
             Point::new(10.0, 16.0),
             c.gain,
             12.0,
@@ -952,7 +954,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         );
         label(
             &mut frame,
-            "Re Z (Ω)".into(),
+            "R (Ω)".into(),
             Point::new(area.x + area.width / 2.0, size.height - 10.0),
             c.dim,
             12.0,
