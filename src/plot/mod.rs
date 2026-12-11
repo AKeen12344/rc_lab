@@ -639,33 +639,42 @@ impl<M> PlanePlot<M> {
         }
     }
 
-    /// Top of the automatic Im window, lifted to a clean 1-2-5 value. Sized to the
-    /// frequencies the user actually cares about — the operating point and the critical
-    /// frequencies, with 3× headroom so the markers sit a third of the way up rather
-    /// than pinned to an edge. The sweep's high end is deliberately ignored: it reaches
-    /// two decades past the reference, and fitting that would flatten everything near
-    /// the operating point into the bottom pixel row.
-    fn auto_im_top(&self) -> f64 {
+    /// Top of the automatic X window, lifted to a clean 1-2-5 value. Two conditions,
+    /// whichever demands more headroom:
+    ///
+    /// 1. *Vertical fit* — the operating point and the X = R corner sit below the
+    ///    ceiling with 1.3× to spare, so the phasor fills most of the panel's height.
+    /// 2. *Horizontal fit* — the axes share one ohms-per-pixel scale (`aspect` is the
+    ///    plot area's width over height), so the window must reach at least Rw/aspect
+    ///    for the R coordinate to fit the width at all; without this, a resistive
+    ///    point (X tiny, R large) squeezed the phasor out past the right edge.
+    ///
+    /// The sweep's high end is deliberately ignored: fitting two decades past the
+    /// reference would flatten everything near the operating point into a bottom pixel
+    /// row.
+    fn auto_im_top(&self, aspect: f64) -> f64 {
         let Some(model) = self.model else {
             return 1.0;
         };
-        let mut peak: f64 = 0.0;
+        let mut need: f64 = 0.0;
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
-            peak = peak.max(model.impedance(mf).1);
+            let (re_op, im_op) = model.impedance(mf);
+            need = need.max(im_op * 1.3);
+            need = need.max(re_op * 1.15 / aspect);
         }
         for (kf, _) in model.key_freqs() {
-            peak = peak.max(model.impedance(kf).1);
+            need = need.max(model.impedance(kf).1 * 1.3);
         }
-        nice_ceiling(peak * 3.0)
+        nice_ceiling(need)
     }
 
     /// Im axis in ohms: the user's zoom window when set, otherwise 0 to the automatic
     /// ceiling. XL ≥ 0 always, so the axis never needs to go negative.
-    fn im_range(&self) -> (f64, f64) {
+    fn im_range(&self, aspect: f64) -> (f64, f64) {
         if let Some(v) = self.view {
             return v;
         }
-        (0.0, self.auto_im_top())
+        (0.0, self.auto_im_top(aspect))
     }
 
     /// Re axis in ohms, spanning exactly what equal aspect demands: `aspect` is the
@@ -721,7 +730,8 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         cursor: mouse::Cursor,
     ) -> Option<iced::widget::Action<M>> {
         let area = plot_area(bounds.size());
-        let (lo, hi) = self.im_range();
+        let aspect = (area.width / area.height) as f64;
+        let (lo, hi) = self.im_range(aspect);
         let span = hi - lo;
         if !(span.is_finite() && span > 1e-12) {
             return None;
@@ -748,7 +758,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 }
                 // Span limits are relative to the automatic window, so a coil in the
                 // milliohms and one in the megohms both get a usable zoom range.
-                let auto = self.auto_im_top();
+                let auto = self.auto_im_top(aspect);
                 let new_span = (span * 0.8f64.powf(notches)).clamp(auto * 1e-4, auto * 1000.0);
                 // The cursor anchors the Im value under it; y grows downward, so the
                 // fraction from the top maps to Im from the top.
@@ -798,7 +808,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                         // locus is a vertical line), so hover means the nearest sample
                         // within ~30 px.
                         let samples = self.samples();
-                        let (re_lo, re_hi) = self.re_range(span, (area.width / area.height) as f64);
+                        let (re_lo, re_hi) = self.re_range(span, aspect);
                         if !(re_hi - re_lo).is_finite() || re_hi - re_lo <= 1e-12 {
                             return Some(emit(PlotEvent::Hover(None)).and_capture());
                         }
@@ -855,8 +865,9 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         let bottom = area.y + area.height;
         frame.fill_rectangle(area.position(), area.size(), c.panel);
 
-        let (im_lo, im_hi) = self.im_range();
-        let (re_lo, re_hi) = self.re_range(im_hi - im_lo, (area.width / area.height) as f64);
+        let aspect = (area.width / area.height) as f64;
+        let (im_lo, im_hi) = self.im_range(aspect);
+        let (re_lo, re_hi) = self.re_range(im_hi - im_lo, aspect);
         if !(im_lo.is_finite()
             && im_hi.is_finite()
             && im_hi - im_lo > 1e-12
@@ -1276,9 +1287,11 @@ mod tests {
             inductance_h: 0.01,
             winding_ohm: 8.0,
         };
-        let top = plane(coil, 1_000.0).auto_im_top();
+        let top = plane(coil, 1_000.0).auto_im_top(1.0);
         let xl = 2.0 * PI * 1_000.0 * 0.01;
-        assert!((top - nice_ceiling(xl * 3.0)).abs() < 1e-9, "top = {top}");
+        // 1.3× headroom over the point dominates the equal-aspect R fit here
+        // (8 Ω needs only 8/1.0 of window).
+        assert!((top - nice_ceiling(xl * 1.3)).abs() < 1e-9, "top = {top}");
         assert!(
             top < 10.0 * xl,
             "window must stay near the operating point, got {top}"
@@ -1288,20 +1301,39 @@ mod tests {
     #[test]
     fn the_default_window_always_leaves_headroom_over_the_marker() {
         // Whatever the coil and frequency, the operating point sits below the ceiling
-        // (3× headroom, snapped up to a 1-2-5 value).
+        // (1.3× headroom, snapped up to a 1-2-5 value).
         for (henry, hz) in [(0.01, 1.0e3), (1.0e-3, 50.0), (10.0, 1.0e6)] {
             let coil = InductorInput {
                 voltage_rms: 1.0,
                 inductance_h: henry,
                 winding_ohm: 0.0,
             };
-            let top = plane(coil, hz).auto_im_top();
+            let top = plane(coil, hz).auto_im_top(1.0);
             let xl = 2.0 * PI * hz * henry;
             assert!(
                 xl > 0.0 && top >= xl,
                 "f = {hz}: ceiling {top} below XL {xl}"
             );
         }
+    }
+
+    #[test]
+    fn the_default_window_also_fits_a_resistive_point_horizontally() {
+        // At 5 Hz the coil is almost pure resistance (XL ≈ 0.31 Ω against Rw = 8 Ω).
+        // The equal-aspect width is im_span × aspect, so the window must stretch to
+        // Rw/aspect instead of hugging the tiny reactance — otherwise the phasor is
+        // pushed past the right edge and pokes in clipped.
+        let coil = InductorInput {
+            voltage_rms: 1.0,
+            inductance_h: 0.01,
+            winding_ohm: 8.0,
+        };
+        let aspect = 1.0;
+        let top = plane(coil, 5.0).auto_im_top(aspect);
+        assert!(
+            top * aspect >= 8.0 * 1.15,
+            "ceiling {top} leaves no width for Rw = 8"
+        );
     }
 
     #[test]
