@@ -1027,13 +1027,15 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                         );
                     }
 
-                    // The phasor's value at its midpoint, offset perpendicular to the
-                    // line on whichever side has room.
-                    let z_rect = if re_op.abs() < 1e-9 * (1.0 + im_op.abs()) {
-                        format!("Z = j{}", si(im_op, "Ω"))
-                    } else {
-                        format!("Z = {} + j{}", si(re_op, "Ω"), si(im_op, "Ω"))
-                    };
+                    // The phasor's value in polar form at its midpoint, offset
+                    // perpendicular to the line on whichever side has room. The
+                    // rectangular coordinates live at the point itself, where they
+                    // are what the drop lines are pointing at.
+                    let z_polar = format!(
+                        "Z = {} ∠ {:.1}°",
+                        si(re_op.hypot(im_op), "Ω"),
+                        model.phase_deg(mf)
+                    );
                     let mid = Point::new((start.x + tip.x) / 2.0, (start.y + tip.y) / 2.0);
                     // (uy, -ux) is the upper-left side of an up-right phasor in screen
                     // coordinates (y grows downward); flip it when there is no room.
@@ -1045,7 +1047,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     let at = Point::new(mid.x + 14.0 * nx, mid.y + 14.0 * ny);
                     label(
                         &mut frame,
-                        z_rect,
+                        z_polar,
                         at,
                         c.gain,
                         12.0,
@@ -1075,9 +1077,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         // lives in the inputs and results panel. ----
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
             let (re_op, im_op) = model.impedance(mf);
-            // Horizontal projection at height X: it runs parallel to the R axis, so it
-            // exists on panel only while that height is in the window; it ends at the
-            // point, or at the right edge when R is beyond the window.
+            // Horizontal projection at height X, onto the imaginary axis: labelled
+            // with the X coordinate where it meets that axis (the left edge). It runs
+            // parallel to the R axis, so it exists on panel only while that height is
+            // in the window; it ends at the point, or at the right edge when R is
+            // beyond the window.
             if im_op >= im_lo && im_op <= im_hi {
                 let y = y_of(im_op);
                 let x_end = x_of(re_op.clamp(re_lo, re_hi));
@@ -1085,10 +1089,21 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
                     dashed(fade(c.phase, 0.6)),
                 );
+                label(
+                    &mut frame,
+                    fmt_tick(im_op),
+                    Point::new(area.x + 6.0, y),
+                    c.phase,
+                    11.0,
+                    H::Left,
+                    V::Center,
+                );
             }
-            // Vertical projection at R = Rw, from the R axis up to the point: it spans
+            // Vertical projection at R = Rw, down to the real axis: labelled with the
+            // R coordinate where it meets that axis — which is on panel only while
+            // the window's bottom edge is the axis itself (im_lo = 0). It spans
             // X in [0, X], so whatever intersects the window is drawn — a point above
-            // the view still leaves its full-height guide down to the bottom edge.
+            // the view still leaves its full-height guide.
             if re_op <= re_hi && im_op >= im_lo {
                 let x = x_of(re_op);
                 frame.stroke(
@@ -1098,10 +1113,50 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     ),
                     dashed(fade(c.phase, 0.6)),
                 );
+                if im_lo <= 1e-12 {
+                    let inside_right = x < right - 60.0;
+                    label(
+                        &mut frame,
+                        fmt_tick(re_op),
+                        Point::new(if inside_right { x + 6.0 } else { x - 6.0 }, bottom - 10.0),
+                        c.phase,
+                        11.0,
+                        if inside_right { H::Left } else { H::Right },
+                        V::Center,
+                    );
+                }
             }
-            // The point itself, only when it is actually on the panel.
+            // The point itself, only when it is actually on the panel, marked with its
+            // rectangular coordinates just below the horizontal projection.
             if im_op >= im_lo && im_op <= im_hi && re_op <= re_hi {
-                dot(&mut frame, Point::new(x_of(re_op), y_of(im_op)), c.gain);
+                let p = Point::new(x_of(re_op), y_of(im_op));
+                dot(&mut frame, p, c.gain);
+                let rect = if re_op.abs() < 1e-9 * (1.0 + im_op.abs()) {
+                    format!("j{}", si(im_op, "Ω"))
+                } else {
+                    format!("{} + j{}", si(re_op, "Ω"), si(im_op, "Ω"))
+                };
+                if p.x < right - 130.0 {
+                    label(
+                        &mut frame,
+                        rect,
+                        Point::new(p.x + 10.0, p.y + 14.0),
+                        c.gain,
+                        11.0,
+                        H::Left,
+                        V::Center,
+                    );
+                } else {
+                    label(
+                        &mut frame,
+                        rect,
+                        Point::new(p.x - 10.0, p.y + 14.0),
+                        c.gain,
+                        11.0,
+                        H::Right,
+                        V::Center,
+                    );
+                }
             }
         }
 
