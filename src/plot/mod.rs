@@ -1068,22 +1068,40 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             beside(&mut frame, "X = R".to_string(), p, c.dim, 11.0);
         }
 
-        // ---- operating-point marker: drop lines to both axes so the phasor can be
-        // read straight off the grid. No frequency text: the plane shows where Z sits,
-        // and the operating frequency lives in the inputs and results panel. ----
+        // ---- operating-point marker: dashed projections onto both axes so the phasor
+        // can be read straight off the grid. Each projection is clipped to the window,
+        // so its on-panel remainder stays visible when the point itself is not. No
+        // frequency text: the plane shows where Z sits, and the operating frequency
+        // lives in the inputs and results panel. ----
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
-            let (re, im) = model.impedance(mf);
-            if im >= im_lo && im <= im_hi {
-                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
+            let (re_op, im_op) = model.impedance(mf);
+            // Horizontal projection at height X: it runs parallel to the R axis, so it
+            // exists on panel only while that height is in the window; it ends at the
+            // point, or at the right edge when R is beyond the window.
+            if im_op >= im_lo && im_op <= im_hi {
+                let y = y_of(im_op);
+                let x_end = x_of(re_op.clamp(re_lo, re_hi));
                 frame.stroke(
-                    &Path::line(Point::new(area.x, p.y), p),
+                    &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
                     dashed(fade(c.phase, 0.6)),
                 );
+            }
+            // Vertical projection at R = Rw, from the R axis up to the point: it spans
+            // X in [0, X], so whatever intersects the window is drawn — a point above
+            // the view still leaves its full-height guide down to the bottom edge.
+            if re_op <= re_hi && im_op >= im_lo {
+                let x = x_of(re_op);
                 frame.stroke(
-                    &Path::line(p, Point::new(p.x, bottom)),
+                    &Path::line(
+                        Point::new(x, y_of(im_op.min(im_hi))),
+                        Point::new(x, y_of(im_lo)),
+                    ),
                     dashed(fade(c.phase, 0.6)),
                 );
-                dot(&mut frame, p, c.gain);
+            }
+            // The point itself, only when it is actually on the panel.
+            if im_op >= im_lo && im_op <= im_hi && re_op <= re_hi {
+                dot(&mut frame, Point::new(x_of(re_op), y_of(im_op)), c.gain);
             }
         }
 
