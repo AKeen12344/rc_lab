@@ -1020,11 +1020,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 let dx = tip.x - start.x;
                 let dy = tip.y - start.y;
                 let len = (dx * dx + dy * dy).sqrt();
-                // Arrowhead and label only when the true tip is on screen (the clip
-                // left t = 1 intact); a phasor poking in from an edge has no tip yet.
+                // Arrowhead only when the true tip is on screen (the clip left t = 1
+                // intact); a phasor poking in from an edge has no tip to decorate.
                 if len > 40.0 && t1 >= 1.0 {
-                    // Arrowhead: two wings swept back 25° from the direction of travel,
-                    // so the phasor reads as a directed vector out of the origin.
+                    // Two wings swept back 25° from the direction of travel, so the
+                    // phasor reads as a directed vector out of the origin.
                     let (ux, uy) = (dx / len, dy / len);
                     let wing = |sweep: f32| {
                         let (s, c_a) = sweep.to_radians().sin_cos();
@@ -1037,19 +1037,24 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                             Stroke::default().with_color(c.gain).with_width(2.0),
                         );
                     }
+                }
 
-                    // The phasor's value in polar form at its midpoint, offset
-                    // perpendicular to the line on whichever side has room. The
-                    // rectangular coordinates live at the point itself, where they
-                    // are what the drop lines are pointing at.
+                // The phasor's value in polar form at the midpoint of its visible
+                // part, offset perpendicular to the line on whichever side has room —
+                // it rides whatever segment is on panel, so it survives the tip or
+                // the origin leaving the window. The rectangular coordinates live at
+                // the point itself, where the drop lines are pointing.
+                if len > 40.0 {
                     let z_polar = format!(
                         "Z = {} ∠ {:.1}°",
                         si(re_op.hypot(im_op), "Ω"),
                         model.phase_deg(mf)
                     );
                     let mid = Point::new((start.x + tip.x) / 2.0, (start.y + tip.y) / 2.0);
-                    // (uy, -ux) is the upper-left side of an up-right phasor in screen
-                    // coordinates (y grows downward); flip it when there is no room.
+                    // The perpendicular of the travel direction; (uy, -ux) is the
+                    // upper-left side of an up-right phasor in screen coordinates (y
+                    // grows downward). Flip it when there is no room on that side.
+                    let (ux, uy) = (dx / len, dy / len);
                     let (nx, ny) = if mid.x - area.x > 150.0 {
                         (uy, -ux)
                     } else {
@@ -1112,11 +1117,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     V::Center,
                 );
             }
-            // Vertical projection at R = Rw, down to the real axis: labelled with the
-            // R coordinate where it meets that axis — which is on panel only while
-            // the window's bottom edge is the axis itself (im_lo = 0). It spans
-            // X in [0, X], so whatever intersects the window is drawn — a point above
-            // the view still leaves its full-height guide.
+            // Vertical projection at R = Rw: it spans X in [0, X], so whatever
+            // intersects the window is drawn — a point above the view still leaves
+            // its full-height guide. Its foot is labelled with the R coordinate in
+            // the tick-label row, whether that foot is the real axis itself or just
+            // the window's bottom edge while the axis is scrolled out of view.
             if re_op <= re_hi && im_op >= im_lo {
                 let x = x_of(re_op);
                 frame.stroke(
@@ -1126,19 +1131,17 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     ),
                     dashed(fade(c.phase, 0.6)),
                 );
-                if im_lo <= 1e-12 {
-                    // Below the axis, in the row the R tick labels live in, dim like
-                    // them — it is an axis reading, not part of the projection.
-                    label(
-                        &mut frame,
-                        fmt_tick(re_op),
-                        Point::new(x, bottom + 6.0),
-                        c.dim,
-                        11.0,
-                        H::Center,
-                        V::Top,
-                    );
-                }
+                // Below the axis, in the row the R tick labels live in, dim like
+                // them — it is an axis reading, not part of the projection.
+                label(
+                    &mut frame,
+                    fmt_tick(re_op),
+                    Point::new(x, bottom + 6.0),
+                    c.dim,
+                    11.0,
+                    H::Center,
+                    V::Top,
+                );
             }
             // The point itself, only when it is actually on the panel, marked with its
             // rectangular coordinates just below the horizontal projection.
