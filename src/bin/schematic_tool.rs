@@ -47,7 +47,6 @@ const SAMPLES: &[(&str, &str)] = &[
     ("l3", "4.7m"),
     ("ratio", "2"),
     ("load", "8"),
-    ("load_full", "16"),
 ];
 
 fn theme_named(name: &str) -> Option<Theme> {

@@ -7,7 +7,7 @@ use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
-use crate::model::transformer::TransformerInput;
+use crate::model::transformer::TransformerNetwork;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Model {
@@ -24,7 +24,7 @@ pub enum Model {
     /// A network of three inductors: |Z| in dB re 1 Ω, XL of the equivalent part.
     IndCombo(InductorNetwork),
     /// An ideal centre-tapped transformer: the reflected load, flat in frequency.
-    Transformer(TransformerInput),
+    Transformer(TransformerNetwork),
 }
 
 impl Model {

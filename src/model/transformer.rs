@@ -1,18 +1,46 @@
-//! Pure electrical model for an ideal iron-core transformer with a centre-tapped
-//! secondary. No Iced or plotting dependencies.
+//! Pure electrical model for an ideal transformer, in two wirings: centre-tapped (one
+//! load on each half, meeting at the tap) and simple (one load across the whole
+//! secondary, the tap not used). No Iced or plotting dependencies.
 //!
-//! The secondary is one winding with a tap at its electrical centre, so each half carries
-//! half the turns and half the full-winding voltage, 180° apart around the tap. An ideal
-//! transformer is frequency-independent: every result below is the same at any frequency,
-//! which is also why the plot is a flat line.
+//! An ideal transformer is frequency-independent: every result below is the same at
+//! any frequency, which is also why the plot is a flat line.
 //!
 //! * Full secondary: Vs = Vp · Ns/Np = Vp / ratio, where ratio = Np/Ns.
-//! * Each half: Vs / 2.
-//! * Each half loaded with the same resistance Rh: I = (Vs/2) / Rh per half; a load Rf may
-//!   also sit across the whole winding, drawing I = Vs / Rf.
-//! * The loads reflect to the primary by the square of their turns ratio: a half load as
-//!   Rh · (2·ratio)², the full-winding load as Rf · ratio²; in parallel they show the
-//!   primary ratio² / (1/(2·Rh) + 1/Rf).
+//! * Centre tap: the tap halves the winding, so each half sees Vs / 2 and carries its
+//!   own load; the two halves' VA adds.
+//! * Simple: the whole winding drives a single load.
+//! * Each load reflects to the primary by the square of the turns in front of it: a
+//!   half load as R · (2·ratio)² (two identical halves in parallel: 2·R·ratio²), a
+//!   full-winding load as R · ratio².
+use std::fmt;
+
+/// How the secondary is wired and loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformerMode {
+    /// Two identical loads, one per half, joined at the centre tap.
+    CentreTap,
+    /// One load across the whole secondary; the tap is not brought out.
+    Simple,
+}
+
+impl TransformerMode {
+    pub const ALL: [TransformerMode; 2] = [Self::CentreTap, Self::Simple];
+
+    /// Short name for the output picker.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::CentreTap => "Centre tap",
+            Self::Simple => "Simple",
+        }
+    }
+}
+
+impl fmt::Display for TransformerMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct TransformerInput {
     /// Primary (applied) voltage, RMS.
@@ -20,14 +48,11 @@ pub struct TransformerInput {
     /// Whole-winding turns ratio Np:Ns. 1 is a 1:1 transformer; 4 steps 10 V down to
     /// 2.5 V across the full secondary.
     pub ratio: f64,
-    /// Load resistance across each half of the secondary, in ohms. Both halves are assumed
-    /// identically loaded, which is what a push-pull stage or a centre-tap rectifier pair
-    /// looks like to the transformer.
+    /// Load resistance in ohms. Centre-tapped, this is the load on each half (both
+    /// assumed identically loaded, which is what a push-pull stage or a centre-tap
+    /// rectifier pair looks like to the transformer); simple, it is the load across the
+    /// whole secondary.
     pub load_ohm: f64,
-    /// Load resistance across the whole secondary, in ohms — the resistor between the two
-    /// non-centre ends. Optional in a real circuit, so it is modelled separately from the
-    /// per-half loads rather than folded into them.
-    pub load_full_ohm: f64,
 }
 
 impl Default for TransformerInput {
@@ -36,34 +61,8 @@ impl Default for TransformerInput {
             primary_rms: 10.0,
             ratio: 2.0,
             load_ohm: 8.0,
-            // Two 8 Ω half loads in series would be 16 Ω, so 16 Ω across the whole
-            // winding loads it no more than the halves already are.
-            load_full_ohm: 16.0,
         }
     }
-}
-
-/// The transformer at one operating point.
-#[derive(Debug, Clone, Copy)]
-pub struct TransformerOperatingPoint {
-    /// Voltage across the full secondary, RMS.
-    pub secondary_rms: f64,
-    /// Voltage from the tap to one end: half the full secondary.
-    pub half_rms: f64,
-    /// Current in one loaded half.
-    pub half_current_rms: f64,
-    /// Current through the load across the whole secondary.
-    pub full_current_rms: f64,
-    /// Apparent power delivered by one half.
-    pub half_va: f64,
-    /// Apparent power delivered by the whole-winding load.
-    pub full_va: f64,
-    /// Apparent power delivered by all the secondary loads together.
-    pub total_va: f64,
-    /// Primary current, from VA in = VA out.
-    pub primary_current_rms: f64,
-    /// The two loaded halves seen from the primary, in ohms.
-    pub reflected_ohm: f64,
 }
 
 impl TransformerInput {
@@ -75,22 +74,59 @@ impl TransformerInput {
             return Err("Turns ratio must be finite and greater than zero.".into());
         }
         if !self.load_ohm.is_finite() || self.load_ohm <= 0.0 {
-            return Err("Load per half must be finite and greater than zero.".into());
-        }
-        if !self.load_full_ohm.is_finite() || self.load_full_ohm <= 0.0 {
-            return Err("Full-winding load must be finite and greater than zero.".into());
+            return Err("Load must be finite and greater than zero.".into());
         }
         Ok(())
     }
+}
 
-    /// What the secondary loads look like from the primary. Each load reflects by the
+/// One transformer circuit: the shared values plus how the secondary is wired.
+#[derive(Debug, Clone, Copy)]
+pub struct TransformerNetwork {
+    pub input: TransformerInput,
+    pub mode: TransformerMode,
+}
+
+/// The transformer at one operating point.
+#[derive(Debug, Clone, Copy)]
+pub struct TransformerOperatingPoint {
+    /// Which wiring produced these numbers, so the results panel can label them.
+    pub mode: TransformerMode,
+    /// Voltage across the full secondary, RMS.
+    pub secondary_rms: f64,
+    /// Voltage across one loaded winding section: half the secondary when the tap is
+    /// used, the whole secondary when it is not.
+    pub load_rms: f64,
+    /// Current in one load.
+    pub current_rms: f64,
+    /// Apparent power delivered to all the secondary loads together.
+    pub total_va: f64,
+    /// Primary current, from VA in = VA out.
+    pub primary_current_rms: f64,
+    /// All the secondary loads seen from the primary, in ohms.
+    pub reflected_ohm: f64,
+}
+
+impl TransformerNetwork {
+    pub fn validate(&self) -> Result<(), String> {
+        self.input.validate()
+    }
+
+    /// Full secondary voltage, RMS.
+    pub fn secondary_rms(&self) -> f64 {
+        self.input.primary_rms / self.input.ratio
+    }
+
+    /// What the secondary load(s) look like from the primary. Each load reflects by the
     /// square of the turns between it and the primary: a half load (Ns/2 turns) as
-    /// Rh · (Np / (Ns/2))² = Rh · (2·ratio)², the full-winding load (Ns turns) as
-    /// Rf · ratio². The reflected loads sit in parallel across the primary, so they add
-    /// as conductances.
+    /// R · (Np / (Ns/2))² = R · (2·ratio)², a full-winding load (Ns turns) as
+    /// R · ratio². Two identically loaded halves sit in parallel at the primary.
     pub fn reflected_ohm(&self) -> f64 {
-        let n2 = self.ratio * self.ratio;
-        n2 / (1.0 / (2.0 * self.load_ohm) + 1.0 / self.load_full_ohm)
+        let n2 = self.input.ratio * self.input.ratio;
+        match self.mode {
+            TransformerMode::CentreTap => 2.0 * self.input.load_ohm * n2,
+            TransformerMode::Simple => self.input.load_ohm * n2,
+        }
     }
 
     /// |Z| the plot draws: the reflected load, the same at every frequency.
@@ -105,22 +141,22 @@ impl TransformerInput {
 
     pub fn operating_point(&self, _frequency_hz: f64) -> Result<TransformerOperatingPoint, String> {
         self.validate()?;
-        let secondary_rms = self.primary_rms / self.ratio;
-        let half_rms = secondary_rms / 2.0;
-        let half_current_rms = half_rms / self.load_ohm;
-        let full_current_rms = secondary_rms / self.load_full_ohm;
-        let half_va = half_rms * half_current_rms;
-        let full_va = secondary_rms * full_current_rms;
-        let total_va = 2.0 * half_va + full_va;
+        let secondary_rms = self.secondary_rms();
+        let (load_rms, loads) = match self.mode {
+            // The tap halves the winding; both halves are loaded identically.
+            TransformerMode::CentreTap => (secondary_rms / 2.0, 2.0),
+            // One load across the whole winding.
+            TransformerMode::Simple => (secondary_rms, 1.0),
+        };
+        let current_rms = load_rms / self.input.load_ohm;
+        let total_va = loads * load_rms * current_rms;
         Ok(TransformerOperatingPoint {
+            mode: self.mode,
             secondary_rms,
-            half_rms,
-            half_current_rms,
-            full_current_rms,
-            half_va,
-            full_va,
+            load_rms,
+            current_rms,
             total_va,
-            primary_current_rms: total_va / self.primary_rms.max(1e-12),
+            primary_current_rms: total_va / self.input.primary_rms.max(1e-12),
             reflected_ohm: self.reflected_ohm(),
         })
     }
@@ -132,74 +168,100 @@ mod tests {
 
     #[test]
     fn a_two_to_one_transformer_halves_the_voltage_and_again_per_half() {
-        let t = TransformerInput::default(); // 10 V, 2:1, 8 Ω
+        let t = TransformerNetwork {
+            input: TransformerInput::default(), // 10 V, 2:1, 8 Ω
+            mode: TransformerMode::CentreTap,
+        };
         let op = t.operating_point(1000.0).unwrap();
         assert!((op.secondary_rms - 5.0).abs() < 1e-12);
-        assert!((op.half_rms - 2.5).abs() < 1e-12);
+        assert!((op.load_rms - 2.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_simple_wiring_puts_the_full_secondary_across_the_load() {
+        let t = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::Simple,
+        };
+        let op = t.operating_point(1000.0).unwrap();
+        assert!((op.secondary_rms - 5.0).abs() < 1e-12);
+        assert!((op.load_rms - 5.0).abs() < 1e-12);
+        assert!((op.current_rms - 5.0 / 8.0).abs() < 1e-12);
+        assert!((op.total_va - 5.0 * (5.0 / 8.0)).abs() < 1e-12);
+        // VA in = VA out for an ideal transformer.
+        assert!((op.primary_current_rms * t.input.primary_rms - op.total_va).abs() < 1e-12);
     }
 
     #[test]
     fn currents_and_va_follow_from_the_half_voltages() {
-        let t = TransformerInput::default();
+        let t = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::CentreTap,
+        };
         let op = t.operating_point(1000.0).unwrap();
-        assert!((op.half_current_rms - 2.5 / 8.0).abs() < 1e-12);
-        assert!((op.full_current_rms - 5.0 / 16.0).abs() < 1e-12);
-        assert!((op.half_va - 2.5 * (2.5 / 8.0)).abs() < 1e-12);
-        assert!((op.full_va - 5.0 * (5.0 / 16.0)).abs() < 1e-12);
-        assert!((op.total_va - 2.0 * op.half_va - op.full_va).abs() < 1e-12);
+        assert!((op.current_rms - 2.5 / 8.0).abs() < 1e-12);
+        assert!((op.total_va - 2.0 * 2.5 * (2.5 / 8.0)).abs() < 1e-12);
         // VA in = VA out for an ideal transformer.
-        assert!((op.primary_current_rms * t.primary_rms - op.total_va).abs() < 1e-12);
+        assert!((op.primary_current_rms * t.input.primary_rms - op.total_va).abs() < 1e-12);
     }
 
     #[test]
     fn the_loads_reflect_by_the_square_of_their_own_turns() {
-        let t = TransformerInput::default();
         // Np/Ns_half = 2·ratio = 4, so each 8 Ω half reflects as 128 Ω and the pair of
-        // them as 64 Ω; the 16 Ω full-winding load reflects as 16 · ratio² = 64 Ω.
-        // In parallel: 32 Ω at the primary.
-        assert!((t.reflected_ohm() - 32.0).abs() < 1e-12);
-        // Power agrees with the reflection: Vp²/Zin = total VA.
-        let op = t.operating_point(1000.0).unwrap();
-        assert!((t.primary_rms * t.primary_rms / t.reflected_ohm() - op.total_va).abs() < 1e-9);
-        // Without the full-winding load this must reduce to the old R · 2·ratio².
-        let halves_only = TransformerInput {
-            load_full_ohm: f64::INFINITY,
-            ..TransformerInput::default()
+        // them as 64 Ω at the primary; the same 8 Ω across the whole winding reflects
+        // as 8 · ratio² = 32 Ω.
+        let tapped = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::CentreTap,
         };
-        assert!((halves_only.reflected_ohm() - 64.0).abs() < 1e-12);
+        assert!((tapped.reflected_ohm() - 64.0).abs() < 1e-12);
+        let simple = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::Simple,
+        };
+        assert!((simple.reflected_ohm() - 32.0).abs() < 1e-12);
+        // Power agrees with the reflection: Vp²/Zin = total VA, in both wirings.
+        for net in [tapped, simple] {
+            let op = net.operating_point(1000.0).unwrap();
+            assert!((net.input.primary_rms * net.input.primary_rms / net.reflected_ohm()
+                - op.total_va)
+                .abs()
+                < 1e-9);
+        }
     }
 
     #[test]
     fn the_plot_is_flat_because_an_ideal_transformer_has_no_frequency_response() {
-        let t = TransformerInput::default();
+        let t = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::CentreTap,
+        };
         assert!((t.magnitude(20.0) - t.magnitude(20_000.0)).abs() < 1e-12);
         assert_eq!(t.phase_deg(1000.0), 0.0);
     }
 
     #[test]
     fn bad_values_are_rejected() {
-        assert!(TransformerInput {
+        let bad = |input: TransformerInput| TransformerNetwork {
+            input,
+            mode: TransformerMode::Simple,
+        };
+        assert!(bad(TransformerInput {
             ratio: 0.0,
             ..TransformerInput::default()
-        }
+        })
         .operating_point(1000.0)
         .is_err());
-        assert!(TransformerInput {
+        assert!(bad(TransformerInput {
             load_ohm: -1.0,
             ..TransformerInput::default()
-        }
+        })
         .operating_point(1000.0)
         .is_err());
-        assert!(TransformerInput {
-            load_full_ohm: 0.0,
-            ..TransformerInput::default()
-        }
-        .operating_point(1000.0)
-        .is_err());
-        assert!(TransformerInput {
+        assert!(bad(TransformerInput {
             primary_rms: f64::NAN,
             ..TransformerInput::default()
-        }
+        })
         .operating_point(1000.0)
         .is_err());
     }

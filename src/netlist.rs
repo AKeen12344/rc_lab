@@ -9,7 +9,7 @@ use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
-use crate::model::transformer::TransformerInput;
+use crate::model::transformer::{TransformerInput, TransformerNetwork, TransformerMode};
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,22 +186,36 @@ pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
 /// transformer: the ratio comes from coupling real inductors with k = 1, whose inductances
 /// stand in for the turns (Ls_full = Lp / ratio²). The primary inductance is a fixture
 /// 10 H so the magnetising current stays small next to the reflected load over the sweep.
-pub fn transformer(i: &TransformerInput, plan: &Plan) -> String {
+pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
+    let i = &net.input;
+    // Fixture primary inductance, documented: an ideal coupling (K = 1) makes the
+    // exact value irrelevant to the voltages and currents.
     let lp = 10.0;
     let ls_full = lp / (i.ratio * i.ratio);
-    let ls_half = ls_full / 2.0;
     let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
-    // The tap is grounded, so each half swings either side of ground, 180° apart.
-    parts.extend([
-        format!("L2 Vout 0 {}", n(ls_half)),
-        format!("L3 0 N03 {}", n(ls_half)),
-        format!("K1 L1 L2 L3 1"),
-        // One half's load, across which Vout is plotted, and the load across the whole
-        // winding, from one end to the other.
-        format!("RL Vout 0 {}", n(i.load_ohm)),
-        format!("RLF Vout N03 {}", n(i.load_full_ohm)),
-    ]);
-    deck("Centre-tapped transformer", plan, i.primary_rms, parts)
+    match net.mode {
+        TransformerMode::CentreTap => {
+            let ls_half = ls_full / 2.0;
+            // The tap is grounded, so each half swings either side of ground, 180°
+            // apart.
+            parts.extend([
+                format!("L2 Vout 0 {}", n(ls_half)),
+                format!("L3 0 N03 {}", n(ls_half)),
+                format!("K1 L1 L2 L3 1"),
+                // One half's load, across which Vout is plotted.
+                format!("RL Vout 0 {}", n(i.load_ohm)),
+            ]);
+        }
+        TransformerMode::Simple => {
+            // One secondary winding, one end grounded, one load across it.
+            parts.extend([
+                format!("L2 Vout 0 {}", n(ls_full)),
+                format!("K1 L1 L2 1"),
+                format!("RL Vout 0 {}", n(i.load_ohm)),
+            ]);
+        }
+    }
+    deck("Transformer", plan, i.primary_rms, parts)
 }
 
 pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
@@ -564,19 +578,30 @@ mod tests {
     }
 
     #[test]
-    fn the_transformer_netlist_couples_three_coils_and_loads_one_half() {
+    fn the_transformer_netlists_couple_coils_and_load_the_secondary() {
         // The little solver above only knows R, C, L and V, so it cannot solve a coupled
         // deck; the shape is what matters here, and QSPICE does the physics.
-        let net = transformer(&TransformerInput::default(), &plan(Analysis::Ac));
-        assert!(net.contains("K1 L1 L2 L3 1"), "{net}");
-        assert!(net.contains(".plot v(Vout)"));
+        let net = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::CentreTap,
+        };
+        let deck = transformer(&net, &plan(Analysis::Ac));
+        assert!(deck.contains("K1 L1 L2 L3 1"), "{deck}");
+        assert!(deck.contains(".plot v(Vout)"));
         let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm));
-        assert!(net.contains(&load), "{net}");
-        let full = format!(
-            "RLF Vout N03 {}",
-            n(TransformerInput::default().load_full_ohm)
+        assert!(deck.contains(&load), "{deck}");
+
+        // The simple wiring couples two coils, not three.
+        let deck = transformer(
+            &TransformerNetwork {
+                mode: TransformerMode::Simple,
+                ..net
+            },
+            &plan(Analysis::Ac),
         );
-        assert!(net.contains(&full), "{net}");
+        assert!(deck.contains("K1 L1 L2 1"), "{deck}");
+        assert!(!deck.contains("L3"), "{deck}");
+        assert!(deck.contains(&load), "{deck}");
     }
 
     #[test]
