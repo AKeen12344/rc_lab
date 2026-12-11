@@ -32,7 +32,7 @@ impl Circuit for LcrPage {
         }),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             LcrInput::default().capacitance_f
-        })
+        }),
     ];
     const OUTPUTS: &'static [LcrOutput] = &LcrOutput::ALL;
 

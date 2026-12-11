@@ -24,7 +24,7 @@ impl Circuit for XcPage {
         FieldSpec::voltage("Voltage", || CapacitorInput::default().voltage_rms),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             CapacitorInput::default().capacitance_f
-        })
+        }),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 
