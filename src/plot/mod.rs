@@ -1089,13 +1089,15 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
                     dashed(fade(c.phase, 0.6)),
                 );
+                // On the tick-label side of the axis, in the dim tick color: it is
+                // an axis reading, not part of the dashed projection itself.
                 label(
                     &mut frame,
                     fmt_tick(im_op),
-                    Point::new(area.x + 6.0, y),
-                    c.phase,
+                    Point::new(area.x - 8.0, y),
+                    c.dim,
                     11.0,
-                    H::Left,
+                    H::Right,
                     V::Center,
                 );
             }
@@ -1114,15 +1116,16 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     dashed(fade(c.phase, 0.6)),
                 );
                 if im_lo <= 1e-12 {
-                    let inside_right = x < right - 60.0;
+                    // Below the axis, in the row the R tick labels live in, dim like
+                    // them — it is an axis reading, not part of the projection.
                     label(
                         &mut frame,
                         fmt_tick(re_op),
-                        Point::new(if inside_right { x + 6.0 } else { x - 6.0 }, bottom - 10.0),
-                        c.phase,
+                        Point::new(x, bottom + 6.0),
+                        c.dim,
                         11.0,
-                        if inside_right { H::Left } else { H::Right },
-                        V::Center,
+                        H::Center,
+                        V::Top,
                     );
                 }
             }
