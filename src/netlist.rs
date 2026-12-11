@@ -9,7 +9,7 @@ use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
-use crate::model::transformer::{TransformerInput, TransformerNetwork, TransformerMode};
+use crate::model::transformer::{TransformerMode, TransformerNetwork};
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,7 +201,7 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
             parts.extend([
                 format!("L2 Vout 0 {}", n(ls_half)),
                 format!("L3 0 N03 {}", n(ls_half)),
-                format!("K1 L1 L2 L3 1"),
+                "K1 L1 L2 L3 1".to_string(),
                 // One half's load, across which Vout is plotted.
                 format!("RL Vout 0 {}", n(i.load_ohm)),
             ]);
@@ -210,7 +210,7 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
             // One secondary winding, one end grounded, one load across it.
             parts.extend([
                 format!("L2 Vout 0 {}", n(ls_full)),
-                format!("K1 L1 L2 1"),
+                "K1 L1 L2 1".to_string(),
                 format!("RL Vout 0 {}", n(i.load_ohm)),
             ]);
         }
@@ -273,6 +273,7 @@ pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::transformer::TransformerInput;
     use std::collections::HashMap;
     use std::ops::{Add, Div, Mul, Sub};
 
@@ -538,7 +539,10 @@ mod tests {
                 let z = solve(&net, hz);
                 let amps = z.0.hypot(z.1) / SENSE_OHM;
                 let want = c.operating_point(hz).unwrap().current_rms;
-                assert!((amps / want - 1.0).abs() < 1e-3, "{topology} {hz} Hz\n{net}");
+                assert!(
+                    (amps / want - 1.0).abs() < 1e-3,
+                    "{topology} {hz} Hz\n{net}"
+                );
                 // Current leads the source by 90° in a capacitor network.
                 assert!(
                     (z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.5,
@@ -565,7 +569,10 @@ mod tests {
                 if l.reactance_ohm(hz) > 100.0 * SENSE_OHM {
                     let amps = z.0.hypot(z.1) / SENSE_OHM;
                     let want = l.operating_point(hz).unwrap().current_rms;
-                    assert!((amps / want - 1.0).abs() < 1e-3, "{topology} {hz} Hz\n{net}");
+                    assert!(
+                        (amps / want - 1.0).abs() < 1e-3,
+                        "{topology} {hz} Hz\n{net}"
+                    );
                     // Current lags the source by 90° in an inductor network.
                     let lag = -z.1.atan2(z.0).to_degrees();
                     assert!(

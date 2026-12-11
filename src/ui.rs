@@ -2,8 +2,8 @@
 //! circuit and nothing about the application's own `M` type: every widget is generic
 //! over the message `M` its caller wants back.
 use crate::model::units::VoltageKind;
-use crate::practice::si;
 use crate::plot::{BodePlot, Model, PlotEvent, PlotView};
+use crate::practice::si;
 use crate::schematic::Schematic;
 use iced::{
     widget::{

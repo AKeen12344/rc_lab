@@ -5,8 +5,8 @@
 use super::*;
 use crate::model::combo::{CapacitorNetwork, ComboInput, Topology};
 use crate::model::units::format_prefixed;
-use crate::pages::caps_page::CapsPage;
 use crate::pages::calc_page::Circuit;
+use crate::pages::caps_page::CapsPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
@@ -102,8 +102,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let here = at(f0);
     let equivalent_hint = match net.topology {
-        Topology::Series => "Series: 1/Ceq = 1/C1 + 1/C2 + 1/C3, so Ceq is smaller than the \
-             smallest part.",
+        Topology::Series => {
+            "Series: 1/Ceq = 1/C1 + 1/C2 + 1/C3, so Ceq is smaller than the \
+             smallest part."
+        }
         Topology::Parallel => "Parallel: Ceq = C1 + C2 + C3.",
         Topology::SeriesParallel => "The pair first: Cpair = C1·C2/(C1+C2); Ceq = Cpair + C3.",
     };
@@ -121,10 +123,14 @@ pub fn sheet(s: &Setup) -> Worksheet {
     // Voltage sharing only teaches something when the parts do not all see the same thing.
     if net.topology != Topology::Parallel {
         let sharing_hint = match net.topology {
-            Topology::Series => "Series capacitors share in inverse proportion to C: the \
-                 smallest drops the most. V Ci = Vin · Ceq/Ci.",
-            _ => "The pair is alone in its branch, so it sees Vin and splits it by charge: \
-                 V Ci = Vin · Cpair/Ci. C3 sees all of Vin.",
+            Topology::Series => {
+                "Series capacitors share in inverse proportion to C: the \
+                 smallest drops the most. V Ci = Vin · Ceq/Ci."
+            }
+            _ => {
+                "The pair is alone in its branch, so it sees Vin and splits it by charge: \
+                 V Ci = Vin · Cpair/Ci. C3 sees all of Vin."
+            }
         };
         ws.rows(
             "VOLTAGE SHARING",
@@ -213,7 +219,11 @@ mod tests {
                 topology: s.network.topology,
             }
             .equivalent();
-            assert!((eq / s.target_f - 1.0).abs() < 1e-9, "{eq} vs {}", s.target_f);
+            assert!(
+                (eq / s.target_f - 1.0).abs() < 1e-9,
+                "{eq} vs {}",
+                s.target_f
+            );
         }
     }
 
@@ -234,7 +244,10 @@ mod tests {
                 assert!((v - s.network.input.voltage_rms).abs() < 1e-6);
             }
             if s.network.topology == Topology::SeriesParallel {
-                let pair: f64 = ["V C1", "V C2"].iter().filter_map(|l| ws.answer_of(l)).sum();
+                let pair: f64 = ["V C1", "V C2"]
+                    .iter()
+                    .filter_map(|l| ws.answer_of(l))
+                    .sum();
                 assert!((pair - s.network.input.voltage_rms).abs() < 1e-6);
                 assert!((ws.answer_of("V C3").unwrap() - s.network.input.voltage_rms).abs() < 1e-6);
             }

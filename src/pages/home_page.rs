@@ -141,9 +141,13 @@ fn menu_page(
         .padding(6)
         .style(button::text)
         .on_press(Message::Back);
-    let header = row![back_button, text(breadcrumb).size(18), Space::new().width(Fill)]
-        .spacing(12)
-        .align_y(Alignment::Center);
+    let header = row![
+        back_button,
+        text(breadcrumb).size(18),
+        Space::new().width(Fill)
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center);
 
     let content = column![
         header,

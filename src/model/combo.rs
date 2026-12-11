@@ -87,7 +87,6 @@ impl ComboInput {
         }
         Ok(())
     }
-
 }
 
 /// How a series chain divides the source voltage across its parts. The two kinds share the
@@ -217,9 +216,13 @@ impl CapacitorNetwork {
 
     pub fn operating_point(&self, frequency_hz: f64) -> Result<ComboOperatingPoint, String> {
         let part_volts = self.part_volts_rms();
-        operating_point(&self.input, frequency_hz, self.equivalent(), part_volts, |f| {
-            self.reactance_ohm(f)
-        })
+        operating_point(
+            &self.input,
+            frequency_hz,
+            self.equivalent(),
+            part_volts,
+            |f| self.reactance_ohm(f),
+        )
     }
 }
 
@@ -299,9 +302,13 @@ impl InductorNetwork {
 
     pub fn operating_point(&self, frequency_hz: f64) -> Result<ComboOperatingPoint, String> {
         let part_volts = self.part_volts_rms();
-        operating_point(&self.input, frequency_hz, self.equivalent(), part_volts, |f| {
-            self.reactance_ohm(f)
-        })
+        operating_point(
+            &self.input,
+            frequency_hz,
+            self.equivalent(),
+            part_volts,
+            |f| self.reactance_ohm(f),
+        )
     }
 }
 
@@ -416,7 +423,10 @@ mod tests {
             topology: Topology::Parallel,
         };
         let op = c.operating_point(1000.0).unwrap();
-        assert!(op.part_volts_rms.into_iter().all(|v| (v - 10.0).abs() < 1e-12));
+        assert!(op
+            .part_volts_rms
+            .into_iter()
+            .all(|v| (v - 10.0).abs() < 1e-12));
     }
 
     #[test]

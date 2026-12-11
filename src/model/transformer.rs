@@ -223,10 +223,11 @@ mod tests {
         // Power agrees with the reflection: Vp²/Zin = total VA, in both wirings.
         for net in [tapped, simple] {
             let op = net.operating_point(1000.0).unwrap();
-            assert!((net.input.primary_rms * net.input.primary_rms / net.reflected_ohm()
-                - op.total_va)
-                .abs()
-                < 1e-9);
+            assert!(
+                (net.input.primary_rms * net.input.primary_rms / net.reflected_ohm() - op.total_va)
+                    .abs()
+                    < 1e-9
+            );
         }
     }
 

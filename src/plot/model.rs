@@ -31,7 +31,10 @@ impl Model {
     /// Title of the left axis.
     pub(super) fn y_title(self) -> &'static str {
         match self {
-            Model::Xc(_) | Model::Xl(_) | Model::CapCombo(_) | Model::IndCombo(_)
+            Model::Xc(_)
+            | Model::Xl(_)
+            | Model::CapCombo(_)
+            | Model::IndCombo(_)
             | Model::Transformer(_) => "|Z| (dBΩ)",
             _ => "Gain (dB)",
         }
@@ -40,7 +43,10 @@ impl Model {
     /// Unit written after the left-axis value in labels and the hover readout.
     pub(super) fn y_unit(self) -> &'static str {
         match self {
-            Model::Xc(_) | Model::Xl(_) | Model::CapCombo(_) | Model::IndCombo(_)
+            Model::Xc(_)
+            | Model::Xl(_)
+            | Model::CapCombo(_)
+            | Model::IndCombo(_)
             | Model::Transformer(_) => "dBΩ",
             _ => "dB",
         }
@@ -202,9 +208,7 @@ impl Model {
                 (hi - 80.0, hi)
             }
             // 0.1 Ω to 1 MΩ.
-            Model::Xc(_) | Model::Xl(_) | Model::CapCombo(_) | Model::IndCombo(_) => {
-                (-20.0, 120.0)
-            }
+            Model::Xc(_) | Model::Xl(_) | Model::CapCombo(_) | Model::IndCombo(_) => (-20.0, 120.0),
             // A reflected resistance sits somewhere between a short and an open; a wide,
             // fixed window keeps the flat line readable without zoom logic of its own.
             Model::Transformer(_) => (-20.0, 80.0),

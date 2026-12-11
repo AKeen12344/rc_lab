@@ -27,14 +27,18 @@ impl Circuit for TransformerPage {
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Primary voltage", || TransformerInput::default().primary_rms),
+        FieldSpec::voltage("Primary voltage", || {
+            TransformerInput::default().primary_rms
+        }),
         // Both move the flat |Z| line, so both count as curve fields.
         FieldSpec::new("ratio", "Turns ratio", "Turns ratio Np:Ns", || {
             TransformerInput::default().ratio
         }),
         // Per half when the tap is used, across the whole secondary when it is not;
         // the wiring's drawing and results say which.
-        FieldSpec::new("load", "Load", "Load (Ω)", || TransformerInput::default().load_ohm),
+        FieldSpec::new("load", "Load", "Load (Ω)", || {
+            TransformerInput::default().load_ohm
+        }),
     ];
     const OUTPUTS: &'static [TransformerMode] = &TransformerMode::ALL;
 
@@ -96,22 +100,16 @@ impl Circuit for TransformerPage {
                 .push(text(format!("Vs (full): {}", si(op.secondary_rms, "V RMS"))).size(12))
                 .push(text(format!("Vs (per half): {}", si(op.load_rms, "V RMS"))).size(12))
                 .push(text(format!("I (per half): {}", si(op.current_rms, "A"))).size(12))
-                .push(
-                    text(format!("VA (per half): {}", si(op.total_va / 2.0, "VA"))).size(12),
-                )
+                .push(text(format!("VA (per half): {}", si(op.total_va / 2.0, "VA"))).size(12))
                 .push(text(format!("VA (total): {}", si(op.total_va, "VA"))).size(12))
                 .push(text(format!("I primary: {}", si(op.primary_current_rms, "A"))).size(12))
-                .push(
-                    text(format!("Reflected load: {}", si(op.reflected_ohm, "Ω"))).size(12),
-                ),
+                .push(text(format!("Reflected load: {}", si(op.reflected_ohm, "Ω"))).size(12)),
             TransformerMode::Simple => lines
                 .push(text(format!("Vs: {}", si(op.secondary_rms, "V RMS"))).size(12))
                 .push(text(format!("I: {}", si(op.current_rms, "A"))).size(12))
                 .push(text(format!("VA: {}", si(op.total_va, "VA"))).size(12))
                 .push(text(format!("I primary: {}", si(op.primary_current_rms, "A"))).size(12))
-                .push(
-                    text(format!("Reflected load: {}", si(op.reflected_ohm, "Ω"))).size(12),
-                ),
+                .push(text(format!("Reflected load: {}", si(op.reflected_ohm, "Ω"))).size(12)),
         }
     }
 }

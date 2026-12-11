@@ -108,10 +108,14 @@ pub fn sheet(s: &Setup) -> Worksheet {
     let here = at(f0);
     let equivalent_hint = match net.topology {
         Topology::Series => "Series: Leq = L1 + L2 + L3.",
-        Topology::Parallel => "Parallel: 1/Leq = 1/L1 + 1/L2 + 1/L3, so Leq is smaller than \
-             the smallest part.",
-        Topology::SeriesParallel => "The pair first: Lpair = L1 + L2; then Leq is Lpair in \
-             parallel with L3.",
+        Topology::Parallel => {
+            "Parallel: 1/Leq = 1/L1 + 1/L2 + 1/L3, so Leq is smaller than \
+             the smallest part."
+        }
+        Topology::SeriesParallel => {
+            "The pair first: Lpair = L1 + L2; then Leq is Lpair in \
+             parallel with L3."
+        }
     };
     ws.rows(
         format!("AT f0 = {}", si(f0, "Hz")),
@@ -127,10 +131,14 @@ pub fn sheet(s: &Setup) -> Worksheet {
     // Voltage sharing only teaches something when the parts do not all see the same thing.
     if net.topology != Topology::Parallel {
         let sharing_hint = match net.topology {
-            Topology::Series => "Series inductors share in proportion to L: the biggest coil \
-                 drops the most. V Li = Vin · Li/Leq.",
-            _ => "The pair is alone in its branch, so it sees Vin and splits it in \
-                 proportion to L. L3 sees all of Vin.",
+            Topology::Series => {
+                "Series inductors share in proportion to L: the biggest coil \
+                 drops the most. V Li = Vin · Li/Leq."
+            }
+            _ => {
+                "The pair is alone in its branch, so it sees Vin and splits it in \
+                 proportion to L. L3 sees all of Vin."
+            }
         };
         ws.rows(
             "VOLTAGE SHARING",
@@ -222,7 +230,11 @@ mod tests {
                 topology: s.network.topology,
             }
             .equivalent();
-            assert!((eq / s.target_h - 1.0).abs() < 1e-9, "{eq} vs {}", s.target_h);
+            assert!(
+                (eq / s.target_h - 1.0).abs() < 1e-9,
+                "{eq} vs {}",
+                s.target_h
+            );
         }
     }
 
@@ -243,7 +255,10 @@ mod tests {
                 assert!((v - s.network.input.voltage_rms).abs() < 1e-6);
             }
             if s.network.topology == Topology::SeriesParallel {
-                let pair: f64 = ["V L1", "V L2"].iter().filter_map(|l| ws.answer_of(l)).sum();
+                let pair: f64 = ["V L1", "V L2"]
+                    .iter()
+                    .filter_map(|l| ws.answer_of(l))
+                    .sum();
                 assert!((pair - s.network.input.voltage_rms).abs() < 1e-6);
                 assert!((ws.answer_of("V L3").unwrap() - s.network.input.voltage_rms).abs() < 1e-6);
             }

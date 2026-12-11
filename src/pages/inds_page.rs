@@ -24,21 +24,27 @@ impl Circuit for IndsPage {
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
         FieldSpec::voltage("Voltage", || ComboInput::default().voltage_rms),
-        FieldSpec::new("l1", "L1", "L1 (H)", || ComboInput {
-            part1: 1.0e-3,
-            ..ComboInput::default()
-        }
-        .part1),
-        FieldSpec::new("l2", "L2", "L2 (H)", || ComboInput {
-            part2: 2.2e-3,
-            ..ComboInput::default()
-        }
-        .part2),
-        FieldSpec::new("l3", "L3", "L3 (H)", || ComboInput {
-            part3: 4.7e-3,
-            ..ComboInput::default()
-        }
-        .part3),
+        FieldSpec::new("l1", "L1", "L1 (H)", || {
+            ComboInput {
+                part1: 1.0e-3,
+                ..ComboInput::default()
+            }
+            .part1
+        }),
+        FieldSpec::new("l2", "L2", "L2 (H)", || {
+            ComboInput {
+                part2: 2.2e-3,
+                ..ComboInput::default()
+            }
+            .part2
+        }),
+        FieldSpec::new("l3", "L3", "L3 (H)", || {
+            ComboInput {
+                part3: 4.7e-3,
+                ..ComboInput::default()
+            }
+            .part3
+        }),
     ];
     const OUTPUTS: &'static [Topology] = &Topology::ALL;
 

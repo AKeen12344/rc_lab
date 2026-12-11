@@ -112,9 +112,11 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     ws.rows(
         "PRIMARY SIDE",
-        Some("An ideal transformer conserves VA: I primary = VA total / Vp. Each load \
+        Some(
+            "An ideal transformer conserves VA: I primary = VA total / Vp. Each load \
               reflects by the square of the turns in front of it — a half by (2·ratio)², \
-              the full winding by ratio² — and two identical halves add in parallel."),
+              the full winding by ratio² — and two identical halves add in parallel.",
+        ),
         [
             Question::amps("I primary", op.primary_current_rms),
             Question::ohms("Zin", op.reflected_ohm),
@@ -126,8 +128,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
     let r_for_1a = op.load_rms / 1.0;
     ws.rows(
         "DESIGN",
-        Some("Ratio for a target: Np/Ns = Vp / Vs. Load for a target current: \
-              R = V load / I."),
+        Some(
+            "Ratio for a target: Np/Ns = Vp / Vs. Load for a target current: \
+              R = V load / I.",
+        ),
         [
             Question::ratio("Ratio", input.primary_rms / s.target_rms),
             Question::ohms("R for 1A", r_for_1a),
@@ -178,7 +182,8 @@ mod tests {
                 s.network.input.load_ohm,
             );
             let vs = ws.answer_of("Vs full").unwrap_or_else(|| {
-                ws.answer_of("Vs").expect("every sheet names its secondary voltage")
+                ws.answer_of("Vs")
+                    .expect("every sheet names its secondary voltage")
             });
             assert!((vs * n - vp).abs() < 1e-9);
             let loads = if s.network.mode == TransformerMode::CentreTap {
@@ -186,7 +191,9 @@ mod tests {
             } else {
                 1.0
             };
-            let i = ws.answer_of("I half").unwrap_or_else(|| ws.answer_of("I").unwrap());
+            let i = ws
+                .answer_of("I half")
+                .unwrap_or_else(|| ws.answer_of("I").unwrap());
             assert!(
                 (i * r - vs / loads).abs() < 1e-9,
                 "current times load gives the per-load voltage"

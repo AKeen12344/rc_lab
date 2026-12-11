@@ -2,9 +2,9 @@
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
 use crate::model::coupled::{reference, CoupledInput, CoupledOperatingPoint};
 use crate::model::units::VoltageKind;
-use crate::practice::si;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
+use crate::practice::si;
 use crate::ui::push_vout_lines;
 use iced::widget::{text, Column, Space};
 
@@ -29,10 +29,7 @@ impl Circuit for CoupledPage {
             CoupledInput::default().r1_ohm
         })
         .group(AC),
-        FieldSpec::new("c1", "C1", "C1 coupling", || {
-            CoupledInput::default().c1_f
-        })
-        .group(AC),
+        FieldSpec::new("c1", "C1", "C1 coupling", || CoupledInput::default().c1_f).group(AC),
         FieldSpec::new("r2", "R2", "R2 series (Ω)", || {
             CoupledInput::default().r2_ohm
         })
@@ -54,10 +51,7 @@ impl Circuit for CoupledPage {
             CoupledInput::default().r4_ohm
         })
         .group(DC),
-        FieldSpec::new("c2", "C2", "C2 shunt", || {
-            CoupledInput::default().c2_f
-        })
-        .group(DC),
+        FieldSpec::new("c2", "C2", "C2 shunt", || CoupledInput::default().c2_f).group(DC),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 
@@ -111,11 +105,7 @@ impl Circuit for CoupledPage {
         let lines = lines
             .push(text(format!("Vout DC: {}", si(op.vout_dc, "V"))).size(12))
             .push(text(format!("R5 current: {}", si(op.r5_current_a, "A"))).size(12))
-            .push(text(format!(
-                "C1 holds {} DC (+ toward R2)",
-                si(op.c1_dc_v, "V")
-            ))
-            .size(12))
+            .push(text(format!("C1 holds {} DC (+ toward R2)", si(op.c1_dc_v, "V"))).size(12))
             .push(Space::new().height(6))
             .push(text("AC RESPONSE").size(13))
             .push(text(format!("Rp = R5 ∥ (R3+R4): {}", si(op.rp_ohm, "Ω"))).size(12))
@@ -127,12 +117,18 @@ impl Circuit for CoupledPage {
                 .size(12),
             )
             .push(
-                text(format!("High-pass corner (C1): {}", si(op.high_pass_hz, "Hz")))
-                    .size(12),
+                text(format!(
+                    "High-pass corner (C1): {}",
+                    si(op.high_pass_hz, "Hz")
+                ))
+                .size(12),
             )
             .push(
-                text(format!("Low-pass corner (C2): {}", si(op.low_pass_hz, "Hz")))
-                    .size(12),
+                text(format!(
+                    "Low-pass corner (C2): {}",
+                    si(op.low_pass_hz, "Hz")
+                ))
+                .size(12),
             )
             .push(text(format!("C2 holds {} DC", si(op.c2_dc_v, "V"))).size(12))
             .push(match (op.zero_hz, op.shelf_gain_db) {

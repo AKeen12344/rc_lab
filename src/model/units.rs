@@ -449,17 +449,7 @@ mod tests {
     #[test]
     fn prefixed_formatting_round_trips_through_parse_si() {
         for v in [
-            22.6e-9,
-            4.7e-6,
-            1.0e-7,
-            0.123456,
-            0.1,
-            1.0,
-            1000.0,
-            1.0e6,
-            2.262742,
-            1.5e-12,
-            3.3e9,
+            22.6e-9, 4.7e-6, 1.0e-7, 0.123456, 0.1, 1.0, 1000.0, 1.0e6, 2.262742, 1.5e-12, 3.3e9,
         ] {
             let text = format_prefixed(v);
             let back = parse_si(&text)
