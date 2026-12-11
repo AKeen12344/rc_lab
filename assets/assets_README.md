@@ -12,7 +12,7 @@ assets/
 
 A **layout** (JSON) says which parts to use, where to put them, how to wire them and what
 text to write. A **component** (SVG) is the artwork for one part. The program reads the
-layout, loads the parts it names, and builds one SVG in the current theme's colours.
+layout, loads the parts it names, and builds one SVG in the current theme's colors.
 
 `src/schematic.rs` does the assembly. `schematic\_tool.py` repeats the same steps so you can
 edit and preview without building the program (see [The editing tool](#the-editing-tool)).
@@ -68,21 +68,21 @@ with **y increasing downwards**. Every object rejects keys it does not know, so 
 |-|-|-|
 |`id`|yes|Unique name, used by wires (`"r.left"`).|
 |`file`|yes|SVG file name, looked up in `components/`, then in `schematics/`.|
-|`at`|yes|`\[x, y]` of the part's **centre** on the canvas.|
+|`at`|yes|`\[x, y]` of the part's **center** on the canvas.|
 |`rotate`|no (0)|Clockwise degrees. Use multiples of 90.|
 |`scale`|no (1)|Size multiplier, greater than zero.|
 |`pin\_inset`|no|Overrides the layout's `pin\_inset` for this part.|
-|`texts`|no|Text placed **relative to the part's centre**.|
+|`texts`|no|Text placed **relative to the part's center**.|
 
 ### `texts` (in a component, or at the top level)
 
 |Key|Required|Meaning|
 |-|-|-|
-|`at`|yes|`\[x, y]`. Absolute at the top level, an offset from the part's centre inside a component. `y` is the text baseline.|
+|`at`|yes|`\[x, y]`. Absolute at the top level, an offset from the part's center inside a component. `y` is the text baseline.|
 |`text`|yes|The words. `{name}` is replaced by a value from the page; see [Placeholders](#placeholders).|
 |`size`|no (14)|Font size.|
 |`anchor`|no (`middle`)|`start`, `middle` or `end`: which part of the text sits at `x`.|
-|`role`|no (`text`)|`text` (normal), `dim` (65% opacity) or `accent` (the theme's highlight colour).|
+|`role`|no (`text`)|`text` (normal), `dim` (65% opacity) or `accent` (the theme's highlight color).|
 
 Text is never rotated, even inside a rotated component.
 
@@ -124,11 +124,11 @@ If you draw every part so its leads touch the viewBox edge, you never need `pin\
 
 * The root `<svg>` needs a `viewBox` (or `width` and `height`). That box is the part's size.
 Keep it tight around the part, and put the leads' ends on the middle of the edges.
-* **Colours follow the theme.** `currentColor`, black and near-black (`#000` up to about
-`#505050`) become the theme's text colour. White and near-white (`#f0f0f0` and up) become
-the theme's background colour, which is useful for knock-out fills. Every other colour is
+* **Colors follow the theme.** `currentColor`, black and near-black (`#000` up to about
+`#505050`) become the theme's text color. White and near-white (`#f0f0f0` and up) become
+the theme's background color, which is useful for knock-out fills. Every other color is
 left as drawn, so it does not change between light and dark themes.
-* Every part is drawn inside a group whose `fill` is the text colour. **A shape with no
+* Every part is drawn inside a group whose `fill` is the text color. **A shape with no
 `fill` attribute is filled solid.** Give outlines `fill="none"` (or `fill:none` in the CSS).
 * `<style>` blocks are fine. Each part's CSS is scoped to that part, so
 `circle { fill: none }` cannot leak onto wires or onto other parts.
@@ -171,7 +171,7 @@ machines) and opens your browser. Press Ctrl+C in the terminal to stop it.
 * **Left:** the layout's JSON. The drawing on the right updates as you type, before you save.
 **Save** (or Ctrl+S) writes the file. Invalid JSON is refused, so a half-typed edit never
 overwrites a good file.
-* **Right:** the drawing, in any of the 22 themes, using the exact colours the program gets.
+* **Right:** the drawing, in any of the 22 themes, using the exact colors the program gets.
 If the JSON has errors the last good drawing stays and the problems are listed under the
 editor.
 * **Placeholder boxes** above the drawing hold sample values (for example `resistance`).
@@ -194,7 +194,7 @@ code is 1 if any layout has an error, so it can run before a commit.
 ### `render`
 
 Writes one layout to a plain SVG file, using sample values. `--theme "Name"` picks the
-colours, `--value name=text` overrides a placeholder (repeatable), and `--overlay` adds the
+colors, `--value name=text` overrides a placeholder (repeatable), and `--overlay` adds the
 grid and pins.
 
 ### Folders and options
@@ -214,7 +214,7 @@ file or the key. `check` shows all of them.
 3. **A literal `{name}` on screen.** The page does not supply that placeholder. Check the
 spelling against the table above.
 4. **Wires stop short of a part's lead.** Set `pin\_inset` (see [Pins](#pins)).
-5. **A part is black on black, or white on white.** Its colours were not near-black or
-near-white, so they were not recoloured. Use `currentColor`.
+5. **A part is black on black, or white on white.** Its colors were not near-black or
+near-white, so they were not recolored. Use `currentColor`.
 6. **A shape is a solid blob.** It needs `fill="none"`.
 

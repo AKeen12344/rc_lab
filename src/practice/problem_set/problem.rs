@@ -74,8 +74,8 @@ impl Problem {
         }
     }
 
-    /// The worksheet to work through. Colour-code problems are not worksheets (they pick
-    /// colours), so they have none.
+    /// The worksheet to work through. Color-code problems are not worksheets (they pick
+    /// colors), so they have none.
     pub fn worksheet(&self) -> Option<Worksheet> {
         match self {
             Self::Rc(s) => Some(rc_problem::sheet(s)),
@@ -212,11 +212,11 @@ pub(super) fn color_lines(p: &color_problem::Problem) -> Vec<Line> {
         })
         .collect();
     let names = ["Band 1", "Band 2", "Band 3 (×)", "Band 4 (tol.)"];
-    for (name, colour) in names.iter().zip(p.choose.as_array()) {
+    for (name, color) in names.iter().zip(p.choose.as_array()) {
         lines.push(Line {
             section: "CHOOSE THE BANDS".into(),
             item: (*name).into(),
-            kind: Kind::Band(colour),
+            kind: Kind::Band(color),
         });
     }
     lines

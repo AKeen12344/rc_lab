@@ -15,7 +15,7 @@ opens in Excel, Numbers, Google Sheets or Notepad.
 
 A student can fill in the **Your answer** column in Excel, save, and open the file in the program
 to see it graded. Answers follow the same rules as the boxes: numbers with SI prefixes
-(`4.7k`, `100n`), in base units when bare, and colours by name for the colour-code bands.
+(`4.7k`, `100n`), in base units when bare, and colors by name for the color-code bands.
 
 ## The columns
 
@@ -48,12 +48,12 @@ Names are matched loosely too (`R`, `Resistance`; `Vin`, `Vin (RMS)`; `f`, `Freq
 | RL | Filter, R, L, Rw, Vin (RMS), Frequency, Grid |
 | LCR | Filter (Band-pass, Low-pass, High-pass or Band-stop), R, L, Rw, C, Vin (RMS), Frequency, Grid |
 | AC+DC | V2 (DC), Vin (RMS), R1, R2, R3, R4, R5, C1, C2, Frequency, Grid |
-| Color code | Resistor A bands (four colours, such as `Yellow Violet Red Gold`), Resistor B value, Resistor B tolerance (%) |
+| Color code | Resistor A bands (four colors, such as `Yellow Violet Red Gold`), Resistor B value, Resistor B tolerance (%) |
 
 * **Frequency** is the one used by the "AT f" questions.
 * **Grid** is `octaves` or `decades`, and is optional (octaves).
 * RL needs a winding resistance Rw above zero for a high-pass; the questions ask for the DC gain.
-* A colour-code value is shown in four bands, which hold two digits. A third digit is rounded, and
+* A color-code value is shown in four bands, which hold two digits. A third digit is rounded, and
   the program says so. Tolerance must be one of 0.05, 0.1, 0.25, 0.5, 1, 2, 5 or 10.
 
 ## Smallest useful file

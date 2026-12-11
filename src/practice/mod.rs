@@ -693,7 +693,7 @@ mod tests {
     }
 
     #[test]
-    fn colour_code_answers_are_read_exactly() {
+    fn color_code_answers_are_read_exactly() {
         let r = Question::exact_ohms("", 4465.0);
         assert_eq!(r.grade("4.465k"), Verdict::Correct);
         assert_eq!(r.grade("4.47k"), Verdict::Correct); // a rounded reading is fine

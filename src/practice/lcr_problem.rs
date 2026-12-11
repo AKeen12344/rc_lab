@@ -7,7 +7,7 @@ use crate::model::units::format_value;
 use crate::pages::calc_page::Circuit;
 use crate::pages::lcr_page::LcrPage;
 
-/// Q worth practising: low enough to see a broad peak, high enough to see a sharp one.
+/// Q worth practicing: low enough to see a broad peak, high enough to see a sharp one.
 const Q_RANGE: RangeInclusive<f64> = 0.5..=15.0;
 
 #[derive(Debug, Clone, Copy)]

@@ -42,7 +42,7 @@ The schematic drawings are assembled from the artwork and JSON layouts in `asset
 ## Features
 
 - Landing page with Practice, Quiz and Calculate navigation.
-- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, and the resistor colour code.
+- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, and the resistor color code.
 - RC calculator: frequency (Hz), input voltage (V RMS), resistance (Ω) and capacitance (µF) in; cutoff frequency, gain (linear and dB), phase and output voltage out.
 - Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset).
 - Practice pages with generated, graded questions, and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).

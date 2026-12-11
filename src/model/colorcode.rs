@@ -1,4 +1,4 @@
-//! The four-band resistor colour code. Pure logic: no Iced.
+//! The four-band resistor color code. Pure logic: no Iced.
 //!
 //! Band 1 and band 2 are digits, band 3 is the multiplier (a power of ten), band 4 is the
 //! tolerance. Any two-digit value works, not just the standard E-series.
@@ -14,7 +14,7 @@ pub enum BandColor {
     Green,
     Blue,
     Violet,
-    Grey,
+    Gray,
     White,
     Gold,
     Silver,
@@ -24,20 +24,20 @@ use BandColor::*;
 
 impl BandColor {
     pub const ALL: [BandColor; 12] = [
-        Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White, Gold, Silver,
+        Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Gray, White, Gold, Silver,
     ];
     /// Band 2: any digit.
     pub const DIGITS: &'static [BandColor] = &[
-        Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White,
+        Black, Brown, Red, Orange, Yellow, Green, Blue, Violet, Gray, White,
     ];
     /// Band 1: a leading zero is not a digit.
     pub const FIRST_DIGITS: &'static [BandColor] =
-        &[Brown, Red, Orange, Yellow, Green, Blue, Violet, Grey, White];
-    /// Band 3: every colour is a multiplier.
+        &[Brown, Red, Orange, Yellow, Green, Blue, Violet, Gray, White];
+    /// Band 3: every color is a multiplier.
     pub const MULTIPLIERS: &'static [BandColor] = &Self::ALL;
-    /// Band 4: the colours that carry a tolerance.
+    /// Band 4: the colors that carry a tolerance.
     pub const TOLERANCES: &'static [BandColor] =
-        &[Gold, Silver, Brown, Red, Green, Blue, Violet, Grey];
+        &[Gold, Silver, Brown, Red, Green, Blue, Violet, Gray];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -49,18 +49,18 @@ impl BandColor {
             Green => "Green",
             Blue => "Blue",
             Violet => "Violet",
-            Grey => "Grey",
+            Gray => "Gray",
             White => "White",
             Gold => "Gold",
             Silver => "Silver",
         }
     }
 
-    /// A colour by name, in any case; "gray" is accepted for grey.
+    /// A color by name, in any case; the UK spelling "grey" is accepted for gray.
     pub fn from_name(text: &str) -> Option<Self> {
         let t = text.trim();
-        if t.eq_ignore_ascii_case("gray") {
-            return Some(Grey);
+        if t.eq_ignore_ascii_case("grey") {
+            return Some(Gray);
         }
         Self::ALL
             .iter()
@@ -68,7 +68,7 @@ impl BandColor {
             .find(|c| c.name().eq_ignore_ascii_case(t))
     }
 
-    /// The digit this colour stands for, if it is one of the ten digit colours.
+    /// The digit this color stands for, if it is one of the ten digit colors.
     pub fn digit(self) -> Option<u8> {
         Self::DIGITS
             .iter()
@@ -80,12 +80,12 @@ impl BandColor {
         Self::DIGITS.get(d as usize).copied()
     }
 
-    /// The power of ten this colour multiplies by: black ×1 ... white ×10⁹, gold ×0.1, silver ×0.01.
+    /// The power of ten this color multiplies by: black ×1 ... white ×10⁹, gold ×0.1, silver ×0.01.
     pub fn multiplier_exponent(self) -> i32 {
         match self {
             Gold => -1,
             Silver => -2,
-            digit => digit.digit().expect("every other colour is a digit") as i32,
+            digit => digit.digit().expect("every other color is a digit") as i32,
         }
     }
 
@@ -98,7 +98,7 @@ impl BandColor {
         }
     }
 
-    /// ± percent, for the colours that can be a tolerance band.
+    /// ± percent, for the colors that can be a tolerance band.
     pub fn tolerance_percent(self) -> Option<f64> {
         match self {
             Gold => Some(5.0),
@@ -108,7 +108,7 @@ impl BandColor {
             Green => Some(0.5),
             Blue => Some(0.25),
             Violet => Some(0.1),
-            Grey => Some(0.05),
+            Gray => Some(0.05),
             _ => None,
         }
     }
@@ -120,7 +120,7 @@ impl BandColor {
             .find(|c| c.tolerance_percent() == Some(percent))
     }
 
-    /// Display colour as (red, green, blue), each 0 to 1.
+    /// Display color as (red, green, blue), each 0 to 1.
     pub fn rgb(self) -> (f32, f32, f32) {
         match self {
             Black => (0.07, 0.07, 0.07),
@@ -131,7 +131,7 @@ impl BandColor {
             Green => (0.18, 0.64, 0.25),
             Blue => (0.20, 0.35, 0.86),
             Violet => (0.60, 0.30, 0.80),
-            Grey => (0.55, 0.55, 0.57),
+            Gray => (0.55, 0.55, 0.57),
             White => (0.97, 0.97, 0.97),
             Gold => (0.83, 0.69, 0.22),
             Silver => (0.76, 0.76, 0.79),
@@ -164,7 +164,7 @@ fn times_pow10(value: f64, exp: i32) -> f64 {
 }
 
 impl Bands {
-    /// `None` if a colour cannot sit in its band (black first digit, or a non-tolerance colour
+    /// `None` if a color cannot sit in its band (black first digit, or a non-tolerance color
     /// last).
     pub fn new(
         first: BandColor,
@@ -215,7 +215,7 @@ pub struct Encoded {
 }
 
 /// The four-band code for `ohms`, rounded to two significant digits if it needs more. `None`
-/// outside 0.1 Ω to 99 GΩ, or if `tolerance` is not a tolerance colour.
+/// outside 0.1 Ω to 99 GΩ, or if `tolerance` is not a tolerance color.
 pub fn encode(ohms: f64, tolerance: BandColor) -> Option<Encoded> {
     tolerance.tolerance_percent()?;
     if !ohms.is_finite() || ohms <= 0.0 {
@@ -254,9 +254,10 @@ mod tests {
     }
 
     #[test]
-    fn colours_are_found_by_name_in_any_case() {
+    fn colors_are_found_by_name_in_any_case() {
         assert_eq!(BandColor::from_name(" violet "), Some(Violet));
-        assert_eq!(BandColor::from_name("GRAY"), Some(Grey));
+        assert_eq!(BandColor::from_name("GRAY"), Some(Gray));
+        assert_eq!(BandColor::from_name("Grey"), Some(Gray));
         assert_eq!(BandColor::from_name("pink"), None);
         for c in BandColor::ALL {
             assert_eq!(BandColor::from_name(c.name()), Some(c));
@@ -284,12 +285,12 @@ mod tests {
         let r = bands(Yellow, Violet, Red, Gold);
         assert!((r.min_ohm() - 4465.0).abs() < 1e-9);
         assert!((r.max_ohm() - 4935.0).abs() < 1e-9);
-        let tight = bands(Brown, Black, Orange, Grey);
+        let tight = bands(Brown, Black, Orange, Gray);
         assert!((tight.min_ohm() - 9995.0).abs() < 1e-9);
     }
 
     #[test]
-    fn colours_know_their_meaning() {
+    fn colors_know_their_meaning() {
         assert_eq!(Black.digit(), Some(0));
         assert_eq!(White.digit(), Some(9));
         assert_eq!(Gold.digit(), None);
@@ -311,7 +312,7 @@ mod tests {
         assert!(Bands::new(Gold, Red, Red, Gold).is_none()); // gold is not a digit
         assert!(Bands::new(Brown, Silver, Red, Gold).is_none());
         assert!(Bands::new(Brown, Black, Red, Orange).is_none()); // orange is not a tolerance
-        assert!(Bands::new(Brown, Black, Gold, Silver).is_some()); // any colour multiplies
+        assert!(Bands::new(Brown, Black, Gold, Silver).is_some()); // any color multiplies
     }
 
     #[test]
@@ -391,6 +392,6 @@ mod tests {
         assert!(encode(f64::INFINITY, Gold).is_none());
         assert!(encode(0.01, Gold).is_none()); // below 10 × 0.01 Ω
         assert!(encode(1.0e12, Gold).is_none());
-        assert!(encode(100.0, Orange).is_none()); // not a tolerance colour
+        assert!(encode(100.0, Orange).is_none()); // not a tolerance color
     }
 }

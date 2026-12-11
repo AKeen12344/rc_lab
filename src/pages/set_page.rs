@@ -68,10 +68,10 @@ pub enum Msg {
     Make,
     Open,
     /// The file chosen in the Open window, as (name without extension, text), or `None` if the
-    /// window was cancelled.
+    /// window was canceled.
     Opened(Result<Option<(String, String)>, String>),
     Save(Export),
-    /// Where the file went, or `None` if the Save window was cancelled.
+    /// Where the file went, or `None` if the Save window was canceled.
     Saved(Result<Option<String>, String>),
     Close,
     /// Leave the page. The host decides where to.
@@ -98,7 +98,7 @@ impl Slot {
             }
             None => {
                 let Problem::Color(p) = entry.problem else {
-                    unreachable!("only colour problems have no worksheet")
+                    unreachable!("only color problems have no worksheet")
                 };
                 let mut s = color_practice_page::State::for_problem(p);
                 s.restore(&entry.answers);
@@ -548,7 +548,7 @@ mod tests {
     #[test]
     fn a_saved_file_opens_with_every_answer_and_mark_back() {
         let mut s = made(10, Scope::Mixed);
-        // Answer the first box of every problem rightly (numbers) or by colour name.
+        // Answer the first box of every problem rightly (numbers) or by color name.
         for i in 0..10 {
             s.update(Msg::Go(i));
             let line = s.slots[i].problem.lines().remove(0);
@@ -583,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn colour_answers_are_restored_into_the_pickers() {
+    fn color_answers_are_restored_into_the_pickers() {
         let mut s = made(1, Scope::Only(Circuit::Color));
         let lines = s.slots[0].problem.lines();
         let right = lines[4].key(); // band 1 of the resistor to build
@@ -635,7 +635,7 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_a_window_changes_nothing_and_close_empties_the_set() {
+    fn canceling_a_window_changes_nothing_and_close_empties_the_set() {
         let mut s = made(2, Scope::Mixed);
         s.update(Msg::Opened(Ok(None)));
         s.update(Msg::Saved(Ok(None)));

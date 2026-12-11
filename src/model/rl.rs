@@ -1,7 +1,7 @@
 //! Pure electrical model for a first-order RL filter with an inductor that has winding
 //! (DC) resistance. No Iced or plotting dependencies.
 //!
-//! The real inductor is modelled as an ideal inductor L in series with its winding
+//! The real inductor is modeled as an ideal inductor L in series with its winding
 //! resistance Rw. Let Rt = R + Rw and X = ωL.
 //!
 //! * Low-pass: series inductor, output across the shunt resistor R.

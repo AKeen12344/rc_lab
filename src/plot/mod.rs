@@ -15,7 +15,7 @@ const ML: f32 = 66.0;
 const MR: f32 = 66.0;
 const MT: f32 = 36.0;
 const MB: f32 = 46.0;
-/// Plot colours derived from the active theme, so light and dark themes both work.
+/// Plot colors derived from the active theme, so light and dark themes both work.
 #[derive(Clone, Copy)]
 struct Colors {
     bg: Color,

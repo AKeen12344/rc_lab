@@ -196,7 +196,7 @@ fn verdict_color(v: Verdict) -> Option<Color> {
     }
 }
 
-/// A text box with a coloured border once it has been graded.
+/// A text box with a colored border once it has been graded.
 pub(super) fn verdict_style(
     verdict: Verdict,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
@@ -215,7 +215,7 @@ pub(super) fn unit_width(unit: &str) -> f32 {
 }
 
 /// One answer box. A locked box has no handlers, which makes iced draw it disabled. A graded
-/// box gets a coloured border; the words next to it say the same thing.
+/// box gets a colored border; the words next to it say the same thing.
 fn answer_input<'a, M: Clone + 'a>(
     state: &'a State,
     i: usize,

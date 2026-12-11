@@ -4,8 +4,8 @@
 //!   [`Assets`] for how to point them at real folders while editing.
 //! * A layout config places components, wires them together by pin name, and adds text.
 //! * Text can contain `{placeholders}` that are filled from the page's current inputs.
-//! * Colours come from the active iced theme: `currentColor` inside component SVGs is
-//!   replaced with the theme's text colour, and text/wires use the theme palette.
+//! * Colors come from the active iced theme: `currentColor` inside component SVGs is
+//!   replaced with the theme's text color, and text/wires use the theme palette.
 //!
 //! This is the only implementation of the assembly rules: the `schematic_tool` binary (live
 //! editor, checker, SVG export) calls straight into it. See `assets/components/README.md`
@@ -386,7 +386,7 @@ impl Schematic {
     }
 }
 
-/// The text and background colours the program uses for a theme, as `#rrggbb`, for previews.
+/// The text and background colors the program uses for a theme, as `#rrggbb`, for previews.
 pub fn theme_colors(theme: &Theme) -> (String, String) {
     let palette = theme.extended_palette();
     (

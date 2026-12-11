@@ -77,7 +77,7 @@ const MENU_COLUMNS: usize = 2;
 
 type MenuItem = (&'static str, &'static str, Page);
 
-/// One tile per calculator in the registry, then the colour code.
+/// One tile per calculator in the registry, then the color code.
 fn calculate_items() -> Vec<MenuItem> {
     let mut items: Vec<MenuItem> = CalcId::ALL
         .iter()
@@ -87,7 +87,7 @@ fn calculate_items() -> Vec<MenuItem> {
     items
 }
 
-/// One tile per worksheet in the registry, then the colour code and problem sets.
+/// One tile per worksheet in the registry, then the color code and problem sets.
 fn practice_items() -> Vec<MenuItem> {
     let mut items: Vec<MenuItem> = WorksheetId::ALL
         .iter()

@@ -1,4 +1,4 @@
-//! Resistor colour code calculator: pick the four bands to read the value, or type a value to
+//! Resistor color code calculator: pick the four bands to read the value, or type a value to
 //! see the bands. Also home to the resistor drawing the practice page reuses.
 use crate::model::colorcode::{encode, BandColor, Bands};
 use crate::model::units::parse_si;
@@ -11,7 +11,7 @@ use iced::{
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    /// Band `n` (0 to 3) set to a colour.
+    /// Band `n` (0 to 3) set to a color.
     Pick(usize, BandColor),
     /// New text in the resistance box.
     Text(String),
@@ -178,7 +178,7 @@ pub fn resistor<'a, M: 'a>(bands: [Option<BandColor>; 4]) -> Element<'a, M> {
 // View
 // ---------------------------------------------------------------------------
 
-/// "×1k", "×0.1": what a multiplier colour does.
+/// "×1k", "×0.1": what a multiplier color does.
 fn multiplier_text(c: BandColor) -> String {
     match c.multiplier_exponent() {
         -1 => "×0.1".into(),
