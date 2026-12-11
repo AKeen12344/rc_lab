@@ -1133,12 +1133,15 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     let mid = Point::new((start.x + tip.x) / 2.0, (start.y + tip.y) / 2.0);
                     // The perpendicular of the travel direction; (uy, -ux) is the
                     // upper-left side of an up-right phasor in screen coordinates (y
-                    // grows downward). Flip it when there is no room on that side.
+                    // grows downward). Flip it when there is no room on that side: a
+                    // phasor hugging the left edge labels itself on the right, on
+                    // either side of the real axis — below the axis the travel is
+                    // reversed, so the same flip mirrors.
                     let (ux, uy) = (dx / len, dy / len);
-                    let (nx, ny) = if mid.x - area.x > 150.0 {
-                        (uy, -ux)
-                    } else {
-                        (-uy, ux)
+                    let above = im_op >= 0.0;
+                    let (nx, ny) = match (mid.x - area.x > 150.0, above) {
+                        (true, true) | (false, false) => (uy, -ux),
+                        (false, true) | (true, false) => (-uy, ux),
                     };
                     let at = Point::new(mid.x + 14.0 * nx, mid.y + 14.0 * ny);
                     label(
