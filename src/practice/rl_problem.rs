@@ -175,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn setups_actually_vary_and_favour_common_inductors() {
+    fn setups_actually_vary_and_favor_common_inductors() {
         let all: Vec<_> = many().collect();
         let ls: std::collections::HashSet<_> =
             all.iter().map(|p| p.input.inductance_h.to_bits()).collect();

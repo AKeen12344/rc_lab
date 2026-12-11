@@ -134,7 +134,7 @@ pub(super) fn fill_template(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// Replace a colour keyword used as an attribute value or inside a `style`.
+/// Replace a color keyword used as an attribute value or inside a `style`.
 pub(super) fn replace_color_word(s: String, word: &str, to: &str) -> String {
     let mut s = s;
     for q in ['"', '\''] {
@@ -148,10 +148,10 @@ pub(super) fn replace_color_word(s: String, word: &str, to: &str) -> String {
 }
 
 /// Make component artwork follow the theme.
-/// * `currentColor`, black and any near-black grey (e.g. `#141517`) become `main`
-///   (the theme's text colour).
+/// * `currentColor`, black and any near-black gray (e.g. `#141517`) become `main`
+///   (the theme's text color).
 /// * white and near-white become `bg` (the theme's background), so knock-out fills work.
-/// * other colours are left alone.
+/// * other colors are left alone.
 pub(super) fn recolor(src: &str, main: &str, bg: &str) -> String {
     let mut s = src.replace("currentColor", main);
     for word in ["rgb(0,0,0)", "rgb(0, 0, 0)", "black"] {
@@ -159,7 +159,7 @@ pub(super) fn recolor(src: &str, main: &str, bg: &str) -> String {
     }
     s = replace_color_word(s, "white", bg);
 
-    // Hex colours: #rgb or #rrggbb.
+    // Hex colors: #rgb or #rrggbb.
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {

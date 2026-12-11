@@ -21,10 +21,10 @@ them instead of the built-in copies without rebuilding.
 1. The root `<svg>` needs a `viewBox` (or `width` and `height`).
 2. Pins are the middle of each viewBox edge: `left`, `right`, `top`, `bottom`. Draw the
    component's leads so they touch those edge midpoints, with the lead running along the
-   horizontal centre line (for left/right) or vertical centre line (for top/bottom).
+   horizontal center line (for left/right) or vertical center line (for top/bottom).
 3. Draw everything with `currentColor` for stroke and fill. The app replaces it with the
-   theme's text colour, so the part is visible on light and dark themes.
-4. Use no hard-coded colours and no `<text>` that should change with input. Labels belong
+   theme's text color, so the part is visible on light and dark themes.
+4. Use no hard-coded colors and no `<text>` that should change with input. Labels belong
    in the layout config.
 5. Parts are drawn in their natural, unrotated orientation. The config rotates them.
    A pin name always refers to the unrotated frame (`left` of a 90° rotated part ends up
@@ -45,8 +45,8 @@ them instead of the built-in copies without rebuilding.
 }
 ```
 
-- `at` on a component is its centre on the canvas. `at` on a text inside a component is an
-  offset from that centre; top-level texts use absolute positions. `y` is the baseline.
+- `at` on a component is its center on the canvas. `at` on a text inside a component is an
+  offset from that center; top-level texts use absolute positions. `y` is the baseline.
 - Wire ends are `"id.pin"` or an absolute `[x, y]`. Diagonal segments are routed
   horizontally first.
 - `role` is `text`, `dim` or `accent`. `anchor` is `start`, `middle` or `end`.

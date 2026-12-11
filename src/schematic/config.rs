@@ -49,7 +49,7 @@ pub(super) enum Role {
     Accent,
 }
 
-/// `at` is absolute for top-level texts, and an offset from the component centre for
+/// `at` is absolute for top-level texts, and an offset from the component center for
 /// texts listed inside a component. `y` is the text baseline. Text is never rotated.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -69,7 +69,7 @@ pub(super) struct TextCfg {
 pub(super) struct ComponentCfg {
     pub(super) id: String,
     pub(super) file: String,
-    /// Centre of the component on the canvas.
+    /// Center of the component on the canvas.
     pub(super) at: [f64; 2],
     /// Clockwise degrees.
     #[serde(default)]

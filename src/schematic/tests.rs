@@ -61,7 +61,7 @@ fn typed_text_is_escaped_and_inserted() {
 }
 
 #[test]
-fn colours_follow_the_theme() {
+fn colors_follow_the_theme() {
     let s = Schematic::from_sources(CONFIG, fake).unwrap();
     let dark = s.render(&Theme::Dark, &[]);
     let light = s.render(&Theme::Light, &[]);
@@ -70,16 +70,16 @@ fn colours_follow_the_theme() {
 }
 
 #[test]
-fn hard_coded_black_is_recoloured() {
+fn hard_coded_black_is_recolored() {
     let src =
         r##"<path stroke="#000000"/><path style="fill:#000;stroke:black"/><path fill="#0001ff"/>"##;
     let out = recolor(src, "#e0e0e0", "#202020");
     assert!(!out.contains("#000000") && !out.contains("#000;") && !out.contains("black"));
-    assert!(out.contains(r##"fill="#0001ff""##)); // other colours are left alone
+    assert!(out.contains(r##"fill="#0001ff""##)); // other colors are left alone
 }
 
 #[test]
-fn style_block_ink_is_recoloured_and_scoped() {
+fn style_block_ink_is_recolored_and_scoped() {
     let src = r##"<style>path,rect{stroke:#141517}.w{fill:#fff}</style><path d="M0 0"/>"##;
     let out = recolor(&scope_styles(src, "c0"), "#e0e0e0", "#202020");
     assert!(!out.contains("#141517") && !out.contains("#fff"));
@@ -192,7 +192,7 @@ fn an_inkscape_saved_part_declares_its_prefixes_on_the_root() {
     // The plain file needs nothing extra.
     let plain = render_terminal(PLAIN_TERMINAL);
     assert!(!plain[..plain.find('>').unwrap()].contains("xmlns:"));
-    // And the drawing itself still comes out recoloured and scoped, as before.
+    // And the drawing itself still comes out recolored and scoped, as before.
     assert!(svg.contains(".c0 path,.c0 rect,.c0 circle{fill:none;stroke:"));
     assert!(!svg.contains("#141517"));
     // Optionally dump both for an external XML check.
@@ -238,17 +238,17 @@ fn placeholders_are_listed() {
     );
 }
 
-/// Proves schematic text actually rasterises with the fonts iced's SVG renderer
+/// Proves schematic text actually rasterizes with the fonts iced's SVG renderer
 /// will find, and prints what fontdb sees so failures explain themselves.
 ///
 /// Skipped (with guidance) on systems with no fonts at all; fails with the
 /// fontdb family list if fonts exist but none matches [`FONT_STACK`].
 #[test]
-fn schematic_text_rasterises_with_a_matching_font() {
+fn schematic_text_rasterizes_with_a_matching_font() {
     use resvg::usvg;
 
     // Capture usvg's warnings ("No match for 'X' font-family."), which are
-    // otherwise invisible: the app never initialises a logger.
+    // otherwise invisible: the app never initializes a logger.
     let warnings: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
     let _ = log::set_boxed_logger(std::boxed::Box::new(Capture {
         warnings: warnings.clone(),

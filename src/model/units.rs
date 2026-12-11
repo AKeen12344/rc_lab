@@ -392,12 +392,12 @@ mod tests {
 
     #[test]
     fn bare_numbers_use_the_box_unit_and_suffixed_ones_do_not() {
-        // A box labelled µF.
+        // A box labeled µF.
         assert!(close(parse_scaled("100", 1e-6).unwrap(), 100e-6));
         assert!(close(parse_scaled("100n", 1e-6).unwrap(), 100e-9));
         assert!(close(parse_scaled("100u", 1e-6).unwrap(), 100e-6));
         assert!(close(parse_scaled("0.1", 1e-6).unwrap(), 0.1e-6));
-        // A box labelled mH.
+        // A box labeled mH.
         assert!(close(parse_scaled("10", 1e-3).unwrap(), 0.01));
         assert!(close(parse_scaled("10m", 1e-3).unwrap(), 0.01));
         assert!(parse_scaled("x", 1e-3).is_none());

@@ -1,7 +1,7 @@
-//! Resistor colour-code practice: read a resistor's four bands, and pick the four bands for a
+//! Resistor color-code practice: read a resistor's four bands, and pick the four bands for a
 //! value. Values are any two-digit number times a power of ten, not just standard values.
 //!
-//! This is not a [`Worksheet`]: part of it is picking colours, not typing numbers.
+//! This is not a [`Worksheet`]: part of it is picking colors, not typing numbers.
 use super::*;
 use crate::model::colorcode::{BandColor, Bands};
 
@@ -34,7 +34,7 @@ const TOLERANCES: [(f64, u32); 8] = [
 /// Two independent resistors, so the one you read never gives away the one you build.
 #[derive(Debug, Clone, Copy)]
 pub struct Problem {
-    /// Shown as coloured bands: read the value.
+    /// Shown as colored bands: read the value.
     pub read: Bands,
     /// Shown as a value: choose the bands.
     pub choose: Bands,
@@ -48,7 +48,7 @@ fn random_bands(rng: &mut Rng) -> Bands {
         BandColor::from_exponent(rng.weighted(&EXPONENTS) as i32).expect("exponents are in range");
     let tolerance = BandColor::from_tolerance(rng.weighted(&TOLERANCES)).expect("known tolerances");
     Bands::new(digit(rng, 1, 9), digit(rng, 0, 10), multiplier, tolerance)
-        .expect("generated colours fit their bands")
+        .expect("generated colors fit their bands")
 }
 
 pub fn generate(rng: &mut Rng) -> Problem {
@@ -166,7 +166,7 @@ mod tests {
             BandColor::Red,
             BandColor::Red,
             BandColor::Silver,
-            BandColor::Grey,
+            BandColor::Gray,
         )
         .unwrap();
         assert_eq!(describe(b), "220 mΩ ±0.05%");

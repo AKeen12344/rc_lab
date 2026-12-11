@@ -56,7 +56,7 @@ fn answers_come_back_exactly_as_typed_and_graded() {
         for (i, (line, slot)) in e.problem.lines().iter().zip(&mut e.answers).enumerate() {
             *slot = match i % 3 {
                 0 => line.key(),        // right
-                1 => "abc".to_string(), // not a number (or not a colour)
+                1 => "abc".to_string(), // not a number (or not a color)
                 _ => String::new(),     // left blank
             };
         }
@@ -214,7 +214,7 @@ fn every_mistake_is_reported_at_once_with_its_row() {
     let all = e.join("\n");
     assert!(
         all.contains(
-            "Row 2: Problem 1: Filter: \"Sideways\" is not recognised (use Low-pass, High-pass)"
+            "Row 2: Problem 1: Filter: \"Sideways\" is not recognized (use Low-pass, High-pass)"
         ),
         "{all}"
     );
@@ -276,7 +276,7 @@ fn grid_answers_are_told_apart() {
 }
 
 #[test]
-fn colour_problems_read_bands_loosely_and_warn_about_rounding() {
+fn color_problems_read_bands_loosely_and_warn_about_rounding() {
     let text = "Problem,Circuit,Item,Given,Unit\n1,colour code,Resistor A bands,\"yellow, violet / red - gray\",\n\
         1,,Resistor B value,4.75,kΩ\n1,,Resistor B tolerance,5,%\n";
     let got = import(text).unwrap();
@@ -285,18 +285,18 @@ fn colour_problems_read_bands_loosely_and_warn_about_rounding() {
     };
     assert_eq!(
         p.read.as_array().map(|c| c.name()),
-        ["Yellow", "Violet", "Red", "Grey"]
+        ["Yellow", "Violet", "Red", "Gray"]
     );
     assert!(close(p.choose.resistance_ohm(), 4800.0) || close(p.choose.resistance_ohm(), 4700.0));
     assert_eq!(got.warnings.len(), 1, "{:?}", got.warnings);
     let e = errors(&text.replace("yellow, violet / red - gray", "black red red gold"));
-    assert!(e.iter().any(|m| m.contains("four colours")), "{e:?}");
+    assert!(e.iter().any(|m| m.contains("four colors")), "{e:?}");
     let e = errors(&text.replace(",5,%", ",3,%"));
     assert!(e.iter().any(|m| m.contains("tolerance")), "{e:?}");
 }
 
 #[test]
-fn colour_band_answers_are_names_graded_in_any_case() {
+fn color_band_answers_are_names_graded_in_any_case() {
     let line = Line {
         section: String::new(),
         item: String::new(),

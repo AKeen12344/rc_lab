@@ -1,7 +1,7 @@
-//! Resistor colour-code practice: read one resistor's bands, then choose the bands for a value.
+//! Resistor color-code practice: read one resistor's bands, then choose the bands for a value.
 //!
 //! The same flow as the other practice pages: questions open one at a time, and answering one
-//! (Enter on a number, or picking a colour) grades it and opens the next. Check grades every
+//! (Enter on a number, or picking a color) grades it and opens the next. Check grades every
 //! open question. What to ask lives in `practice/color.rs`.
 use super::colorcode_page::resistor;
 use super::worksheet_page::{unit_width, verdict_style, Tally, AMBER, FAIL, GREEN, PASS};
@@ -26,7 +26,7 @@ pub enum Msg {
     Answer(usize, String),
     /// Enter pressed in a number box.
     Submit(usize),
-    /// A colour chosen for band `n` (0 to 3) of the resistor to build. Picking grades it.
+    /// A color chosen for band `n` (0 to 3) of the resistor to build. Picking grades it.
     Pick(usize, BandColor),
     /// Grade every open question. Allowed at any time.
     Check,
@@ -77,7 +77,7 @@ impl State {
         i < self.unlocked
     }
 
-    /// Everything answered, in question order: the four typed numbers, then the four colours
+    /// Everything answered, in question order: the four typed numbers, then the four colors
     /// chosen (by name; empty if not chosen yet).
     pub fn answers(&self) -> Vec<String> {
         let mut all: Vec<String> = self.answers.to_vec();
@@ -225,7 +225,7 @@ fn number_row<'a, M: Clone + 'a>(state: &'a State, i: usize, wrap: fn(Msg) -> M)
     .into()
 }
 
-/// A locked picker is plain text: a drop-down cannot be greyed out.
+/// A locked picker is plain text: a drop-down cannot be grayed out.
 fn pick_row<'a, M: Clone + 'a>(
     state: &'a State,
     band: usize,
@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_colour_is_marked_wrong_and_can_be_repicked() {
+    fn a_wrong_color_is_marked_wrong_and_can_be_repicked() {
         let mut s = state();
         for i in 0..READ {
             type_and_submit(&mut s, i, "1");
@@ -501,7 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn the_given_text_names_the_colours() {
+    fn the_given_text_names_the_colors() {
         let b = Bands::new(
             BandColor::Yellow,
             BandColor::Violet,

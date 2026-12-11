@@ -26,7 +26,7 @@ impl fmt::Display for Issue {
 #[derive(Debug)]
 pub struct Imported {
     pub entries: Vec<Entry>,
-    /// Things that were skipped, such as an unrecognised item. The set still loads.
+    /// Things that were skipped, such as an unrecognized item. The set still loads.
     pub warnings: Vec<Issue>,
 }
 

@@ -86,7 +86,7 @@ impl Fields {
             self.error(
                 line,
                 format!(
-                    "{label}: {:?} is not recognised (use {}).",
+                    "{label}: {:?} is not recognized (use {}).",
                     self.rows[i].value,
                     allowed.join(", ")
                 ),
@@ -305,7 +305,7 @@ pub(super) fn check(
         f.error(
             at,
             format!(
-                "These values put the circuit at {}, too far out to practise on.",
+                "These values put the circuit at {}, too far out to practice on.",
                 si(reference, "Hz")
             ),
         );
@@ -340,15 +340,15 @@ pub(super) fn parse_color_problem(f: &mut Fields) -> Option<Problem> {
     let read = a.and_then(|i| {
         let (line, text) = (f.rows[i].line, f.rows[i].value.clone());
         let names: Vec<&str> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
-        let colours: Option<Vec<BandColor>> = names.iter().map(|n| BandColor::from_name(n)).collect();
-        let bands = match colours.as_deref() {
+        let colors: Option<Vec<BandColor>> = names.iter().map(|n| BandColor::from_name(n)).collect();
+        let bands = match colors.as_deref() {
             Some([a, b, c, d]) => Bands::new(*a, *b, *c, *d),
             _ => None,
         };
         if bands.is_none() {
             f.error(
                 line,
-                format!("Resistor A bands {text:?} must be four colours, like \"Yellow Violet Red Gold\" (first band not black, last band a tolerance colour)."),
+                format!("Resistor A bands {text:?} must be four colors, like \"Yellow Violet Red Gold\" (first band not black, last band a tolerance color)."),
             );
         }
         bands

@@ -52,7 +52,7 @@ pub struct FieldSpec {
     pub kind: FieldKind,
     /// Typed unit → SI. 1e-6 for fields entered in µF, 1e-3 for mH.
     pub scale: f64,
-    /// Does editing this field move the curve itself (so the plot re-centres and re-sharpens)?
+    /// Does editing this field move the curve itself (so the plot re-centers and re-sharpens)?
     pub affects_curve: bool,
     /// Initial value in SI units. Points at the model's `Default`, so it cannot drift.
     pub default_si: fn() -> f64,
@@ -285,7 +285,7 @@ impl<C: Circuit> CalcState<C> {
             }
         }
         if changes {
-            self.plot_ui.view = None; // recentre on the new curve
+            self.plot_ui.view = None; // recenter on the new curve
         }
         changes
     }
@@ -602,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn update_keeps_zoom_for_frequency_but_recentres_for_components() {
+    fn update_keeps_zoom_for_frequency_but_recenters_for_components() {
         let mut s = CalcState::<RcPage>::new();
         s.plot_ui.view = Some((1.0, 2.0));
         assert!(!s.update(CalcMsg::Field(0, "2000".into()))); // frequency
