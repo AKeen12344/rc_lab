@@ -60,8 +60,9 @@ impl Colors {
 mod model;
 mod ticks;
 
+use crate::practice::si;
 pub use model::Model;
-use ticks::{fmt_hz, fmt_tick, freq_ticks, pick_step, ticks};
+use ticks::{fmt_hz, fmt_tick, freq_ticks, linear_ticks, pick_step, ticks};
 
 // ---------------------------------------------------------------------------
 // Events and persistent view state (owned by the app)
@@ -112,7 +113,10 @@ pub struct PlotState {
 
 #[derive(Clone, Copy)]
 struct Drag {
+    // The Bode plot pans horizontally, the impedance plane vertically; each program
+    // reads only the axis it pans, so both fields are always written but one is idle.
     start_x: f32,
+    start_y: f32,
     range: (f64, f64),
 }
 
@@ -200,6 +204,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
                 state.last_click = Some(now);
                 state.drag = Some(Drag {
                     start_x: p.x,
+                    start_y: p.y,
                     range: (lo, hi),
                 });
                 Some(iced::widget::Action::capture())
@@ -560,6 +565,532 @@ impl<M> canvas::Program<M> for BodePlot<M> {
                         fmt_hz(f),
                         model.gain_db(f),
                         model.y_unit(),
+                        model.phase_deg(f)
+                    ),
+                    Point::new(area.x + 14.0, area.y + 15.0),
+                    c.text,
+                    12.0,
+                    H::Left,
+                    V::Center,
+                );
+            }
+        }
+
+        vec![frame.into_geometry()]
+    }
+
+    fn mouse_interaction(
+        &self,
+        state: &PlotState,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> mouse::Interaction {
+        if state.drag.is_some() {
+            mouse::Interaction::Grabbing
+        } else if cursor.is_over(bounds) {
+            mouse::Interaction::Crosshair
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The impedance-plane program (inductor page only)
+// ---------------------------------------------------------------------------
+
+/// Draws Z(f) = Re(Z) + j·Im(Z) as a locus on the complex plane instead of the Bode
+/// pair. The shared `view` window is reinterpreted as the Im axis range in ohms: the
+/// locus lives on the single vertical line Re = Rw, so there is nothing to zoom or pan
+/// on the x axis. `hover` stays log10(frequency), so the `PlotView` plumbing that the
+/// page already owns keeps working unchanged.
+pub struct PlanePlot<M> {
+    pub model: Option<Model>,
+    pub marker_hz: Option<f64>,
+    pub view: Option<(f64, f64)>,
+    pub hover: Option<f64>,
+    pub points: usize,
+    pub on_event: fn(PlotEvent) -> M,
+}
+
+/// Smallest 1-2-5 value at or above `v`, for an axis ceiling that reads cleanly.
+fn nice_ceiling(v: f64) -> f64 {
+    if !(v.is_finite() && v > 0.0) {
+        return 1.0;
+    }
+    let mag = 10f64.powf(v.log10().floor());
+    for m in [1.0, 2.0, 5.0, 10.0] {
+        let c = m * mag;
+        if c >= v {
+            return c;
+        }
+    }
+    10.0 * mag
+}
+
+impl<M> PlanePlot<M> {
+    fn sweep(&self) -> (f64, f64) {
+        match self.model {
+            Some(m) => m.auto_range(self.marker_hz),
+            None => (0.0, 4.0),
+        }
+    }
+
+    /// Top of the automatic Im window: the reactance at the sweep's high end (XL is
+    /// monotonic in f, so that is the locus maximum), lifted to a clean 1-2-5 value.
+    fn auto_im_top(&self) -> f64 {
+        let (_, hi_log) = self.sweep();
+        let im_hi = self
+            .model
+            .map_or(0.0, |m| m.impedance(10f64.powf(hi_log)).1);
+        nice_ceiling(im_hi * 1.05)
+    }
+
+    /// Im axis in ohms: the user's zoom window when set, otherwise 0 to the automatic
+    /// ceiling. XL ≥ 0 always, so the axis never needs to go negative.
+    fn im_range(&self) -> (f64, f64) {
+        if let Some(v) = self.view {
+            return v;
+        }
+        (0.0, self.auto_im_top())
+    }
+
+    /// Re axis in ohms: the locus sits on the vertical line Re = Rw, so the window is
+    /// just Rw with breathing room proportional to the Im span (using Rw in the pad
+    /// keeps the line at a sane fraction of the width even when Rw dwarfs XL).
+    fn re_range(&self, im_span: f64) -> (f64, f64) {
+        let rw = match self.model {
+            Some(Model::Xl(m)) => m.winding_ohm,
+            _ => 0.0,
+        };
+        let pad = 0.08 * (rw.abs() + im_span);
+        (-pad, rw + pad)
+    }
+
+    /// The locus as (log10 f, Re, Im) over the sweep, with key frequencies and the
+    /// operating point inserted so markers land on the curve exactly.
+    fn samples(&self) -> Vec<(f64, f64, f64)> {
+        let Some(model) = self.model else {
+            return Vec::new();
+        };
+        let (lo, hi) = self.sweep();
+        let n = self.points.max(8);
+        let mut logs: Vec<f64> = (0..n)
+            .map(|i| lo + (hi - lo) * i as f64 / (n - 1) as f64)
+            .collect();
+        for (kf, _) in model.key_freqs() {
+            let kl = kf.log10();
+            if kl > lo && kl < hi {
+                logs.push(kl);
+            }
+        }
+        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
+            let l = mf.log10();
+            if l > lo && l < hi {
+                logs.push(l);
+            }
+        }
+        logs.sort_by(|a, b| a.total_cmp(b));
+        logs.iter()
+            .map(|&l| {
+                let (re, im) = model.impedance(10f64.powf(l));
+                (l, re, im)
+            })
+            .collect()
+    }
+}
+
+impl<M> canvas::Program<M> for PlanePlot<M> {
+    type State = PlotState;
+
+    fn update(
+        &self,
+        state: &mut PlotState,
+        event: &iced::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<iced::widget::Action<M>> {
+        let area = plot_area(bounds.size());
+        let (lo, hi) = self.im_range();
+        let span = hi - lo;
+        if !(span.is_finite() && span > 1e-12) {
+            return None;
+        }
+        let rel = cursor
+            .position()
+            .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y));
+        let inside = rel.filter(|p| area.contains(*p));
+        let emit = |e: PlotEvent| iced::widget::Action::publish((self.on_event)(e));
+
+        let canvas::Event::Mouse(mouse_event) = event else {
+            return None;
+        };
+
+        match mouse_event {
+            mouse::Event::WheelScrolled { delta } => {
+                let p = inside?;
+                let notches = match delta {
+                    mouse::ScrollDelta::Lines { y, .. } => *y,
+                    mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
+                } as f64;
+                if notches == 0.0 {
+                    return None;
+                }
+                // Span limits are relative to the automatic window, so a coil in the
+                // milliohms and one in the megohms both get a usable zoom range.
+                let auto = self.auto_im_top();
+                let new_span = (span * 0.8f64.powf(notches)).clamp(auto * 1e-4, auto * 1000.0);
+                // The cursor anchors the Im value under it; y grows downward, so the
+                // fraction from the top maps to Im from the top.
+                let t = ((p.y - area.y) / area.height) as f64;
+                let anchor = hi - t * span;
+                let new_lo = (anchor - (1.0 - t) * new_span).max(0.0);
+                Some(emit(PlotEvent::View(Some((new_lo, new_lo + new_span)))).and_capture())
+            }
+
+            mouse::Event::ButtonPressed(mouse::Button::Left) => {
+                let p = inside?;
+                let now = Instant::now();
+                let double = state
+                    .last_click
+                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(350));
+                if double {
+                    state.last_click = None;
+                    state.drag = None;
+                    return Some(emit(PlotEvent::View(None)).and_capture());
+                }
+                state.last_click = Some(now);
+                state.drag = Some(Drag {
+                    start_x: p.x,
+                    start_y: p.y,
+                    range: (lo, hi),
+                });
+                Some(iced::widget::Action::capture())
+            }
+
+            mouse::Event::ButtonReleased(mouse::Button::Left) => {
+                state.drag = None;
+                None
+            }
+
+            mouse::Event::CursorMoved { .. } => {
+                if let Some(drag) = state.drag {
+                    let p = rel?;
+                    let s = drag.range.1 - drag.range.0;
+                    let dy = ((p.y - drag.start_y) / area.height) as f64;
+                    let new_lo = (drag.range.0 + dy * s).max(0.0);
+                    return Some(emit(PlotEvent::View(Some((new_lo, new_lo + s)))).and_capture());
+                }
+                match inside {
+                    Some(p) => {
+                        state.hovering = true;
+                        // The cursor no longer maps to a curve point by x alone (the
+                        // locus is a vertical line), so hover means the nearest sample
+                        // within ~30 px.
+                        let samples = self.samples();
+                        let (re_lo, re_hi) = self.re_range(span);
+                        if !(re_hi - re_lo).is_finite() || re_hi - re_lo <= 1e-12 {
+                            return Some(emit(PlotEvent::Hover(None)).and_capture());
+                        }
+                        let x_of = |re: f64| {
+                            area.x + (((re - re_lo) / (re_hi - re_lo)) as f32) * area.width
+                        };
+                        let y_of = |im: f64| area.y + (((hi - im) / span) as f32) * area.height;
+                        let mut best: Option<(f32, f64)> = None;
+                        for &(l, re, im) in &samples {
+                            let dx = x_of(re) - p.x;
+                            let dy = y_of(im) - p.y;
+                            let d2 = dx * dx + dy * dy;
+                            if d2 < 900.0 && best.is_none_or(|(bd, _)| d2 < bd) {
+                                best = Some((d2, l));
+                            }
+                        }
+                        Some(emit(PlotEvent::Hover(best.map(|(_, l)| l))))
+                    }
+                    None if state.hovering => {
+                        state.hovering = false;
+                        Some(emit(PlotEvent::Hover(None)))
+                    }
+                    None => None,
+                }
+            }
+
+            mouse::Event::CursorLeft if state.hovering => {
+                state.hovering = false;
+                Some(emit(PlotEvent::Hover(None)))
+            }
+
+            _ => None,
+        }
+    }
+
+    fn draw(
+        &self,
+        state: &PlotState,
+        renderer: &Renderer,
+        theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let c = Colors::from_theme(theme);
+        let size = bounds.size();
+        if size.width < 200.0 || size.height < 140.0 {
+            return Vec::new();
+        }
+        let mut frame = Frame::new(renderer, size);
+        frame.fill_rectangle(Point::ORIGIN, size, c.bg);
+
+        let area = plot_area(size);
+        let right = area.x + area.width;
+        let bottom = area.y + area.height;
+        frame.fill_rectangle(area.position(), area.size(), c.panel);
+
+        let (im_lo, im_hi) = self.im_range();
+        let (re_lo, re_hi) = self.re_range(im_hi - im_lo);
+        if !(im_lo.is_finite()
+            && im_hi.is_finite()
+            && im_hi - im_lo > 1e-12
+            && re_lo.is_finite()
+            && re_hi.is_finite()
+            && re_hi - re_lo > 1e-12)
+        {
+            return vec![frame.into_geometry()];
+        }
+        let x_of = |re: f64| area.x + (((re - re_lo) / (re_hi - re_lo)) as f32) * area.width;
+        let y_of = |im: f64| area.y + (((im_hi - im) / (im_hi - im_lo)) as f32) * area.height;
+
+        use alignment::{Horizontal as H, Vertical as V};
+
+        let dashed = |c: Color| Stroke {
+            line_dash: LineDash {
+                segments: &[6.0, 4.0],
+                offset: 0,
+            },
+            ..Stroke::default().with_color(c).with_width(1.0)
+        };
+        let dot = |frame: &mut Frame, center: Point, color: Color| {
+            frame.fill(&Path::circle(center, 5.0), color);
+            frame.stroke(
+                &Path::circle(center, 5.0),
+                Stroke::default().with_color(c.frame).with_width(1.5),
+            );
+        };
+        // Labels hug the locus, flipping to its left when there is no room on the right.
+        let beside = |frame: &mut Frame, text: String, p: Point, color: Color, size: f32| {
+            if p.x < right - 90.0 {
+                label(
+                    frame,
+                    text,
+                    Point::new(p.x + 6.0, p.y),
+                    color,
+                    size,
+                    H::Left,
+                    V::Center,
+                );
+            } else {
+                label(
+                    frame,
+                    text,
+                    Point::new(p.x - 6.0, p.y),
+                    color,
+                    size,
+                    H::Right,
+                    V::Center,
+                );
+            }
+        };
+
+        // ---- Im grid + left labels ----
+        for im in linear_ticks(im_lo, im_hi, 8.0) {
+            let y = y_of(im);
+            frame.stroke(
+                &Path::line(Point::new(area.x, y), Point::new(right, y)),
+                Stroke::default().with_color(c.grid).with_width(1.0),
+            );
+            label(
+                &mut frame,
+                fmt_tick(im),
+                Point::new(area.x - 8.0, y),
+                c.dim,
+                11.0,
+                H::Right,
+                V::Center,
+            );
+        }
+
+        // ---- Re grid + bottom labels ----
+        for re in linear_ticks(re_lo, re_hi, 6.0) {
+            let x = x_of(re);
+            frame.stroke(
+                &Path::line(Point::new(x, area.y), Point::new(x, bottom)),
+                Stroke::default().with_color(c.grid).with_width(1.0),
+            );
+            label(
+                &mut frame,
+                fmt_tick(re),
+                Point::new(x, bottom + 6.0),
+                c.dim,
+                11.0,
+                H::Center,
+                V::Top,
+            );
+        }
+
+        // ---- frame + axis titles ----
+        frame.stroke(
+            &Path::rectangle(area.position(), area.size()),
+            Stroke::default().with_color(c.frame).with_width(1.0),
+        );
+        label(
+            &mut frame,
+            "Im Z (Ω)".into(),
+            Point::new(10.0, 16.0),
+            c.gain,
+            12.0,
+            H::Left,
+            V::Center,
+        );
+        label(
+            &mut frame,
+            "Re Z (Ω)".into(),
+            Point::new(area.x + area.width / 2.0, size.height - 10.0),
+            c.dim,
+            12.0,
+            H::Center,
+            V::Center,
+        );
+
+        let Some(model) = self.model else {
+            label(
+                &mut frame,
+                "Enter valid values to see the response".into(),
+                Point::new(area.x + area.width / 2.0, area.y + area.height / 2.0),
+                c.dim,
+                14.0,
+                H::Center,
+                V::Center,
+            );
+            return vec![frame.into_geometry()];
+        };
+
+        // ---- the locus, clamped to the panel so zoomed-in views run along the edge ----
+        let samples = self.samples();
+        let locus = Path::new(|b| {
+            let mut started = false;
+            for &(_, re, im) in &samples {
+                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im.clamp(im_lo, im_hi)));
+                if !(p.x.is_finite() && p.y.is_finite()) {
+                    continue;
+                }
+                if started {
+                    b.line_to(p);
+                } else {
+                    b.move_to(p);
+                    started = true;
+                }
+            }
+        });
+        frame.stroke(&locus, Stroke::default().with_color(c.gain).with_width(2.0));
+
+        // ---- decade markers with their frequencies, so the vertical line can be read
+        // as a frequency axis ----
+        let (slo, shi) = self.sweep();
+        for d in (slo.floor() as i32)..=(shi.ceil() as i32) {
+            let f = 10f64.powi(d);
+            if (d as f64) < slo || (d as f64) > shi {
+                continue;
+            }
+            let (re, im) = model.impedance(f);
+            if im < im_lo || im > im_hi {
+                continue;
+            }
+            let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
+            frame.fill(&Path::circle(p, 2.5), c.dim);
+            beside(&mut frame, fmt_tick(f), p, c.dim, 10.0);
+        }
+
+        // ---- critical-frequency markers ----
+        for (kf, kname) in model.key_freqs() {
+            let (re, im) = model.impedance(kf);
+            if im < im_lo || im > im_hi {
+                continue;
+            }
+            let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
+            dot(&mut frame, p, c.gain);
+            beside(
+                &mut frame,
+                format!("{kname} = {}", fmt_hz(kf)),
+                p,
+                c.dim,
+                11.0,
+            );
+        }
+
+        // ---- operating-frequency marker: drop lines to both axes so the phasor can
+        // be read straight off the grid ----
+        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
+            let (re, im) = model.impedance(mf);
+            if im >= im_lo && im <= im_hi {
+                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
+                frame.stroke(
+                    &Path::line(Point::new(area.x, p.y), p),
+                    dashed(fade(c.phase, 0.6)),
+                );
+                frame.stroke(
+                    &Path::line(p, Point::new(p.x, bottom)),
+                    dashed(fade(c.phase, 0.6)),
+                );
+                dot(&mut frame, p, c.gain);
+                let above = Point::new(p.x, p.y - 14.0);
+                if p.x < right - 110.0 {
+                    label(
+                        &mut frame,
+                        format!("f = {}", fmt_hz(mf)),
+                        Point::new(p.x + 8.0, above.y),
+                        c.phase,
+                        11.0,
+                        H::Left,
+                        V::Center,
+                    );
+                } else {
+                    label(
+                        &mut frame,
+                        format!("f = {}", fmt_hz(mf)),
+                        Point::new(p.x - 8.0, above.y),
+                        c.phase,
+                        11.0,
+                        H::Right,
+                        V::Center,
+                    );
+                }
+            }
+        }
+
+        // ---- hover readout (hidden while dragging) ----
+        if state.drag.is_none() {
+            if let Some(hl) = self.hover.filter(|h| *h >= slo && *h <= shi) {
+                let f = 10f64.powf(hl);
+                let (re, im) = model.impedance(f);
+                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im.clamp(im_lo, im_hi)));
+                dot(&mut frame, p, c.gain);
+
+                // A pure coil reads cleaner as "j1.59 kΩ" than as "0 + j1.59 kΩ".
+                let z = if re.abs() < 1e-9 * (1.0 + im.abs()) {
+                    format!("Z = j{}", si(im, "Ω"))
+                } else {
+                    format!("Z = {} + j{}", si(re, "Ω"), si(im, "Ω"))
+                };
+                frame.fill_rectangle(
+                    Point::new(area.x + 6.0, area.y + 4.0),
+                    Size::new(340.0, 22.0),
+                    c.hover_bg,
+                );
+                label(
+                    &mut frame,
+                    format!(
+                        "{}   |   {}   |   ∠ {:.1}°",
+                        fmt_hz(f),
+                        z,
                         model.phase_deg(f)
                     ),
                     Point::new(area.x + 14.0, area.y + 15.0),

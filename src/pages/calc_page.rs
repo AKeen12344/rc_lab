@@ -400,8 +400,9 @@ pub fn view<'a, C: Circuit>(
     sim: SimUi<'a>,
 ) -> Element<'a, CalcMsg<C::Output>> {
     // Plot
+    let model = state.parsed.map(|(input, _)| C::model(input));
     let canvas = plot_canvas(
-        state.parsed.map(|(input, _)| C::model(input)),
+        model,
         state.parsed.map(|(_, f)| f),
         state.plot_ui,
         refine_step,
@@ -409,6 +410,7 @@ pub fn view<'a, C: Circuit>(
     );
     let plot = plot_panel(
         canvas,
+        model.map_or("BODE RESPONSE", |m| m.panel_title()),
         state.plot_ui,
         refine_step,
         CalcMsg::Plot(PlotEvent::View(None)),

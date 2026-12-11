@@ -28,6 +28,25 @@ pub enum Model {
 }
 
 impl Model {
+    /// Title of the panel that hosts the plot.
+    pub fn panel_title(self) -> &'static str {
+        match self {
+            // Z(f) = Rw + j·XL is one vertical line on the complex plane, and the Bode
+            // pair (|Z|, angle) just re-encodes that line twice. The inductor page draws
+            // the phasors where they live instead.
+            Model::Xl(_) => "IMPEDANCE PLANE",
+            _ => "BODE RESPONSE",
+        }
+    }
+
+    /// The complex impedance at a frequency, as (Re, Im) in ohms, derived from the
+    /// magnitude and angle every model already provides.
+    pub(super) fn impedance(self, f: f64) -> (f64, f64) {
+        let mag = 10f64.powf(self.gain_db(f) / 20.0);
+        let angle = self.phase_deg(f).to_radians();
+        (mag * angle.cos(), mag * angle.sin())
+    }
+
     /// Title of the left axis.
     pub(super) fn y_title(self) -> &'static str {
         match self {
@@ -232,5 +251,45 @@ impl Model {
             Model::Xl(_) | Model::IndCombo(_) => (-45.0, 135.0),
             Model::Transformer(_) => (-45.0, 45.0),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::reactance::InductorInput;
+    use std::f64::consts::PI;
+
+    const COIL: InductorInput = InductorInput {
+        voltage_rms: 1.0,
+        inductance_h: 0.01,
+        winding_ohm: 8.0,
+    };
+
+    #[test]
+    fn xl_impedance_splits_into_resistance_and_reactance() {
+        // Z = Rw + j·2πfL evaluated through the magnitude/angle round trip that the
+        // Bode plot already provides.
+        let (re, im) = Model::Xl(COIL).impedance(1_000.0);
+        assert!((re - 8.0).abs() < 1e-9, "re = {re}");
+        assert!((im - 2.0 * PI * 1_000.0 * 0.01).abs() < 1e-9, "im = {im}");
+    }
+
+    #[test]
+    fn xl_impedance_without_winding_resistance_is_purely_imaginary() {
+        let coil = InductorInput {
+            winding_ohm: 0.0,
+            ..COIL
+        };
+        let (re, im) = Model::Xl(coil).impedance(1_000.0);
+        assert!(re.abs() < 1e-9, "re = {re}");
+        assert!((im - 2.0 * PI * 1_000.0 * 0.01).abs() < 1e-6, "im = {im}");
+    }
+
+    #[test]
+    fn only_the_inductor_page_renames_the_panel() {
+        assert_eq!(Model::Xl(COIL).panel_title(), "IMPEDANCE PLANE");
+        assert_eq!(Model::Xc(Default::default()).panel_title(), "BODE RESPONSE");
+        assert_eq!(Model::Rc(Default::default()).panel_title(), "BODE RESPONSE");
     }
 }

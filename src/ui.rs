@@ -2,7 +2,7 @@
 //! circuit and nothing about the application's own `M` type: every widget is generic
 //! over the message `M` its caller wants back.
 use crate::model::units::VoltageKind;
-use crate::plot::{BodePlot, Model, PlotEvent, PlotView};
+use crate::plot::{BodePlot, Model, PlanePlot, PlotEvent, PlotView};
 use crate::practice::si;
 use crate::schematic::Schematic;
 use iced::{
@@ -55,21 +55,37 @@ pub fn plot_canvas<M: 'static>(
     step: u8,
     on_event: fn(PlotEvent) -> M,
 ) -> Element<'static, M> {
-    Canvas::new(BodePlot {
-        model,
-        marker_hz,
-        view: ui.view,
-        hover: ui.hover,
-        points: points_for(step),
-        on_event,
-    })
-    .width(Fill)
-    .height(Fill)
-    .into()
+    // Z(f) = Rw + j·XL is a single vertical line on the complex plane, so the inductor
+    // page draws that phasor directly instead of the magnitude/angle Bode pair.
+    match model {
+        Some(Model::Xl(_)) => Canvas::new(PlanePlot {
+            model,
+            marker_hz,
+            view: ui.view,
+            hover: ui.hover,
+            points: points_for(step),
+            on_event,
+        })
+        .width(Fill)
+        .height(Fill)
+        .into(),
+        _ => Canvas::new(BodePlot {
+            model,
+            marker_hz,
+            view: ui.view,
+            hover: ui.hover,
+            points: points_for(step),
+            on_event,
+        })
+        .width(Fill)
+        .height(Fill)
+        .into(),
+    }
 }
 
 pub fn plot_panel<M: Clone + 'static>(
     canvas: Element<'static, M>,
+    title: &'static str,
     ui: PlotView,
     step: u8,
     reset: M,
@@ -83,7 +99,7 @@ pub fn plot_panel<M: Clone + 'static>(
     container(
         column![
             row![
-                text("BODE RESPONSE").size(18),
+                text(title).size(18),
                 Space::new().width(Fill),
                 text(status).size(13),
                 button(text("Reset view").size(13)).on_press_maybe(ui.view.map(|_| reset)),
