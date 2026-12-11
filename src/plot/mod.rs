@@ -826,15 +826,21 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             }
 
             mouse::Event::CursorMoved { .. } => {
-                // Panning is the only cursor-driven behaviour here. The coordinate
-                // readout (where a model asks for one) reads the cursor's position
-                // directly in draw, so no hover state flows through the view.
                 if let Some(drag) = state.drag {
                     let p = rel?;
                     let s = drag.range.1 - drag.range.0;
                     let dy = ((p.y - drag.start_y) / area.height) as f64;
                     let new_lo = (drag.range.0 + dy * s).max(auto_lo.min(0.0));
                     return Some(emit(PlotEvent::View(Some((new_lo, new_lo + s)))).and_capture());
+                }
+                // The coordinate readout (where a model asks for one) reads the
+                // cursor's position directly in draw, so every move needs a repaint
+                // to keep tracking it — the canvas only redraws when an update
+                // returns an action. The Bode plot gets the same effect by
+                // publishing a hover message on every move; this just asks for the
+                // frame directly, with no message and no hover state.
+                if self.model.is_some_and(|m| m.reads_cursor()) {
+                    return Some(iced::widget::Action::request_redraw());
                 }
                 None
             }
