@@ -8,6 +8,8 @@
 //! * Inductor: XL = 2πfL. A real coil also has winding (DC) resistance Rw in series, so
 //!   Z = Rw + jXL, |Z| = sqrt(Rw² + XL²) and the voltage leads the current by atan(XL / Rw).
 //!   With Rw = 0 this is the ideal coil: Z = jXL and the lead is exactly 90°.
+//! * Series R-L-C: Z = R + j(XL - Xc), inductive above resonance and capacitive below
+//!   it, purely resistive (|Z| = R) at resonance.
 use super::rl::DEFAULT_WINDING_OHM;
 use std::f64::consts::PI;
 
@@ -222,6 +224,142 @@ impl InductorInput {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Series R-L-C (XLCR)
+// ---------------------------------------------------------------------------
+
+/// A resistor, an inductor and a capacitor in series across the source: the Xc and
+/// Xl pages combined into one loop. No Iced or plotting dependencies.
+///
+/// Z = R + j(XL - Xc), so the loop is inductive above resonance (X > 0, voltage
+/// leads) and capacitive below it (X < 0, current leads). At resonance XL = Xc, the
+/// reactances cancel, and |Z| is exactly R.
+#[derive(Debug, Clone, Copy)]
+pub struct XlcrInput {
+    pub voltage_rms: f64,
+    pub resistance_ohm: f64,
+    pub inductance_h: f64,
+    pub capacitance_f: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct XlcrOperatingPoint {
+    /// XL = 2πfL, a magnitude in ohms.
+    pub xl_ohm: f64,
+    /// Xc = 1 / 2πfC, a magnitude in ohms.
+    pub xc_ohm: f64,
+    /// The net reactance XL - Xc, signed: positive is inductive.
+    pub reactance_ohm: f64,
+    /// |Z| = sqrt(R² + X²).
+    pub impedance_ohm: f64,
+    /// Angle of Z: positive means the voltage leads the current.
+    pub phase_deg: f64,
+    pub current_rms: f64,
+    /// P = I² R, in watts.
+    pub real_power_w: f64,
+    /// Q = I² X, in var, signed like X.
+    pub reactive_power_var: f64,
+    /// The resonance reactance (XL = Xc there) over R, or `None` for R = 0.
+    pub q_factor: Option<f64>,
+}
+
+impl Default for XlcrInput {
+    fn default() -> Self {
+        Self {
+            voltage_rms: 1.0,
+            resistance_ohm: 10.0,
+            inductance_h: 10.0e-3,
+            capacitance_f: 1.0e-6,
+        }
+    }
+}
+
+impl XlcrInput {
+    pub fn validate(&self) -> Result<(), String> {
+        check_voltage(self.voltage_rms)?;
+        if !self.resistance_ohm.is_finite() || self.resistance_ohm < 0.0 {
+            return Err("Resistance must be finite and non-negative.".into());
+        }
+        if !self.inductance_h.is_finite() || self.inductance_h <= 0.0 {
+            return Err("Inductance must be finite and greater than zero.".into());
+        }
+        if !self.capacitance_f.is_finite() || self.capacitance_f <= 0.0 {
+            return Err("Capacitance must be finite and greater than zero.".into());
+        }
+        Ok(())
+    }
+
+    /// XL = 2πfL, a magnitude.
+    pub fn xl(&self, frequency_hz: f64) -> f64 {
+        2.0 * PI * frequency_hz * self.inductance_h
+    }
+
+    /// Xc = 1 / 2πfC, a magnitude.
+    pub fn xc(&self, frequency_hz: f64) -> f64 {
+        1.0 / (2.0 * PI * frequency_hz * self.capacitance_f)
+    }
+
+    /// The net reactance XL - Xc, signed.
+    pub fn reactance(&self, frequency_hz: f64) -> f64 {
+        self.xl(frequency_hz) - self.xc(frequency_hz)
+    }
+
+    /// |Z| = sqrt(R² + X²).
+    pub fn magnitude(&self, frequency_hz: f64) -> f64 {
+        self.reactance(frequency_hz).hypot(self.resistance_ohm)
+    }
+
+    /// The angle of Z: positive above resonance (inductive), negative below.
+    pub fn phase_deg(&self, frequency_hz: f64) -> f64 {
+        self.reactance(frequency_hz)
+            .atan2(self.resistance_ohm)
+            .to_degrees()
+    }
+
+    /// Frequency at which XL = Xc and |Z| = R.
+    pub fn resonant_hz(&self) -> f64 {
+        1.0 / (2.0 * PI * (self.inductance_h * self.capacitance_f).sqrt())
+    }
+
+    /// Frequencies at which |X| = R and the phasor sits at 45°: below resonance on
+    /// the capacitive side, above it on the inductive side. Empty for R = 0, whose
+    /// locus never leaves the imaginary axis.
+    pub fn corner_hz(&self) -> Vec<f64> {
+        if self.resistance_ohm <= 0.0 {
+            return Vec::new();
+        }
+        // XL - Xc = ±R, with ω = 2πf: ω² ∓ (R/L)·ω - 1/(LC) = 0, whose positive
+        // roots share one discriminant.
+        let rl = self.resistance_ohm / self.inductance_h;
+        let root = (rl * rl + 4.0 / (self.inductance_h * self.capacitance_f)).sqrt();
+        let above = (root + rl) / 2.0;
+        let below = (root - rl) / 2.0;
+        vec![below / (2.0 * PI), above / (2.0 * PI)]
+    }
+
+    pub fn operating_point(&self, frequency_hz: f64) -> Result<XlcrOperatingPoint, String> {
+        self.validate()?;
+        check_frequency(frequency_hz)?;
+        let xl = self.xl(frequency_hz);
+        let xc = self.xc(frequency_hz);
+        let x = xl - xc;
+        let z = self.magnitude(frequency_hz);
+        let i = self.voltage_rms / z;
+        Ok(XlcrOperatingPoint {
+            xl_ohm: xl,
+            xc_ohm: xc,
+            reactance_ohm: x,
+            impedance_ohm: z,
+            phase_deg: self.phase_deg(frequency_hz),
+            current_rms: i,
+            real_power_w: i * i * self.resistance_ohm,
+            reactive_power_var: i * i * x,
+            q_factor: (self.resistance_ohm > 0.0)
+                .then(|| self.xc(self.resonant_hz()) / self.resistance_ohm),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +470,75 @@ mod tests {
         assert!((l.reactance(fc) - l.winding_ohm).abs() < 1e-9);
         assert!((l.phase_deg(fc) - 45.0).abs() < 1e-9);
         assert!((l.magnitude(fc) - l.winding_ohm * 2f64.sqrt()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn series_rlc_is_purely_resistive_at_resonance() {
+        let rlc = XlcrInput::default();
+        let op = rlc.operating_point(rlc.resonant_hz()).unwrap();
+        assert!((op.xl_ohm - op.xc_ohm).abs() < 1e-9);
+        assert!(op.reactance_ohm.abs() < 1e-9);
+        assert!((op.impedance_ohm - rlc.resistance_ohm).abs() < 1e-9);
+        assert!(op.phase_deg.abs() < 1e-9);
+        // With X cancelled, the source sees only R: I = V/R and P = V²/R.
+        assert!((op.current_rms - rlc.voltage_rms / rlc.resistance_ohm).abs() < 1e-12);
+        assert!((op.real_power_w - rlc.voltage_rms * op.current_rms).abs() < 1e-12);
+        assert!(op.reactive_power_var.abs() < 1e-9);
+    }
+
+    #[test]
+    fn series_rlc_is_capacitive_below_resonance_and_inductive_above() {
+        let rlc = XlcrInput::default();
+        let f0 = rlc.resonant_hz();
+        assert!(rlc.phase_deg(f0 / 2.0) < 0.0, "capacitive below");
+        assert!(rlc.phase_deg(f0 * 2.0) > 0.0, "inductive above");
+        // XL ∝ f and Xc ∝ 1/f, so one octave up the loop is 1.5×X0 inductive.
+        let x0 = rlc.xl(f0);
+        assert!((rlc.reactance(f0 * 2.0) - 1.5 * x0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_rlc_corners_sit_at_45_degrees_either_side_of_resonance() {
+        let rlc = XlcrInput::default();
+        let f0 = rlc.resonant_hz();
+        let corners = rlc.corner_hz();
+        assert_eq!(corners.len(), 2);
+        assert!(corners[0] < f0 && f0 < corners[1], "{corners:?} vs f0 {f0}");
+        for f in corners {
+            assert!((rlc.phase_deg(f).abs() - 45.0).abs() < 1e-9, "f = {f}");
+            assert!((rlc.reactance(f).abs() - rlc.resistance_ohm).abs() < 1e-9);
+        }
+        // No resistance, no corner: the locus never leaves the imaginary axis.
+        assert!(XlcrInput {
+            resistance_ohm: 0.0,
+            ..rlc
+        }
+        .corner_hz()
+        .is_empty());
+    }
+
+    #[test]
+    fn bad_rlc_values_are_rejected() {
+        let rlc = XlcrInput::default();
+        assert!(XlcrInput {
+            resistance_ohm: -1.0,
+            ..rlc
+        }
+        .validate()
+        .is_err());
+        assert!(XlcrInput {
+            inductance_h: 0.0,
+            ..rlc
+        }
+        .validate()
+        .is_err());
+        assert!(XlcrInput {
+            capacitance_f: -1.0,
+            ..rlc
+        }
+        .validate()
+        .is_err());
+        assert!(rlc.operating_point(f64::NAN).is_err());
     }
 
     #[test]

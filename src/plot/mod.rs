@@ -1176,6 +1176,36 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         // lives in the inputs and results panel. ----
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
             let (re_op, im_op) = model.impedance(mf);
+            // The two reactance parts that make up X, for a loop with both an L and a
+            // C: each gets its own dim dashed line at its own height, above the axis
+            // for XL and below it for Xc, so the net X reads as the space between
+            // them. Each exists on panel only while its height is in the window.
+            if let Some((xl, xc)) = model.reactance_parts(mf) {
+                for (x_part, name) in [(xl, "XL"), (-xc, "Xc")] {
+                    if x_part < im_lo || x_part > im_hi {
+                        continue;
+                    }
+                    let y = y_of(x_part);
+                    let x_end = x_of(re_op.clamp(re_lo, re_hi));
+                    frame.stroke(
+                        &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
+                        dashed(fade(c.dim, 0.8)),
+                    );
+                    // Named just inside the left end of its line, above it when the
+                    // part is inductive and below it when capacitive, so the name
+                    // never sits on the line itself.
+                    let dy = if x_part >= 0.0 { -9.0 } else { 9.0 };
+                    label(
+                        &mut frame,
+                        name.to_string(),
+                        Point::new(area.x + 6.0, y + dy),
+                        c.dim,
+                        11.0,
+                        H::Left,
+                        V::Center,
+                    );
+                }
+            }
             // Horizontal projection at height X, onto the imaginary axis: labelled
             // with the X coordinate where it meets that axis (the left edge). It runs
             // parallel to the R axis, so it exists on panel only while that height is

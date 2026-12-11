@@ -7,7 +7,7 @@ use crate::model::combo::{CapacitorNetwork, InductorNetwork, Topology};
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
-use crate::model::reactance::{CapacitorInput, InductorInput};
+use crate::model::reactance::{CapacitorInput, InductorInput, XlcrInput};
 use crate::model::rl::{RlInput, RlOutput};
 use crate::model::transformer::{TransformerMode, TransformerNetwork};
 use std::f64::consts::SQRT_2;
@@ -129,6 +129,23 @@ pub fn xl(i: &InductorInput, plan: &Plan) -> String {
     let mut parts = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
     deck("Inductor reactance", plan, i.voltage_rms, parts)
+}
+
+/// Series R - L - C across the source, with the sense resistor reading the loop
+/// current. The R is written only when it is non-zero (SPICE rejects a 0 Ω resistor),
+/// which collapses its node exactly like [`inductor`]'s winding does.
+pub fn xlcr(i: &XlcrInput, plan: &Plan) -> String {
+    let mut parts = Vec::new();
+    let start = if i.resistance_ohm > 0.0 {
+        parts.push(format!("R1 N01 NR {}", n(i.resistance_ohm)));
+        "NR"
+    } else {
+        "N01"
+    };
+    parts.extend(inductor("1", start, "NC", i.inductance_h, 0.0));
+    parts.push(format!("C1 NC Vout {}", n(i.capacitance_f)));
+    parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
+    deck("Series RLC impedance", plan, i.voltage_rms, parts)
 }
 
 pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
@@ -502,6 +519,34 @@ mod tests {
                     op.phase_deg
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_series_rlc_netlist_matches_the_model_around_resonance() {
+        // Vout is the voltage across the 1 mΩ sense resistor, so |Vout| / 1 mΩ is the
+        // current the model predicts; the current lags the source by the loop's angle.
+        let i = XlcrInput {
+            voltage_rms: 1.5,
+            ..XlcrInput::default()
+        };
+        let f0 = i.resonant_hz();
+        let net = xlcr(&i, &plan(Analysis::Ac));
+        for hz in [f0 * 0.3, f0 * 0.9, f0, f0 * 1.1, f0 * 3.0] {
+            let z = solve(&net, hz);
+            let amps = z.0.hypot(z.1) / SENSE_OHM;
+            let op = i.operating_point(hz).unwrap();
+            assert!(
+                (amps / op.current_rms - 1.0).abs() < 1e-3,
+                "{hz} Hz: {amps} vs {}",
+                op.current_rms
+            );
+            let lag = -z.1.atan2(z.0).to_degrees();
+            assert!(
+                (lag - op.phase_deg).abs() < 0.5,
+                "{hz} Hz: {lag} vs {}",
+                op.phase_deg
+            );
         }
     }
 

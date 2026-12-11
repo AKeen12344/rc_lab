@@ -517,7 +517,7 @@ mod tests {
     use crate::pages::{
         caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
         rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, xc_page::XcPage,
-        xl_page::XlPage,
+        xl_page::XlPage, xlcr_page::XlcrPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -557,6 +557,7 @@ mod tests {
         healthy::<CoupledPage>();
         healthy::<XcPage>();
         healthy::<XlPage>();
+        healthy::<XlcrPage>();
         healthy::<CapsPage>();
         healthy::<IndsPage>();
         healthy::<TransformerPage>();
