@@ -58,7 +58,7 @@ pub struct FieldSpec {
     pub default_si: fn() -> f64,
 }
 
-pub const SETTINGS: &str = "FILTER SETTINGS";
+pub const SETTINGS: &str = "SETTINGS";
 
 impl FieldSpec {
     /// An ordinary component value. Editing it changes the curve; opt out with [`no_curve`].

@@ -1004,42 +1004,21 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         });
         frame.stroke(&locus, Stroke::default().with_color(c.gain).with_width(2.0));
 
-        // ---- decade markers with their frequencies, so the vertical line can be read
-        // as a frequency axis ----
-        let (slo, shi) = self.sweep();
-        for d in (slo.floor() as i32)..=(shi.ceil() as i32) {
-            let f = 10f64.powi(d);
-            if (d as f64) < slo || (d as f64) > shi {
-                continue;
-            }
-            let (re, im) = model.impedance(f);
-            if im < im_lo || im > im_hi {
-                continue;
-            }
-            let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
-            frame.fill(&Path::circle(p, 2.5), c.dim);
-            beside(&mut frame, fmt_tick(f), p, c.dim, 10.0);
-        }
-
-        // ---- critical-frequency markers ----
-        for (kf, kname) in model.key_freqs() {
+        // ---- the point where the locus crosses X = R (the corner the Bode plot calls
+        // fRw), named by its geometry rather than by a frequency ----
+        for (kf, _) in model.key_freqs() {
             let (re, im) = model.impedance(kf);
             if im < im_lo || im > im_hi {
                 continue;
             }
             let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
             dot(&mut frame, p, c.gain);
-            beside(
-                &mut frame,
-                format!("{kname} = {}", fmt_hz(kf)),
-                p,
-                c.dim,
-                11.0,
-            );
+            beside(&mut frame, "X = R".to_string(), p, c.dim, 11.0);
         }
 
-        // ---- operating-frequency marker: drop lines to both axes so the phasor can
-        // be read straight off the grid ----
+        // ---- operating-point marker: drop lines to both axes so the phasor can be
+        // read straight off the grid. No frequency text: the plane shows where Z sits,
+        // and the operating frequency lives in the inputs and results panel. ----
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
             let (re, im) = model.impedance(mf);
             if im >= im_lo && im <= im_hi {
@@ -1053,33 +1032,14 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     dashed(fade(c.phase, 0.6)),
                 );
                 dot(&mut frame, p, c.gain);
-                let above = Point::new(p.x, p.y - 14.0);
-                if p.x < right - 110.0 {
-                    label(
-                        &mut frame,
-                        format!("f = {}", fmt_hz(mf)),
-                        Point::new(p.x + 8.0, above.y),
-                        c.phase,
-                        11.0,
-                        H::Left,
-                        V::Center,
-                    );
-                } else {
-                    label(
-                        &mut frame,
-                        format!("f = {}", fmt_hz(mf)),
-                        Point::new(p.x - 8.0, above.y),
-                        c.phase,
-                        11.0,
-                        H::Right,
-                        V::Center,
-                    );
-                }
             }
         }
 
-        // ---- hover readout (hidden while dragging) ----
+        // ---- hover readout (hidden while dragging): the phasor under the cursor in
+        // rectangular coordinates, with the polar form underneath. Hover is still
+        // tracked as log10(f) internally, but the plane never shows a frequency. ----
         if state.drag.is_none() {
+            let (slo, shi) = self.sweep();
             if let Some(hl) = self.hover.filter(|h| *h >= slo && *h <= shi) {
                 let f = 10f64.powf(hl);
                 let (re, im) = model.impedance(f);
@@ -1087,25 +1047,30 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 dot(&mut frame, p, c.gain);
 
                 // A pure coil reads cleaner as "j1.59 kΩ" than as "0 + j1.59 kΩ".
-                let z = if re.abs() < 1e-9 * (1.0 + im.abs()) {
+                let z_rect = if re.abs() < 1e-9 * (1.0 + im.abs()) {
                     format!("Z = j{}", si(im, "Ω"))
                 } else {
                     format!("Z = {} + j{}", si(re, "Ω"), si(im, "Ω"))
                 };
+                let z_polar = format!("  = {} ∠ {:.1}°", si(re.hypot(im), "Ω"), model.phase_deg(f));
                 frame.fill_rectangle(
                     Point::new(area.x + 6.0, area.y + 4.0),
-                    Size::new(340.0, 22.0),
+                    Size::new(340.0, 40.0),
                     c.hover_bg,
                 );
                 label(
                     &mut frame,
-                    format!(
-                        "{}   |   {}   |   ∠ {:.1}°",
-                        fmt_hz(f),
-                        z,
-                        model.phase_deg(f)
-                    ),
+                    z_rect,
                     Point::new(area.x + 14.0, area.y + 15.0),
+                    c.text,
+                    12.0,
+                    H::Left,
+                    V::Center,
+                );
+                label(
+                    &mut frame,
+                    z_polar,
+                    Point::new(area.x + 14.0, area.y + 33.0),
                     c.text,
                     12.0,
                     H::Left,
