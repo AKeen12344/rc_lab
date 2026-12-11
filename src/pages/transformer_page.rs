@@ -34,6 +34,9 @@ impl Circuit for TransformerPage {
         FieldSpec::new("load", "Load per half", "Load per half (Ω)", || {
             TransformerInput::default().load_ohm
         }),
+        FieldSpec::new("load_full", "Load full", "Load full (Ω)", || {
+            TransformerInput::default().load_full_ohm
+        }),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 
@@ -54,6 +57,7 @@ impl Circuit for TransformerPage {
             primary_rms: f.get("voltage"),
             ratio: f.get("ratio"),
             load_ohm: f.get("load"),
+            load_full_ohm: f.get("load_full"),
         }
     }
 
@@ -85,7 +89,9 @@ impl Circuit for TransformerPage {
             .push(text(format!("Vs (full): {}", si(op.secondary_rms, "V RMS"))).size(12))
             .push(text(format!("Vs (per half): {}", si(op.half_rms, "V RMS"))).size(12))
             .push(text(format!("I (per half): {}", si(op.half_current_rms, "A"))).size(12))
+            .push(text(format!("I (full): {}", si(op.full_current_rms, "A"))).size(12))
             .push(text(format!("VA (per half): {}", si(op.half_va, "VA"))).size(12))
+            .push(text(format!("VA (full): {}", si(op.full_va, "VA"))).size(12))
             .push(text(format!("VA (total): {}", si(op.total_va, "VA"))).size(12))
             .push(text(format!("I primary: {}", si(op.primary_current_rms, "A"))).size(12))
             .push(

@@ -27,6 +27,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
         primary_rms: source_voltage(rng),
         ratio,
         load_ohm: resistor(rng, 0..=3),
+        load_full_ohm: resistor(rng, 0..=3),
     };
     // A target full-secondary voltage that a ratio from the table actually reaches, but
     // that is not the one the setup already has.
@@ -57,6 +58,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Vp = {} RMS", si(input.primary_rms, "V")),
             format!("Turns ratio Np:Ns = {}", format_ratio(input.ratio)),
             format!("Load per half = {}", si(input.load_ohm, "Ω")),
+            format!("Load full = {}", si(input.load_full_ohm, "Ω")),
             format!("Frequency = {}", si(s.frequency_hz, "Hz")),
         ],
         Drawing {
@@ -67,6 +69,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage_kind", "RMS".into()),
                 ("ratio", format_prefixed(input.ratio)),
                 ("load", format_prefixed(input.load_ohm)),
+                ("load_full", format_prefixed(input.load_full_ohm)),
             ],
         },
     );
@@ -74,20 +77,22 @@ pub fn sheet(s: &Setup) -> Worksheet {
     ws.rows(
         "SECONDARY",
         Some("Vs = Vp / ratio across the full winding; the tap halves it. Each half \
-              carries its own load: I = Vs/2 / R."),
+              carries its own load: I = Vs/2 / R. The full-winding load sees all of Vs: \
+              I = Vs / Rf."),
         [
             Question::volts("Vs full", op.secondary_rms),
             Question::volts("Vs half", op.half_rms),
             Question::amps("I half", op.half_current_rms),
+            Question::amps("I full", op.full_current_rms),
             Question::va("VA total", op.total_va),
         ],
     );
 
     ws.rows(
         "PRIMARY SIDE",
-        Some("An ideal transformer conserves VA: I primary = VA total / Vp. The load \
-              reflects by the square of the turns ratio, per half Np/Ns_half = 2·ratio, \
-              two halves in parallel."),
+        Some("An ideal transformer conserves VA: I primary = VA total / Vp. Each load \
+              reflects by the square of the turns in front of it — a half by (2·ratio)², \
+              the full winding by ratio² — and the reflections add as conductances."),
         [
             Question::amps("I primary", op.primary_current_rms),
             Question::ohms("Zin", op.reflected_ohm),
@@ -152,14 +157,18 @@ mod tests {
             assert!((half * 2.0 - vs).abs() < 1e-9);
             let i = ws.answer_of("I half").unwrap();
             assert!((i * s.input.load_ohm - half).abs() < 1e-9);
+            let ifull = ws.answer_of("I full").unwrap();
+            assert!((ifull * s.input.load_full_ohm - vs).abs() < 1e-9);
             let va = ws.answer_of("VA total").unwrap();
-            assert!((va - 2.0 * half * i).abs() < 1e-9);
+            assert!((va - 2.0 * half * i - vs * ifull).abs() < 1e-9);
             // VA in = VA out.
             let ip = ws.answer_of("I primary").unwrap();
             assert!((ip * vp - va).abs() < 1e-9);
-            // Zin = R · 2·ratio² for two identically loaded halves.
+            // Each load reflects by the square of its own turns; reflections add as
+            // conductances.
             let zin = ws.answer_of("Zin").unwrap();
-            assert!((zin - s.input.load_ohm * 2.0 * n * n).abs() < 1e-9);
+            let expected = n * n / (1.0 / (2.0 * s.input.load_ohm) + 1.0 / s.input.load_full_ohm);
+            assert!((zin - expected).abs() < 1e-9);
         }
     }
 

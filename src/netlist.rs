@@ -196,8 +196,10 @@ pub fn transformer(i: &TransformerInput, plan: &Plan) -> String {
         format!("L2 Vout 0 {}", n(ls_half)),
         format!("L3 0 N03 {}", n(ls_half)),
         format!("K1 L1 L2 L3 1"),
-        // One half's load, across which Vout is plotted.
+        // One half's load, across which Vout is plotted, and the load across the whole
+        // winding, from one end to the other.
         format!("RL Vout 0 {}", n(i.load_ohm)),
+        format!("RLF Vout N03 {}", n(i.load_full_ohm)),
     ]);
     deck("Centre-tapped transformer", plan, i.primary_rms, parts)
 }
@@ -570,6 +572,11 @@ mod tests {
         assert!(net.contains(".plot v(Vout)"));
         let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm));
         assert!(net.contains(&load), "{net}");
+        let full = format!(
+            "RLF Vout N03 {}",
+            n(TransformerInput::default().load_full_ohm)
+        );
+        assert!(net.contains(&full), "{net}");
     }
 
     #[test]

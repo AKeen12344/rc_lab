@@ -10,30 +10,35 @@
         { "at": [0, -44], "text": "Np:Ns = {ratio} : 1", "anchor": "middle", "role": "accent" },
         { "at": [26, -10], "text": "CT", "anchor": "start", "role": "dim" }
       ] },
-    { "id": "r1", "file": "resistor.svg", "at": [330, 121], "rotate": 90,
+    { "id": "rf", "file": "resistor.svg", "at": [310, 158], "rotate": 90, "scale": 0.947,
+      "texts": [
+        { "at": [0, -40], "text": "RLf", "anchor": "middle" },
+        { "at": [0, -25], "text": "{load_full}Ω", "anchor": "middle", "role": "accent" }
+      ] },
+    { "id": "r1", "file": "resistor.svg", "at": [350, 121], "rotate": 90,
       "texts": [
         { "at": [14, -2], "text": "RL1", "anchor": "start" },
         { "at": [14, 16], "text": "{load}Ω", "anchor": "start", "role": "accent" }
       ] },
-    { "id": "r2", "file": "resistor.svg", "at": [330, 195], "rotate": 90,
+    { "id": "r2", "file": "resistor.svg", "at": [350, 195], "rotate": 90,
       "texts": [
         { "at": [14, -20], "text": "RL2", "anchor": "start" },
         { "at": [14, -2], "text": "{load}Ω", "anchor": "start", "role": "accent" }
       ] },
-    { "id": "gnd", "file": "ground.svg", "at": [400, 258] }
+    { "id": "gnd", "file": "ground.svg", "at": [285, 260] }
   ],
   "wires": [
     { "from": "vin.right", "to": [140, 158] },
     { "from": [140, 158], "to": [180, 140], "via": [ [140, 140] ] },
     { "from": [140, 158], "to": [180, 176], "via": [ [140, 176] ] },
-    { "from": [260, 140], "to": [330, 140] },
-    { "from": [260, 176], "to": [330, 176] },
-    { "from": [330, 102], "to": [400, 102] },
-    { "from": [330, 214], "to": [400, 214] },
-    { "from": [260, 158], "to": [400, 158] },
-    { "from": [400, 102], "to": "gnd.top" }
+    { "from": [260, 140], "to": [350, 140] },
+    { "from": [260, 176], "to": [350, 176] },
+    { "from": [260, 158], "to": "gnd.top", "via": [ [285, 158] ] },
+    { "from": [350, 102], "to": [400, 240], "via": [ [400, 102] ] },
+    { "from": [350, 214], "to": [350, 240] },
+    { "from": [400, 240], "to": [285, 240] }
   ],
-  "junctions": [ [400, 158], [400, 214] ],
+  "junctions": [ [310, 140], [310, 176], [350, 240], [285, 240] ],
   "texts": [
     { "at": [80, 120], "text": "Vin" },
     { "at": [220, 60], "text": "Ideal transformer: Vs = Vin / ratio, each half = Vs / 2", "anchor": "middle", "role": "dim" },

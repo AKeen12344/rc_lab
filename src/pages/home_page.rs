@@ -2,7 +2,10 @@
 use crate::registry::{CalcId, WorksheetId};
 use crate::{App, Message, Page};
 use iced::{
-    widget::{button, column, container, pick_list, row, stack, text, tooltip, Column, Row, Space},
+    widget::{
+        button, column, container, pick_list, row, scrollable, stack, text, tooltip, Column, Row,
+        Space,
+    },
     Alignment, Element, Fill, Length, Theme,
 };
 
@@ -73,7 +76,8 @@ pub fn placeholder_page<'a>(
 // ----- Calculate and Practice menus: the same grid of fixed-size squares -----
 
 const TILE: f32 = 180.0;
-// Three across keeps every menu within the 600 px minimum window height.
+// Three across: four rows of tiles fit the 600 px minimum window height, and anything
+// past that scrolls (the registry keeps growing).
 const MENU_COLUMNS: usize = 3;
 
 type MenuItem = (&'static str, &'static str, Page);
@@ -131,22 +135,28 @@ fn menu_page(
         grid = grid.push(tiles);
     }
 
+    // The same header arrow every other page uses; the tile grid scrolls, so every tile
+    // stays reachable no matter how many rows the menu grows to.
+    let back_button = button(text("←").size(22))
+        .padding(6)
+        .style(button::text)
+        .on_press(Message::Back);
+    let header = row![back_button, text(breadcrumb).size(18), Space::new().width(Fill)]
+        .spacing(12)
+        .align_y(Alignment::Center);
+
     let content = column![
-        text(breadcrumb).size(18),
+        header,
         text(heading).size(30),
-        Space::new().height(8),
-        grid,
-        Space::new().height(8),
-        button("Back").on_press(Message::Back),
+        scrollable(container(grid).width(Fill).center_x(Fill)).height(Fill),
     ]
     .spacing(14)
-    .align_x(Alignment::Center);
+    .width(Fill);
 
     container(content)
         .width(Fill)
         .height(Fill)
-        .center_x(Fill)
-        .center_y(Fill)
+        .padding(18)
         .into()
 }
 
