@@ -986,18 +986,6 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             return vec![frame.into_geometry()];
         };
 
-        // ---- the sweep track: as frequency runs from 0 to ∞, Z climbs the vertical
-        // line through R = Rw. That track is axis furniture, not data, so it is drawn
-        // dim and thin, like the frame — the phasor below is the data. ----
-        let rw = match self.model {
-            Some(Model::Xl(m)) => m.winding_ohm,
-            _ => 0.0,
-        };
-        frame.stroke(
-            &Path::line(Point::new(x_of(rw), area.y), Point::new(x_of(rw), bottom)),
-            Stroke::default().with_color(c.frame).with_width(1.0),
-        );
-
         // ---- Z itself: the green phasor from the origin (0, 0) to the operating
         // point. If the window has been panned above the origin, the line is clipped
         // where it crosses the bottom edge rather than leaking out of the panel. ----
