@@ -664,6 +664,30 @@ fn fmt_im(v: f64) -> String {
     format!("{}{mantissa}{prefix}j", if v > 0.0 { '+' } else { '-' })
 }
 
+/// A reactance as a labelled multiple of j with its sign on the j, not buried inside
+/// the number: "j63.8 Ω" above the real axis, "-j63.8 Ω" below it.
+fn fmt_j(im: f64, unit: &str) -> String {
+    if im < 0.0 {
+        format!("-j{}", si(-im, unit))
+    } else {
+        format!("j{}", si(im, unit))
+    }
+}
+
+/// Z in rectangular form with the j term's sign spelled out: "8 + j63.8 Ω" or
+/// "8 - j63.8 Ω" — never "8 + j-63.8 Ω". A purely reactive Z drops the resistance
+/// term entirely ("j63.8 Ω", "-j63.8 Ω").
+fn fmt_z_rect(re: f64, im: f64, unit: &str) -> String {
+    if re.abs() < 1e-9 * (1.0 + im.abs()) {
+        return fmt_j(im, unit);
+    }
+    if im < 0.0 {
+        format!("{} - j{}", si(re, unit), si(-im, unit))
+    } else {
+        format!("{} + j{}", si(re, unit), si(im, unit))
+    }
+}
+
 impl<M> PlanePlot<M> {
     fn sweep(&self) -> (f64, f64) {
         match self.model {
@@ -1059,6 +1083,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             if im_op > 1e-12 {
                 t0 = t0.max(im_lo / im_op); // bottom edge
                 t1 = t1.min(im_hi / im_op); // top edge
+            } else if im_op < -1e-12 {
+                // Below the real axis the reactance is negative, so each division by
+                // it flips which window edge is near and which is far.
+                t0 = t0.max(im_hi / im_op); // top edge (the real axis side)
+                t1 = t1.min(im_lo / im_op); // bottom edge
             }
             if t0 <= t1 {
                 let tip = Point::new(x_of(re_op * t1), y_of(im_op * t1));
@@ -1169,18 +1198,19 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     V::Center,
                 );
             }
-            // Vertical projection at R = Rw: it spans X in [0, X], so whatever
-            // intersects the window is drawn — a point above the view still leaves
-            // its full-height guide. Its foot is labelled with the R coordinate in
-            // the tick-label row, whether that foot is the real axis itself or just
-            // the window's bottom edge while the axis is scrolled out of view.
-            if re_op <= re_hi && im_op >= im_lo {
+            // Vertical projection at R: it spans between the point and the real axis
+            // (which side of the axis that is depends on the sign of X), so whatever
+            // intersects the window is drawn — a point outside the view still leaves
+            // its full-height guide, on either side of the axis. Its foot is labelled
+            // with the R coordinate in the tick-label row, whether that foot is the
+            // real axis itself or just the window's edge while the axis is scrolled
+            // out of view.
+            let seg_lo = im_op.min(0.0).max(im_lo);
+            let seg_hi = im_op.max(0.0).min(im_hi);
+            if re_op <= re_hi && seg_lo < seg_hi {
                 let x = x_of(re_op);
                 frame.stroke(
-                    &Path::line(
-                        Point::new(x, y_of(im_op.min(im_hi))),
-                        Point::new(x, y_of(im_lo)),
-                    ),
+                    &Path::line(Point::new(x, y_of(seg_hi)), Point::new(x, y_of(seg_lo))),
                     dashed(fade(c.phase, 0.6)),
                 );
                 // Below the axis, in the row the R tick labels live in, dim like
@@ -1200,11 +1230,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             if im_op >= im_lo && im_op <= im_hi && re_op <= re_hi {
                 let p = Point::new(x_of(re_op), y_of(im_op));
                 dot(&mut frame, p, c.gain);
-                let rect = if re_op.abs() < 1e-9 * (1.0 + im_op.abs()) {
-                    format!("j{}", si(im_op, "Ω"))
-                } else {
-                    format!("{} + j{}", si(re_op, "Ω"), si(im_op, "Ω"))
-                };
+                let rect = fmt_z_rect(re_op, im_op, "Ω");
                 if p.x < right - 130.0 {
                     label(
                         &mut frame,
@@ -1240,12 +1266,8 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im.clamp(im_lo, im_hi)));
                 dot(&mut frame, p, c.gain);
 
-                // A pure coil reads cleaner as "j1.59 kΩ" than as "0 + j1.59 kΩ".
-                let z_rect = if re.abs() < 1e-9 * (1.0 + im.abs()) {
-                    format!("Z = j{}", si(im, "Ω"))
-                } else {
-                    format!("Z = {} + j{}", si(re, "Ω"), si(im, "Ω"))
-                };
+                // A pure part reads cleaner as "j1.59 kΩ" than as "0 + j1.59 kΩ".
+                let z_rect = format!("Z = {}", fmt_z_rect(re, im, "Ω"));
                 let z_polar = format!("  = {} ∠ {:.1}°", si(re.hypot(im), "Ω"), model.phase_deg(f));
                 frame.fill_rectangle(
                     Point::new(area.x + 6.0, area.y + 4.0),
@@ -1318,12 +1340,23 @@ fn label(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::reactance::InductorInput;
+    use crate::model::reactance::{CapacitorInput, InductorInput};
     use std::f64::consts::PI;
 
     fn plane(coil: InductorInput, marker_hz: f64) -> PlanePlot<()> {
         PlanePlot {
             model: Some(Model::Xl(coil)),
+            marker_hz: Some(marker_hz),
+            view: None,
+            hover: None,
+            points: 24,
+            on_event: |_| (),
+        }
+    }
+
+    fn cap_plane(cap: CapacitorInput, marker_hz: f64) -> PlanePlot<()> {
+        PlanePlot {
+            model: Some(Model::Xc(cap)),
             marker_hz: Some(marker_hz),
             view: None,
             hover: None,
@@ -1411,6 +1444,32 @@ mod tests {
         let (lo, hi) = snap_window(-0.5, 0.0, 9.2);
         assert_eq!(hi, 0.0);
         assert!(lo <= -9.2, "span must reach the horizontal fit, got {lo}");
+    }
+
+    #[test]
+    fn the_capacitors_default_window_mirrors_the_inductors_below_the_axis() {
+        // The default 1 µF cap at 1 kHz sits at X = -159 Ω; the automatic window must
+        // reach 1.3× below the real axis and never above it, exactly as the coil's
+        // window reaches above.
+        let cap = CapacitorInput::default();
+        let (lo, hi) = cap_plane(cap, 1_000.0).auto_window(1.0);
+        let xc = 1.0 / (2.0 * PI * 1_000.0 * 1.0e-6);
+        assert_eq!(hi, 0.0, "capacitor data never goes positive");
+        assert!((lo + nice_ceiling(xc * 1.3)).abs() < 1e-9, "lo = {lo}");
+        assert!(lo > -10.0 * xc, "window must stay near the point, got {lo}");
+    }
+
+    #[test]
+    fn rectangular_labels_put_the_sign_on_the_j_not_the_number() {
+        // "8 + j-63.8Ω" is unreadable; the j term carries its own sign, and a purely
+        // reactive Z drops the (zero) resistance term.
+        assert_eq!(fmt_z_rect(8.0, 62.8, "Ω"), "8 Ω + j62.8 Ω");
+        assert_eq!(fmt_z_rect(8.0, -62.8, "Ω"), "8 Ω - j62.8 Ω");
+        assert_eq!(fmt_z_rect(0.0, 62.8, "Ω"), "j62.8 Ω");
+        assert_eq!(fmt_z_rect(0.0, -62.8, "Ω"), "-j62.8 Ω");
+        // Resistance indistinguishable from zero (the round trip leaves ~1e-17)
+        // still reads as pure reactance.
+        assert_eq!(fmt_z_rect(1e-15, -62.8, "Ω"), "-j62.8 Ω");
     }
 
     #[test]

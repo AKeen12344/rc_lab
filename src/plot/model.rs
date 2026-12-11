@@ -31,10 +31,12 @@ impl Model {
     /// Title of the panel that hosts the plot.
     pub fn panel_title(self) -> &'static str {
         match self {
-            // Z(f) = Rw + j·XL is one vertical line on the complex plane, and the Bode
-            // pair (|Z|, angle) just re-encodes that line twice. The inductor page draws
-            // the phasors where they live instead.
-            Model::Xl(_) => "IMPEDANCE PLANE",
+            // Z(f) = Rw + j·XL for a coil and Z(f) = ESR - j·Xc for a capacitor are each
+            // one straight line on the complex plane, and the Bode pair (|Z|, angle) just
+            // re-encodes that line twice. The reactance pages draw the phasors where they
+            // live instead: above the real axis for the inductor, below it for the
+            // capacitor.
+            Model::Xc(_) | Model::Xl(_) => "IMPEDANCE PLANE",
             _ => "BODE RESPONSE",
         }
     }
@@ -152,13 +154,16 @@ impl Model {
                 }
             }
             // The 1 kΩ reference only centres the plot; nothing on the curve is special there.
-            Model::Xc(_) | Model::CapCombo(_) | Model::IndCombo(_) | Model::Transformer(_) => {
-                Vec::new()
-            }
-            // With winding resistance the curve bends where XL = Rw.
+            Model::CapCombo(_) | Model::IndCombo(_) | Model::Transformer(_) => Vec::new(),
+            // With series resistance the curve bends where the reactance equals it:
+            // XL = Rw for the coil, Xc = ESR for the capacitor.
             Model::Xl(m) => m
                 .corner_hz()
                 .map(|f| vec![(safe(f), "fRw")])
+                .unwrap_or_default(),
+            Model::Xc(m) => m
+                .corner_hz()
+                .map(|f| vec![(safe(f), "fESR")])
                 .unwrap_or_default(),
             _ => vec![self.key_freq()],
         }
@@ -286,10 +291,49 @@ mod tests {
         assert!((im - 2.0 * PI * 1_000.0 * 0.01).abs() < 1e-6, "im = {im}");
     }
 
+    /// A capacitor with 8 Ω of ESR mirrors the coil: same |Z| curve shape, mirrored
+    /// below the real axis.
+    const CAP: CapacitorInput = CapacitorInput {
+        voltage_rms: 1.0,
+        capacitance_f: 1.0e-6,
+        esr_ohm: 8.0,
+    };
+
     #[test]
-    fn only_the_inductor_page_renames_the_panel() {
+    fn xc_impedance_splits_into_resistance_and_negative_reactance() {
+        // Z = ESR - j·Xc evaluated through the magnitude/angle round trip.
+        let (re, im) = Model::Xc(CAP).impedance(1_000.0);
+        assert!((re - 8.0).abs() < 1e-9, "re = {re}");
+        let xc = 1.0 / (2.0 * PI * 1_000.0 * 1.0e-6);
+        assert!((im + xc).abs() < 1e-9, "im = {im}");
+    }
+
+    #[test]
+    fn xc_impedance_without_esr_is_purely_imaginary_below_the_real_axis() {
+        let cap = CapacitorInput {
+            esr_ohm: 0.0,
+            ..CAP
+        };
+        let (re, im) = Model::Xc(cap).impedance(1_000.0);
+        assert!(re.abs() < 1e-9, "re = {re}");
+        let xc = 1.0 / (2.0 * PI * 1_000.0 * 1.0e-6);
+        assert!((im + xc).abs() < 1e-6, "im = {im}");
+    }
+
+    #[test]
+    fn the_reactance_pages_rename_the_panel() {
         assert_eq!(Model::Xl(COIL).panel_title(), "IMPEDANCE PLANE");
-        assert_eq!(Model::Xc(Default::default()).panel_title(), "BODE RESPONSE");
+        assert_eq!(Model::Xc(CAP).panel_title(), "IMPEDANCE PLANE");
         assert_eq!(Model::Rc(Default::default()).panel_title(), "BODE RESPONSE");
+    }
+
+    #[test]
+    fn esr_adds_an_fesr_corner_and_zero_esr_has_none() {
+        let cap_of = |esr: f64| CapacitorInput {
+            esr_ohm: esr,
+            ..CAP
+        };
+        assert_eq!(Model::Xc(CAP).key_freqs().len(), 1);
+        assert!(Model::Xc(cap_of(0.0)).key_freqs().is_empty());
     }
 }

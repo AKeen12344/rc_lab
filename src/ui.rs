@@ -55,10 +55,11 @@ pub fn plot_canvas<M: 'static>(
     step: u8,
     on_event: fn(PlotEvent) -> M,
 ) -> Element<'static, M> {
-    // Z(f) = Rw + j·XL is a single vertical line on the complex plane, so the inductor
-    // page draws that phasor directly instead of the magnitude/angle Bode pair.
+    // Z(f) = Rw + j·XL and Z(f) = ESR - j·Xc are each a single line on the complex
+    // plane, so the reactance pages draw that phasor directly instead of the
+    // magnitude/angle Bode pair.
     match model {
-        Some(Model::Xl(_)) => Canvas::new(PlanePlot {
+        Some(Model::Xl(_) | Model::Xc(_)) => Canvas::new(PlanePlot {
             model,
             marker_hz,
             view: ui.view,

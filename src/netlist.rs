@@ -72,6 +72,19 @@ fn inductor(tag: &str, a: &str, b: &str, l: f64, winding: f64) -> Vec<String> {
     }
 }
 
+/// A capacitor with its ESR in series, from `a` to `b`, exactly like [`inductor`]: no
+/// resistor is written when the ESR is 0, because SPICE rejects a 0 Ω resistor.
+fn capacitor(tag: &str, a: &str, b: &str, c: f64, esr: f64) -> Vec<String> {
+    if esr > 0.0 {
+        vec![
+            format!("C{tag} {a} N{tag}e {}", n(c)),
+            format!("RE{tag} N{tag}e {b} {}", n(esr)),
+        ]
+    } else {
+        vec![format!("C{tag} {a} {b} {}", n(c))]
+    }
+}
+
 pub fn rc(i: &FilterInput, plan: &Plan) -> String {
     let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
     let parts = match i.output {
@@ -107,10 +120,8 @@ pub fn rl(i: &RlInput, plan: &Plan) -> String {
 const SENSE_OHM: f64 = 1.0e-3;
 
 pub fn xc(i: &CapacitorInput, plan: &Plan) -> String {
-    let parts = vec![
-        format!("C1 N01 Vout {}", n(i.capacitance_f)),
-        format!("RS Vout 0 {}", n(SENSE_OHM)),
-    ];
+    let mut parts = capacitor("1", "N01", "Vout", i.capacitance_f, i.esr_ohm);
+    parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
     deck("Capacitor reactance", plan, i.voltage_rms, parts)
 }
 

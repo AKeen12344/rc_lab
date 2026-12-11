@@ -42,6 +42,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
     let input = CapacitorInput {
         voltage_rms: source_voltage(rng),
         capacitance_f,
+        esr_ohm: 0.0,
     };
     // A round reactance whose frequency is still a sensible one for the bench.
     let x0 = capacitor_reactance(capacitance_f, frequency_hz);
