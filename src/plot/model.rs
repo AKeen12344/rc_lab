@@ -72,11 +72,11 @@ impl Model {
     }
 
     /// Whether the plane shows a coordinate readout of where the cursor sits, as
-    /// the Bode plot does. Only the series loop asks for it: a cursor readout of
-    /// the locus itself would just re-display the reactance at whatever height the
-    /// cursor is, which the plane's own coordinates already state.
+    /// the Bode plot does. All three reactance pages want it: the phasor states
+    /// the operating point, but the readout answers the natural question of what
+    /// Z would be at any other spot on the plane.
     pub(super) fn reads_cursor(self) -> bool {
-        matches!(self, Model::Xlcr(_))
+        matches!(self, Model::Xl(_) | Model::Xc(_) | Model::Xlcr(_))
     }
 
     /// Title of the left axis.
@@ -387,14 +387,13 @@ mod tests {
     }
 
     #[test]
-    fn the_series_loop_marks_no_corners_but_answers_the_cursor() {
+    fn every_reactance_plane_marks_or_reads_the_cursor() {
         // Its X = R points are just two spots on a straight locus, so they stay
-        // unmarked; its cursor readout is pure coordinates, which the single-part
-        // pages do not need (their phasor is the whole story).
+        // unmarked; every page wants the cursor readout, matching the Bode plot.
         assert!(!Model::Xlcr(LOOP).marks_corners());
         assert!(Model::Xlcr(LOOP).reads_cursor());
-        assert!(Model::Xl(COIL).marks_corners() && !Model::Xl(COIL).reads_cursor());
-        assert!(Model::Xc(CAP).marks_corners() && !Model::Xc(CAP).reads_cursor());
+        assert!(Model::Xl(COIL).marks_corners() && Model::Xl(COIL).reads_cursor());
+        assert!(Model::Xc(CAP).marks_corners() && Model::Xc(CAP).reads_cursor());
     }
 
     #[test]
