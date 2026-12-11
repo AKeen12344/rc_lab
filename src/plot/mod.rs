@@ -878,6 +878,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 }
                 match inside {
                     Some(p) => {
+                        // Models that opt out of the cursor readout never emit hover
+                        // events at all, so nothing downstream can react to one.
+                        if !self.model.is_some_and(|m| m.tracks_hover()) {
+                            return None;
+                        }
                         state.hovering = true;
                         // The cursor no longer maps to a curve point by x alone (the
                         // locus is a vertical line), so hover means the nearest sample
@@ -1158,15 +1163,18 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         }
 
         // ---- the point where the locus crosses X = R (the corner the Bode plot calls
-        // fRw), named by its geometry rather than by a frequency ----
-        for (kf, _) in model.key_freqs() {
-            let (re, im) = model.impedance(kf);
-            if im < im_lo || im > im_hi {
-                continue;
+        // fRw), named by its geometry rather than by a frequency. Models whose corners
+        // say nothing opt out; their key frequencies still fit the window. ----
+        if model.marks_corners() {
+            for (kf, _) in model.key_freqs() {
+                let (re, im) = model.impedance(kf);
+                if im < im_lo || im > im_hi {
+                    continue;
+                }
+                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
+                dot(&mut frame, p, c.gain);
+                beside(&mut frame, "X = R".to_string(), p, c.dim, 11.0);
             }
-            let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
-            dot(&mut frame, p, c.gain);
-            beside(&mut frame, "X = R".to_string(), p, c.dim, 11.0);
         }
 
         // ---- operating-point marker: dashed projections onto both axes so the phasor
@@ -1291,7 +1299,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         // ---- hover readout (hidden while dragging): the phasor under the cursor in
         // rectangular coordinates, with the polar form underneath. Hover is still
         // tracked as log10(f) internally, but the plane never shows a frequency. ----
-        if state.drag.is_none() {
+        if state.drag.is_none() && model.tracks_hover() {
             let (slo, shi) = self.sweep();
             if let Some(hl) = self.hover.filter(|h| *h >= slo && *h <= shi) {
                 let f = 10f64.powf(hl);

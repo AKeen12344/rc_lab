@@ -63,6 +63,22 @@ impl Model {
         }
     }
 
+    /// Whether the plane decorates the locus's |X| = R corners with dots. For a
+    /// single reactive part the corner is where the curve stops being ideal, worth
+    /// marking; the series loop's corners are just two points on its straight
+    /// vertical locus, where nothing changes character.
+    pub(super) fn marks_corners(self) -> bool {
+        !matches!(self, Model::Xlcr(_))
+    }
+
+    /// Whether the plane answers the cursor with a Z readout. The series loop's
+    /// locus is the vertical line at R, so a readout that follows the cursor along
+    /// it would just re-display the reactance at whatever height the cursor sits —
+    /// the very point the plane's own coordinates already state.
+    pub(super) fn tracks_hover(self) -> bool {
+        !matches!(self, Model::Xlcr(_))
+    }
+
     /// Title of the left axis.
     pub(super) fn y_title(self) -> &'static str {
         match self {
@@ -368,6 +384,17 @@ mod tests {
         assert!((xl - LOOP.xl(f0)).abs() < 1e-9);
         assert!((xc - LOOP.xc(f0)).abs() < 1e-9);
         assert!(Model::Xl(COIL).reactance_parts(f0).is_none());
+    }
+
+    #[test]
+    fn the_series_loop_marks_no_corners_and_answers_no_cursor() {
+        // Its X = R points are just two spots on a straight locus, and a cursor
+        // readout along the R line would only repeat the coordinates the plane
+        // already states. The single-part pages keep both.
+        assert!(!Model::Xlcr(LOOP).marks_corners());
+        assert!(!Model::Xlcr(LOOP).tracks_hover());
+        assert!(Model::Xl(COIL).marks_corners() && Model::Xl(COIL).tracks_hover());
+        assert!(Model::Xc(CAP).marks_corners() && Model::Xc(CAP).tracks_hover());
     }
 
     #[test]
