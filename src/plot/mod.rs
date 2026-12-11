@@ -60,6 +60,7 @@ impl Colors {
 mod model;
 mod ticks;
 
+use crate::model::units::engineering_parts;
 use crate::practice::si;
 pub use model::Model;
 use ticks::{fmt_hz, fmt_tick, freq_ticks, linear_ticks, pick_step, ticks};
@@ -600,10 +601,11 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 // ---------------------------------------------------------------------------
 
 /// Draws Z = R + jX as a phasor from the origin on the impedance plane, instead of the
-/// Bode pair. For a series RL branch both parts stay in the first quadrant — resistance
-/// is never negative and the inductive reactance is +2πfL — so the axes run from 0 only,
-/// and they share one ohms-per-pixel scale, so the drawn angle is the true ∠Z at every
-/// zoom level. The shared `view` window is reinterpreted as the X axis range in ohms:
+/// Bode pair. The plane itself is sign-agnostic — a capacitive locus (Z = R − jX) would
+/// live below the real axis and the window would follow it — but the inductor model
+/// only ever produces +X, so its page offers the positive imaginary half. The axes
+/// share one ohms-per-pixel scale, so the drawn angle is the true ∠Z at every zoom
+/// level. The shared `view` window is reinterpreted as the X axis range in ohms:
 /// nothing to zoom or pan on the x axis. `hover` stays log10(frequency) as the internal
 /// cursor-to-phasor mapping, so the `PlotView` plumbing that the page already owns keeps
 /// working unchanged.
@@ -631,6 +633,37 @@ fn nice_ceiling(v: f64) -> f64 {
     10.0 * mag
 }
 
+/// Stretch whichever side of a window carries the data until its span satisfies the
+/// horizontal fit, then snap the occupied sides outward to clean 1-2-5 values. The
+/// real axis (0) is always kept inside the window; a negative locus extends it
+/// downward exactly as a positive one extends it upward.
+fn snap_window(mut lo: f64, mut hi: f64, span_need: f64) -> (f64, f64) {
+    let span = hi - lo;
+    if span_need > span {
+        if hi >= -lo {
+            hi += span_need - span;
+        } else {
+            lo -= span_need - span;
+        }
+    }
+    if hi > 0.0 {
+        hi = nice_ceiling(hi);
+    }
+    if lo < 0.0 {
+        lo = -nice_ceiling(-lo);
+    }
+    (lo, hi)
+}
+
+/// Imaginary-axis values read as signed multiples of j: "+62.8j", "-50j", "0".
+fn fmt_im(v: f64) -> String {
+    if v == 0.0 {
+        return "0".to_string();
+    }
+    let (mantissa, prefix) = engineering_parts(v.abs(), 3);
+    format!("{}{mantissa}{prefix}j", if v > 0.0 { '+' } else { '-' })
+}
+
 impl<M> PlanePlot<M> {
     fn sweep(&self) -> (f64, f64) {
         match self.model {
@@ -639,42 +672,54 @@ impl<M> PlanePlot<M> {
         }
     }
 
-    /// Top of the automatic X window, lifted to a clean 1-2-5 value. Two conditions,
-    /// whichever demands more headroom:
+    /// The automatic X window, lifted to clean 1-2-5 values. The plane is
+    /// sign-agnostic — a capacitive locus lives below the real axis — so the window
+    /// always includes the real axis and simply grows toward whichever side the data
+    /// occupies; an inductor's positive-only reactance is a property of its model,
+    /// not of this code. Two fits, whichever demands more headroom:
     ///
-    /// 1. *Vertical fit* — the operating point and the X = R corner sit below the
-    ///    ceiling with 1.3× to spare, so the phasor fills most of the panel's height.
+    /// 1. *Vertical fit* — the operating point and the X = R corner sit inside the
+    ///    window with 1.3× to spare on their side of the axis.
     /// 2. *Horizontal fit* — the axes share one ohms-per-pixel scale (`aspect` is the
-    ///    plot area's width over height), so the window must reach at least Rw/aspect
-    ///    for the R coordinate to fit the width at all; without this, a resistive
-    ///    point (X tiny, R large) squeezed the phasor out past the right edge.
+    ///    plot area's width over height), so the window's span must reach at least
+    ///    |R|/aspect for the R coordinate to fit the width at all; without this, a
+    ///    resistive point (X tiny, R large) squeezed the phasor out past the edge.
     ///
     /// The sweep's high end is deliberately ignored: fitting two decades past the
-    /// reference would flatten everything near the operating point into a bottom pixel
-    /// row.
-    fn auto_im_top(&self, aspect: f64) -> f64 {
+    /// reference would flatten everything near the operating point into a pixel row.
+    fn auto_window(&self, aspect: f64) -> (f64, f64) {
         let Some(model) = self.model else {
-            return 1.0;
+            return (0.0, 1.0);
         };
-        let mut need: f64 = 0.0;
+        let (mut lo, mut hi) = (0.0f64, 0.0f64);
+        let mut span_need: f64 = 0.0;
+        let mut consider = |re: f64, im: f64| {
+            if im >= 0.0 {
+                hi = hi.max(im * 1.3);
+            } else {
+                lo = lo.min(im * 1.3);
+            }
+            span_need = span_need.max(re.abs() * 1.15 / aspect);
+        };
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
-            let (re_op, im_op) = model.impedance(mf);
-            need = need.max(im_op * 1.3);
-            need = need.max(re_op * 1.15 / aspect);
+            let (re, im) = model.impedance(mf);
+            consider(re, im);
         }
         for (kf, _) in model.key_freqs() {
-            need = need.max(model.impedance(kf).1 * 1.3);
+            let (re, im) = model.impedance(kf);
+            consider(re, im);
         }
-        nice_ceiling(need)
+        snap_window(lo, hi, span_need)
     }
 
-    /// Im axis in ohms: the user's zoom window when set, otherwise 0 to the automatic
-    /// ceiling. XL ≥ 0 always, so the axis never needs to go negative.
+    /// X axis in ohms: the user's zoom window when set, otherwise the automatic
+    /// window (which always includes the real axis, and reaches only as far as the
+    /// data does in either direction).
     fn im_range(&self, aspect: f64) -> (f64, f64) {
         if let Some(v) = self.view {
             return v;
         }
-        (0.0, self.auto_im_top(aspect))
+        self.auto_window(aspect)
     }
 
     /// Re axis in ohms, spanning exactly what equal aspect demands: `aspect` is the
@@ -736,6 +781,10 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         if !(span.is_finite() && span > 1e-12) {
             return None;
         }
+        // Both the zoom and the pan floor are relative to the automatic window, so
+        // it is computed once here for every arm.
+        let (auto_lo, auto_hi) = self.auto_window(aspect);
+        let auto_span = auto_hi - auto_lo;
         let rel = cursor
             .position()
             .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y));
@@ -757,14 +806,16 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     return None;
                 }
                 // Span limits are relative to the automatic window, so a coil in the
-                // milliohms and one in the megohms both get a usable zoom range.
-                let auto = self.auto_im_top(aspect);
-                let new_span = (span * 0.8f64.powf(notches)).clamp(auto * 1e-4, auto * 1000.0);
+                // milliohms and one in the megohms both get a usable zoom range. The
+                // pan floor is the automatic window's lower edge (the real axis when
+                // the data is positive-only, deeper when it is not).
+                let new_span =
+                    (span * 0.8f64.powf(notches)).clamp(auto_span * 1e-4, auto_span * 1000.0);
                 // The cursor anchors the Im value under it; y grows downward, so the
                 // fraction from the top maps to Im from the top.
                 let t = ((p.y - area.y) / area.height) as f64;
                 let anchor = hi - t * span;
-                let new_lo = (anchor - (1.0 - t) * new_span).max(0.0);
+                let new_lo = (anchor - (1.0 - t) * new_span).max(auto_lo.min(0.0));
                 Some(emit(PlotEvent::View(Some((new_lo, new_lo + new_span)))).and_capture())
             }
 
@@ -798,7 +849,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     let p = rel?;
                     let s = drag.range.1 - drag.range.0;
                     let dy = ((p.y - drag.start_y) / area.height) as f64;
-                    let new_lo = (drag.range.0 + dy * s).max(0.0);
+                    let new_lo = (drag.range.0 + dy * s).max(auto_lo.min(0.0));
                     return Some(emit(PlotEvent::View(Some((new_lo, new_lo + s)))).and_capture());
                 }
                 match inside {
@@ -921,7 +972,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             }
         };
 
-        // ---- Im grid + left labels ----
+        // ---- Im grid + left labels, read as signed multiples of j ----
         for im in linear_ticks(im_lo, im_hi, 8.0) {
             let y = y_of(im);
             frame.stroke(
@@ -930,7 +981,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             );
             label(
                 &mut frame,
-                fmt_tick(im),
+                fmt_im(im),
                 Point::new(area.x - 8.0, y),
                 c.dim,
                 11.0,
@@ -1105,11 +1156,12 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
                     dashed(fade(c.phase, 0.6)),
                 );
-                // On the tick-label side of the axis, in the dim tick color: it is
-                // an axis reading, not part of the dashed projection itself.
+                // On the tick-label side of the axis, in the dim tick color and the
+                // same signed-j style: it is an axis reading, not part of the dashed
+                // projection itself.
                 label(
                     &mut frame,
-                    fmt_tick(im_op),
+                    fmt_im(im_op),
                     Point::new(area.x - 8.0, y),
                     c.dim,
                     11.0,
@@ -1290,10 +1342,11 @@ mod tests {
             inductance_h: 0.01,
             winding_ohm: 8.0,
         };
-        let top = plane(coil, 1_000.0).auto_im_top(1.0);
+        let (lo, top) = plane(coil, 1_000.0).auto_window(1.0);
         let xl = 2.0 * PI * 1_000.0 * 0.01;
         // 1.3× headroom over the point dominates the equal-aspect R fit here
         // (8 Ω needs only 8/1.0 of window).
+        assert_eq!(lo, 0.0, "inductor data never goes negative");
         assert!((top - nice_ceiling(xl * 1.3)).abs() < 1e-9, "top = {top}");
         assert!(
             top < 10.0 * xl,
@@ -1311,7 +1364,7 @@ mod tests {
                 inductance_h: henry,
                 winding_ohm: 0.0,
             };
-            let top = plane(coil, hz).auto_im_top(1.0);
+            let (_, top) = plane(coil, hz).auto_window(1.0);
             let xl = 2.0 * PI * hz * henry;
             assert!(
                 xl > 0.0 && top >= xl,
@@ -1332,11 +1385,32 @@ mod tests {
             winding_ohm: 8.0,
         };
         let aspect = 1.0;
-        let top = plane(coil, 5.0).auto_im_top(aspect);
+        let (_, top) = plane(coil, 5.0).auto_window(aspect);
         assert!(
             top * aspect >= 8.0 * 1.15,
             "ceiling {top} leaves no width for Rw = 8"
         );
+    }
+
+    #[test]
+    fn imaginary_axis_values_read_as_signed_multiples_of_j() {
+        assert_eq!(fmt_im(62.831), "+62.831j");
+        assert_eq!(fmt_im(-50.0), "-50j");
+        assert_eq!(fmt_im(1_500.0), "+1.5kj");
+        assert_eq!(fmt_im(0.0), "0");
+    }
+
+    #[test]
+    fn the_window_follows_a_negative_locus_below_the_real_axis() {
+        // A capacitive locus (all X negative) must push the window below the real
+        // axis while keeping it anchored there, with the headroom and horizontal-fit
+        // rules mirrored.
+        assert_eq!(snap_window(-65.0, 0.0, 0.0), (-100.0, 0.0));
+        // A resistive negative point stretches the window deeper, never upward past
+        // the real axis.
+        let (lo, hi) = snap_window(-0.5, 0.0, 9.2);
+        assert_eq!(hi, 0.0);
+        assert!(lo <= -9.2, "span must reach the horizontal fit, got {lo}");
     }
 
     #[test]
