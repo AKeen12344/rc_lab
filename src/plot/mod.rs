@@ -601,12 +601,12 @@ impl<M> canvas::Program<M> for BodePlot<M> {
 
 /// Draws Z = R + jX as a phasor from the origin on the impedance plane, instead of the
 /// Bode pair. For a series RL branch both parts stay in the first quadrant — resistance
-/// is never negative and the inductive reactance is +2πfL — so the axes run from 0 only.
-/// The track of Z over all frequency (the vertical line through R = Rw) is drawn as a
-/// dim axis-like guide. The shared `view` window is reinterpreted as the X axis range in
-/// ohms: nothing to zoom or pan on the x axis. `hover` stays log10(frequency) as the
-/// internal cursor-to-phasor mapping, so the `PlotView` plumbing that the page already
-/// owns keeps working unchanged.
+/// is never negative and the inductive reactance is +2πfL — so the axes run from 0 only,
+/// and they share one ohms-per-pixel scale, so the drawn angle is the true ∠Z at every
+/// zoom level. The shared `view` window is reinterpreted as the X axis range in ohms:
+/// nothing to zoom or pan on the x axis. `hover` stays log10(frequency) as the internal
+/// cursor-to-phasor mapping, so the `PlotView` plumbing that the page already owns keeps
+/// working unchanged.
 pub struct PlanePlot<M> {
     pub model: Option<Model>,
     pub marker_hz: Option<f64>,
@@ -668,16 +668,13 @@ impl<M> PlanePlot<M> {
         (0.0, self.auto_im_top())
     }
 
-    /// Re axis in ohms: the locus sits on the vertical line Re = Rw. Only the first
-    /// quadrant is drawn — resistance is never negative and an inductor's reactance is
-    /// +X, so the window is 0 up to Rw with breathing room on the right (Rw in the pad
-    /// keeps the line at a sane fraction of the width even when Rw dwarfs XL).
-    fn re_range(&self, im_span: f64) -> (f64, f64) {
-        let rw = match self.model {
-            Some(Model::Xl(m)) => m.winding_ohm,
-            _ => 0.0,
-        };
-        (0.0, rw + 0.08 * (rw.abs() + im_span))
+    /// Re axis in ohms, spanning exactly what equal aspect demands: `aspect` is the
+    /// plot area's width over height, so one ohm covers the same pixel distance on
+    /// both axes. The phasor's on-screen angle therefore always equals the true angle
+    /// of Z, at every zoom level, instead of stretching whenever the X window changes.
+    /// Only the first quadrant is drawn — resistance is never negative.
+    fn re_range(&self, im_span: f64, aspect: f64) -> (f64, f64) {
+        (0.0, im_span * aspect)
     }
 
     /// Points along the sweep as (log10 f, R, X), with key frequencies and the operating
@@ -801,7 +798,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                         // locus is a vertical line), so hover means the nearest sample
                         // within ~30 px.
                         let samples = self.samples();
-                        let (re_lo, re_hi) = self.re_range(span);
+                        let (re_lo, re_hi) = self.re_range(span, (area.width / area.height) as f64);
                         if !(re_hi - re_lo).is_finite() || re_hi - re_lo <= 1e-12 {
                             return Some(emit(PlotEvent::Hover(None)).and_capture());
                         }
@@ -859,7 +856,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         frame.fill_rectangle(area.position(), area.size(), c.panel);
 
         let (im_lo, im_hi) = self.im_range();
-        let (re_lo, re_hi) = self.re_range(im_hi - im_lo);
+        let (re_lo, re_hi) = self.re_range(im_hi - im_lo, (area.width / area.height) as f64);
         if !(im_lo.is_finite()
             && im_hi.is_finite()
             && im_hi - im_lo > 1e-12
@@ -1003,6 +1000,52 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     &Path::line(start, tip),
                     Stroke::default().with_color(c.gain).with_width(2.0),
                 );
+
+                let dx = tip.x - start.x;
+                let dy = tip.y - start.y;
+                let len = (dx * dx + dy * dy).sqrt();
+                if len > 40.0 {
+                    // Arrowhead: two wings swept back 25° from the direction of travel,
+                    // so the phasor reads as a directed vector out of the origin.
+                    let (ux, uy) = (dx / len, dy / len);
+                    let wing = |sweep: f32| {
+                        let (s, c_a) = sweep.to_radians().sin_cos();
+                        let (rx, ry) = (ux * c_a - uy * s, ux * s + uy * c_a);
+                        Point::new(tip.x - 10.0 * rx, tip.y - 10.0 * ry)
+                    };
+                    for sweep in [25.0, -25.0] {
+                        frame.stroke(
+                            &Path::line(tip, wing(sweep)),
+                            Stroke::default().with_color(c.gain).with_width(2.0),
+                        );
+                    }
+
+                    // The phasor's value at its midpoint, offset perpendicular to the
+                    // line on whichever side has room.
+                    let z_rect = if re_op.abs() < 1e-9 * (1.0 + im_op.abs()) {
+                        format!("Z = j{}", si(im_op, "Ω"))
+                    } else {
+                        format!("Z = {} + j{}", si(re_op, "Ω"), si(im_op, "Ω"))
+                    };
+                    let mid = Point::new((start.x + tip.x) / 2.0, (start.y + tip.y) / 2.0);
+                    // (uy, -ux) is the upper-left side of an up-right phasor in screen
+                    // coordinates (y grows downward); flip it when there is no room.
+                    let (nx, ny) = if mid.x - area.x > 150.0 {
+                        (uy, -ux)
+                    } else {
+                        (-uy, ux)
+                    };
+                    let at = Point::new(mid.x + 14.0 * nx, mid.y + 14.0 * ny);
+                    label(
+                        &mut frame,
+                        z_rect,
+                        at,
+                        c.gain,
+                        12.0,
+                        if nx < 0.0 { H::Right } else { H::Left },
+                        V::Center,
+                    );
+                }
             }
         }
 
