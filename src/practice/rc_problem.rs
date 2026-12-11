@@ -2,7 +2,7 @@
 //! a grid of reactance, gain and phase around the cutoff.
 use super::*;
 use crate::model::rc::{FilterInput, RcOutput};
-use crate::model::units::format_value;
+use crate::model::units::format_prefixed;
 use crate::pages::calc_page::Circuit;
 use crate::pages::rc_page::RcPage;
 
@@ -68,10 +68,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: RcPage::schematic_file(input.output),
             values: vec![
-                ("frequency", format_value(s.frequency_hz)),
-                ("voltage", format_value(input.voltage_rms)),
-                ("resistance", format_value(input.resistance_ohm)),
-                ("capacitance", format_value(input.capacitance_f / 1.0e-6)),
+                ("frequency", format_prefixed(s.frequency_hz)),
+                ("voltage", format_prefixed(input.voltage_rms)),
+                ("resistance", format_prefixed(input.resistance_ohm)),
+                ("capacitance", format_prefixed(input.capacitance_f)),
                 ("voltage_kind", "RMS".into()),
             ],
         },

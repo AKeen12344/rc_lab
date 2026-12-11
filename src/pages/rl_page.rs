@@ -4,6 +4,7 @@ use crate::model::rl::{RlInput, RlOperatingPoint, RlOutput};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
+use crate::practice::si;
 use crate::ui::push_vout_lines;
 use iced::widget::{text, Column};
 
@@ -79,9 +80,9 @@ impl Circuit for RlPage {
         kind: VoltageKind,
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
-        let mut lines = lines.push(text(format!("Pole fp: {:.3} Hz", op.pole_hz)).size(12));
+        let mut lines = lines.push(text(format!("Pole fp: {}", si(op.pole_hz, "Hz"))).size(12));
         if let Some(fz) = op.zero_hz {
-            lines = lines.push(text(format!("Zero fz: {:.3} Hz", fz)).size(12));
+            lines = lines.push(text(format!("Zero fz: {}", si(fz, "Hz"))).size(12));
         }
         let dc = match op.dc_gain_db {
             Some(g) => format!("DC gain: {g:.2} dB"),

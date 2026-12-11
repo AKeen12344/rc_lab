@@ -3,11 +3,13 @@
 //! Pure text: no Iced, no QSPICE. Node names match the schematics (`N01` is the source side,
 //! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
 //! the calculator model, so a wrong topology fails here rather than in QSPICE.
+use crate::model::combo::{CapacitorNetwork, InductorNetwork, Topology};
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput};
 use crate::model::rl::{RlInput, RlOutput};
+use crate::model::transformer::{TransformerMode, TransformerNetwork};
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +120,104 @@ pub fn xl(i: &InductorInput, plan: &Plan) -> String {
     deck("Inductor reactance", plan, i.voltage_rms, parts)
 }
 
+pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
+    let (a, b, c) = (n(i.input.part1), n(i.input.part2), n(i.input.part3));
+    // Same shape as the reactance deck: the network hangs off the source, and the 1 mΩ
+    // sense resistor reads its current at 1 mV per ampere.
+    let parts = match i.topology {
+        Topology::Series => vec![
+            format!("C1 N01 N02 {a}"),
+            format!("C2 N02 N03 {b}"),
+            format!("C3 N03 Vout {c}"),
+            format!("RS Vout 0 {}", n(SENSE_OHM)),
+        ],
+        Topology::Parallel => vec![
+            format!("C1 N01 Vout {a}"),
+            format!("C2 N01 Vout {b}"),
+            format!("C3 N01 Vout {c}"),
+            format!("RS Vout 0 {}", n(SENSE_OHM)),
+        ],
+        // The series pair (C1, C2) in parallel with C3.
+        Topology::SeriesParallel => vec![
+            format!("C1 N01 N02 {a}"),
+            format!("C2 N02 Vout {b}"),
+            format!("C3 N01 Vout {c}"),
+            format!("RS Vout 0 {}", n(SENSE_OHM)),
+        ],
+    };
+    deck("Capacitor network", plan, i.input.voltage_rms, parts)
+}
+
+pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
+    let coil = |tag: &str, from: &str, to: &str| {
+        let l = match tag {
+            "1" => i.input.part1,
+            "2" => i.input.part2,
+            _ => i.input.part3,
+        };
+        // An ideal network has no winding resistance to model; the coils are bare.
+        inductor(tag, from, to, l, 0.0)
+    };
+    let mut parts = match i.topology {
+        Topology::Series => {
+            let mut p = coil("1", "N01", "N02");
+            p.extend(coil("2", "N02", "N03"));
+            p.extend(coil("3", "N03", "Vout"));
+            p
+        }
+        Topology::Parallel => {
+            let mut p = coil("1", "N01", "Vout");
+            p.extend(coil("2", "N01", "Vout"));
+            p.extend(coil("3", "N01", "Vout"));
+            p
+        }
+        Topology::SeriesParallel => {
+            let mut p = coil("1", "N01", "N02");
+            p.extend(coil("2", "N02", "Vout"));
+            p.extend(coil("3", "N01", "Vout"));
+            p
+        }
+    };
+    parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
+    deck("Inductor network", plan, i.input.voltage_rms, parts)
+}
+
+/// The centre-tapped transformer as two coupled half-secondaries. SPICE has no ideal
+/// transformer: the ratio comes from coupling real inductors with k = 1, whose inductances
+/// stand in for the turns (Ls_full = Lp / ratio²). The primary inductance is a fixture
+/// 10 H so the magnetising current stays small next to the reflected load over the sweep.
+pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
+    let i = &net.input;
+    // Fixture primary inductance, documented: an ideal coupling (K = 1) makes the
+    // exact value irrelevant to the voltages and currents.
+    let lp = 10.0;
+    let ls_full = lp / (i.ratio * i.ratio);
+    let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
+    match net.mode {
+        TransformerMode::CentreTap => {
+            let ls_half = ls_full / 2.0;
+            // The tap is grounded, so each half swings either side of ground, 180°
+            // apart.
+            parts.extend([
+                format!("L2 Vout 0 {}", n(ls_half)),
+                format!("L3 0 N03 {}", n(ls_half)),
+                "K1 L1 L2 L3 1".to_string(),
+                // One half's load, across which Vout is plotted.
+                format!("RL Vout 0 {}", n(i.load_ohm)),
+            ]);
+        }
+        TransformerMode::Simple => {
+            // One secondary winding, one end grounded, one load across it.
+            parts.extend([
+                format!("L2 Vout 0 {}", n(ls_full)),
+                "K1 L1 L2 1".to_string(),
+                format!("RL Vout 0 {}", n(i.load_ohm)),
+            ]);
+        }
+    }
+    deck("Transformer", plan, i.primary_rms, parts)
+}
+
 pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
     let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
     let l = |a: &str, b: &str| inductor("1", a, b, i.inductance_h, i.winding_ohm);
@@ -173,6 +273,7 @@ pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::transformer::TransformerInput;
     use std::collections::HashMap;
     use std::ops::{Add, Div, Mul, Sub};
 
@@ -420,6 +521,94 @@ mod tests {
                 (i.magnitude(f), i.phase_deg(f))
             });
         }
+    }
+
+    #[test]
+    fn combo_netlists_match_the_model_for_every_topology() {
+        use crate::model::combo::ComboInput;
+        for topology in Topology::ALL {
+            let c = CapacitorNetwork {
+                input: ComboInput {
+                    voltage_rms: 2.0,
+                    ..ComboInput::default()
+                },
+                topology,
+            };
+            let net = cap_combo(&c, &plan(Analysis::Ac));
+            for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+                let z = solve(&net, hz);
+                let amps = z.0.hypot(z.1) / SENSE_OHM;
+                let want = c.operating_point(hz).unwrap().current_rms;
+                assert!(
+                    (amps / want - 1.0).abs() < 1e-3,
+                    "{topology} {hz} Hz\n{net}"
+                );
+                // Current leads the source by 90° in a capacitor network.
+                assert!(
+                    (z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.5,
+                    "{topology} {hz} Hz: {}°\n{net}",
+                    z.1.atan2(z.0).to_degrees()
+                );
+            }
+
+            let l = InductorNetwork {
+                input: ComboInput {
+                    voltage_rms: 1.5,
+                    part1: 1.0e-3,
+                    part2: 2.2e-3,
+                    part3: 4.7e-3,
+                },
+                topology,
+            };
+            let net = ind_combo(&l, &plan(Analysis::Ac));
+            for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+                let z = solve(&net, hz);
+                // Only compare where the network's reactance dwarfs the sense resistor.
+                // A parallel 1 mH trio is ~11 mΩ at 3 Hz, the same order as RS itself, so
+                // there the deck genuinely reads a different circuit than the ideal model.
+                if l.reactance_ohm(hz) > 100.0 * SENSE_OHM {
+                    let amps = z.0.hypot(z.1) / SENSE_OHM;
+                    let want = l.operating_point(hz).unwrap().current_rms;
+                    assert!(
+                        (amps / want - 1.0).abs() < 1e-3,
+                        "{topology} {hz} Hz\n{net}"
+                    );
+                    // Current lags the source by 90° in an inductor network.
+                    let lag = -z.1.atan2(z.0).to_degrees();
+                    assert!(
+                        (lag - 90.0).abs() < 0.5,
+                        "{topology} {hz} Hz: lag {lag}\n{net}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_transformer_netlists_couple_coils_and_load_the_secondary() {
+        // The little solver above only knows R, C, L and V, so it cannot solve a coupled
+        // deck; the shape is what matters here, and QSPICE does the physics.
+        let net = TransformerNetwork {
+            input: TransformerInput::default(),
+            mode: TransformerMode::CentreTap,
+        };
+        let deck = transformer(&net, &plan(Analysis::Ac));
+        assert!(deck.contains("K1 L1 L2 L3 1"), "{deck}");
+        assert!(deck.contains(".plot v(Vout)"));
+        let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm));
+        assert!(deck.contains(&load), "{deck}");
+
+        // The simple wiring couples two coils, not three.
+        let deck = transformer(
+            &TransformerNetwork {
+                mode: TransformerMode::Simple,
+                ..net
+            },
+            &plan(Analysis::Ac),
+        );
+        assert!(deck.contains("K1 L1 L2 1"), "{deck}");
+        assert!(!deck.contains("L3"), "{deck}");
+        assert!(deck.contains(&load), "{deck}");
     }
 
     #[test]

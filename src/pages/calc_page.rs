@@ -12,7 +12,7 @@
 //! The field table (`Circuit::FIELDS`) is the single source of truth for a page's inputs: the
 //! widgets, the schematic placeholders, the defaults and "does editing this change the curve?"
 //! are all derived from it.
-use crate::model::units::{convert_text, format_value, parse_scaled, parse_si, VoltageKind};
+use crate::model::units::{convert_text, format_prefixed, parse_scaled, parse_si, VoltageKind};
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView};
 use crate::schematic::Schematic;
@@ -233,7 +233,7 @@ impl<C: Circuit> CalcState<C> {
         let mut s = Self {
             texts: C::FIELDS
                 .iter()
-                .map(|f| format_value((f.default_si)() / f.scale))
+                .map(|f| format_prefixed((f.default_si)() / f.scale))
                 .collect(),
             output: C::default_output(),
             voltage_kind: VoltageKind::Rms,
@@ -367,13 +367,16 @@ impl<C: Circuit> CalcState<C> {
 // View
 // ---------------------------------------------------------------------------
 
-/// What the schematic shows for a field. Input with a prefix (`100n` in a µF box) is shown in
-/// the box's own unit (0.1), so the drawing's unit label stays right. Anything else is shown
-/// as typed.
+/// What the schematic shows for a field. Input with a prefix (`100n`) is normalised to the
+/// same short base-SI form, so `100n` and `0.1µF` both draw as `100n`. A bare number or junk
+/// is shown as typed.
 fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
     match parse_si(typed) {
-        Some(p) if p.suffixed => format_value(p.value / spec.scale),
-        _ => typed.to_string(),
+        // Anything that parses draws in engineering notation, so 0.001 shows as 1m and
+        // 1500 as 1.5k whether or not a prefix was typed. The drawing is a summary of
+        // the circuit, not a copy of the input boxes.
+        Some(p) => format_prefixed(p.value / spec.scale),
+        None => typed.to_string(),
     }
 }
 
@@ -510,8 +513,9 @@ pub fn view<'a, C: Circuit>(
 mod tests {
     use super::*;
     use crate::pages::{
-        coupled_page::CoupledPage, lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage,
-        xc_page::XcPage, xl_page::XlPage,
+        caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
+        rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, xc_page::XcPage,
+        xl_page::XlPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -551,6 +555,9 @@ mod tests {
         healthy::<CoupledPage>();
         healthy::<XcPage>();
         healthy::<XlPage>();
+        healthy::<CapsPage>();
+        healthy::<IndsPage>();
+        healthy::<TransformerPage>();
     }
 
     #[test]
@@ -567,13 +574,13 @@ mod tests {
                 ("frequency", "87.226"),
                 ("voltage", "2.262742"), // 3.2 V peak, as RMS
                 ("r1", "50"),
-                ("c1", "4.7"),
+                ("c1", "4.7µ"),
                 ("r2", "119"),
                 ("vdc", "10"),
                 ("r5", "274"),
                 ("r3", "0"),
                 ("r4", "789"),
-                ("c2", "0.0226"),
+                ("c2", "22.6n"),
             ]
         );
     }
@@ -620,10 +627,10 @@ mod tests {
     }
 
     #[test]
-    fn bare_numbers_are_in_the_box_unit_and_prefixed_ones_are_absolute() {
+    fn bare_numbers_are_base_units_and_prefixed_ones_are_absolute() {
         let mut s = CalcState::<RcPage>::new();
-        let cap = 3; // "capacitance", shown in µF
-        s.update(CalcMsg::Field(cap, "100".into()));
+        let cap = 3; // "capacitance", base SI: farads
+        s.update(CalcMsg::Field(cap, "0.0001".into()));
         assert!((capacitance_of(&s) - 100e-6).abs() < 1e-15); // 100 µF
         s.update(CalcMsg::Field(cap, "100n".into()));
         assert!((capacitance_of(&s) - 100e-9).abs() < 1e-18); // 100 nF
@@ -631,31 +638,34 @@ mod tests {
         assert!((capacitance_of(&s) - 2.2e-6).abs() < 1e-15);
         s.update(CalcMsg::Field(cap, "0.1µF".into()));
         assert!((capacitance_of(&s) - 0.1e-6).abs() < 1e-15);
-        s.update(CalcMsg::Field(2, "4.7k".into())); // resistance, shown in Ω
+        s.update(CalcMsg::Field(2, "4.7k".into())); // resistance, in Ω
         assert!((s.parsed.unwrap().0.resistance_ohm - 4700.0).abs() < 1e-9);
         s.update(CalcMsg::Field(0, "1.5k".into())); // frequency
         assert!((s.parsed.unwrap().1 - 1500.0).abs() < 1e-9);
     }
 
     #[test]
-    fn milli_henries_and_volts_understand_prefixes() {
+    fn henries_and_volts_understand_prefixes() {
         let mut s = CalcState::<RlPage>::new();
-        s.update(CalcMsg::Field(3, "10".into())); // inductance, shown in mH
+        s.update(CalcMsg::Field(3, "0.01".into())); // inductance, base SI: henries
         assert!((s.parsed.unwrap().0.inductance_h - 0.01).abs() < 1e-15);
-        s.update(CalcMsg::Field(3, "10m".into())); // 10 mH, typed absolutely
+        s.update(CalcMsg::Field(3, "10m".into())); // 10 mH, typed with a prefix
         assert!((s.parsed.unwrap().0.inductance_h - 0.01).abs() < 1e-15);
-        s.update(CalcMsg::Field(3, "0.5".into())); // 0.5 mH
-        assert!((s.parsed.unwrap().0.inductance_h - 0.0005).abs() < 1e-15);
+        s.update(CalcMsg::Field(3, "0.5".into())); // 0.5 H
+        assert!((s.parsed.unwrap().0.inductance_h - 0.5).abs() < 1e-15);
         s.update(CalcMsg::Field(1, "500m".into())); // 500 mV RMS
         assert!((s.parsed.unwrap().0.voltage_rms - 0.5).abs() < 1e-12);
     }
 
     #[test]
-    fn schematic_shows_prefixed_input_in_the_boxs_own_unit() {
-        let cap = &RcPage::FIELDS[3]; // µF box
-        assert_eq!(schematic_text(cap, "100n"), "0.1");
-        assert_eq!(schematic_text(cap, "47u"), "47");
-        assert_eq!(schematic_text(cap, "4.70"), "4.70"); // bare input is left as typed
+    fn schematic_shows_every_number_in_engineering_notation() {
+        let cap = &RcPage::FIELDS[3]; // capacitance
+        assert_eq!(schematic_text(cap, "100n"), "100n");
+        assert_eq!(schematic_text(cap, "0.1µF"), "100n");
+        // Bare input is normalised too: same circuit, shorter drawing.
+        assert_eq!(schematic_text(cap, "0.0000001"), "100n");
+        assert_eq!(schematic_text(cap, "4.70"), "4.7");
+        // Junk is not a number, so it is left for the user to see.
         assert_eq!(schematic_text(cap, "junk"), "junk");
     }
 

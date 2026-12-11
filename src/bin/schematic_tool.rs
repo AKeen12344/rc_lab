@@ -26,12 +26,13 @@ const EDITOR_PAGE: &str = include_str!("schematic_editor.html");
 /// Sample values so the preview has something to show. Preview data only: which names the
 /// program really supplies is checked by the application's tests against its field tables.
 const SAMPLES: &[(&str, &str)] = &[
-    ("frequency", "1000"),
+    // In the form the program supplies them: engineering notation.
+    ("frequency", "1k"),
     ("voltage", "1"),
     ("voltage_kind", "RMS"),
     ("resistance", "100"),
-    ("capacitance", "0.1"),
-    ("inductance", "10"),
+    ("capacitance", "100n"),
+    ("inductance", "10m"),
     ("winding", "5"),
     ("vdc", "10"),
     ("r1", "50"),
@@ -39,8 +40,14 @@ const SAMPLES: &[(&str, &str)] = &[
     ("r3", "324"),
     ("r4", "465"),
     ("r5", "274"),
-    ("c1", "4.7"),
-    ("c2", "0.0226"),
+    ("c1", "4.7µ"),
+    ("c2", "22.6n"),
+    ("c3", "1µ"),
+    ("l1", "1m"),
+    ("l2", "2.2m"),
+    ("l3", "4.7m"),
+    ("ratio", "2"),
+    ("load", "8"),
 ];
 
 fn theme_named(name: &str) -> Option<Theme> {

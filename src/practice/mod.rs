@@ -6,17 +6,20 @@
 //! sections. Every right answer comes from the same model the calculators use, so practice can
 //! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
 //! worksheet, so a new circuit only needs a new generator.
+pub mod caps_problem;
 pub mod color_problem;
 pub mod coupled_problem;
 pub mod csv;
+pub mod inds_problem;
 pub mod lcr_problem;
 pub mod problem_set;
 pub mod rc_problem;
 pub mod rl_problem;
+pub mod transformer_problem;
 pub mod xc_problem;
 pub mod xl_problem;
 
-use crate::model::units::parse_si;
+use crate::model::units::{engineering_parts, parse_si};
 use std::f64::consts::PI;
 use std::ops::RangeInclusive;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -309,6 +312,11 @@ impl Question {
         Self::new(label, "var", Tolerance::Relative(0.03), answer)
     }
 
+    /// Apparent power, in volt-amperes.
+    pub fn va(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "VA", Tolerance::Relative(0.03), answer)
+    }
+
     pub fn farads(label: &'static str, answer: f64) -> Self {
         Self::new(label, "F", Tolerance::Relative(0.03), answer)
     }
@@ -526,43 +534,28 @@ impl Worksheet {
 // Display helpers
 // ---------------------------------------------------------------------------
 
-fn trim_num(v: f64) -> String {
-    let s = format!("{v:.3}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
-/// Engineering notation with an SI prefix: `si(4700.0, "Ω")` is "4.7 kΩ".
+/// Engineering notation with an SI prefix: `si(4700.0, "Ω")` is "4.7 kΩ". Shares the
+/// ladder with [`crate::model::units::format_prefixed`], so calculators, schematics and
+/// worksheets all write the same number the same way.
 pub fn si(value: f64, unit: &str) -> String {
-    const PREFIXES: [(f64, &str); 8] = [
-        (1e9, "G"),
-        (1e6, "M"),
-        (1e3, "k"),
-        (1.0, ""),
-        (1e-3, "m"),
-        (1e-6, "µ"),
-        (1e-9, "n"),
-        (1e-12, "p"),
-    ];
-    let magnitude = value.abs();
-    let (scale, prefix) = PREFIXES
-        .iter()
-        .copied()
-        .find(|(scale, _)| magnitude >= scale * 0.9999)
-        .unwrap_or((1e-12, "p"));
-    format!("{} {prefix}{unit}", trim_num(value / scale))
+    let (mantissa, prefix) = engineering_parts(value, 3);
+    format!("{mantissa} {prefix}{unit}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 6] = [
+    pub const GENERATORS: [(&str, Generator); 9] = [
         ("rc", rc_problem::generate),
         ("rl", rl_problem::generate),
         ("lcr", lcr_problem::generate),
         ("coupled", coupled_problem::generate),
         ("xc", xc_problem::generate),
         ("xl", xl_problem::generate),
+        ("caps", caps_problem::generate),
+        ("inds", inds_problem::generate),
+        ("xfmr", transformer_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {
@@ -617,7 +610,11 @@ mod tests {
                 .iter()
                 .find(|(k, _)| *k == "frequency")
                 .unwrap_or_else(|| panic!("{name}: no frequency"));
-            let hz: f64 = f.1.parse().unwrap();
+            // The drawing's frequency is formatted with an SI prefix ("1k"), so parse it
+            // the way the input boxes do.
+            let hz = crate::model::units::parse_si(&f.1)
+                .unwrap_or_else(|| panic!("{name}: frequency {:?} does not parse", f.1))
+                .value;
             assert!(FREQ_RANGE_HZ.contains(&hz), "{name}: {hz}");
             assert!(ws.drawing.file.ends_with(".json"));
         }
@@ -763,6 +760,8 @@ mod tests {
         assert_eq!(si(1591.549, "Hz"), "1.592 kHz");
         assert_eq!(si(4.7e-3, "H"), "4.7 mH");
         assert_eq!(si(2.2e9, "Ω"), "2.2 GΩ");
+        assert_eq!(si(0.123456, "Ω"), "123.456 mΩ");
+        assert_eq!(si(0.0, "Ω"), "0 Ω"); // zero has no prefix
     }
 
     #[test]

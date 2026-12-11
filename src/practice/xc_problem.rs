@@ -3,7 +3,7 @@
 //! up and down in frequency from that frequency (Xc ∝ 1/f).
 use super::*;
 use crate::model::reactance::CapacitorInput;
-use crate::model::units::format_value;
+use crate::model::units::format_prefixed;
 use crate::pages::calc_page::Circuit;
 use crate::pages::xc_page::XcPage;
 
@@ -80,9 +80,9 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: XcPage::schematic_file(crate::pages::calc_page::Fixed::Only),
             values: vec![
-                ("frequency", format_value(f0)),
-                ("voltage", format_value(input.voltage_rms)),
-                ("capacitance", format_value(input.capacitance_f / 1.0e-6)),
+                ("frequency", format_prefixed(f0)),
+                ("voltage", format_prefixed(input.voltage_rms)),
+                ("capacitance", format_prefixed(input.capacitance_f)),
                 ("voltage_kind", "RMS".into()),
             ],
         },

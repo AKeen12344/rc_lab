@@ -4,6 +4,7 @@ use crate::model::lcr::{LcrInput, LcrOperatingPoint, LcrOutput};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
+use crate::practice::si;
 use crate::ui::push_vout_lines;
 use iced::widget::{text, Column};
 
@@ -32,7 +33,7 @@ impl Circuit for LcrPage {
         }),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             LcrInput::default().capacitance_f
-        })
+        }),
     ];
     const OUTPUTS: &'static [LcrOutput] = &LcrOutput::ALL;
 
@@ -86,9 +87,9 @@ impl Circuit for LcrPage {
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
         let lines = lines
-            .push(text(format!("Resonance f0: {:.3} Hz", op.resonant_hz)).size(12))
+            .push(text(format!("Resonance f0: {}", si(op.resonant_hz, "Hz"))).size(12))
             .push(text(format!("Q factor: {:.3}", op.q_factor)).size(12))
-            .push(text(format!("Bandwidth: {:.3} Hz", op.bandwidth_hz)).size(12))
+            .push(text(format!("Bandwidth: {}", si(op.bandwidth_hz, "Hz"))).size(12))
             .push(text(format!("Gain: {:.3} dB", op.gain_db)).size(12))
             .push(text(format!("Phase: {:.2}°", op.phase_deg)).size(12));
         push_vout_lines(lines, op.output_voltage_rms, kind)
