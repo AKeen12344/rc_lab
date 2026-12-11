@@ -984,18 +984,23 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         };
 
         // ---- Z itself: the green phasor from the origin (0, 0) to the operating
-        // point. If the window has been panned above the origin, the line is clipped
-        // where it crosses the bottom edge rather than leaking out of the panel. ----
+        // point, clipped to the visible window in data space. The phasor is the ray
+        // t·(R, X) for t in [0, 1]; each window edge cuts a t range, and what survives
+        // is drawn — so the line stays partly visible whenever any of it is on screen,
+        // and never paints outside the panel, while keeping its true angle. ----
         if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
             let (re_op, im_op) = model.impedance(mf);
-            if im_op >= im_lo && im_op <= im_hi {
-                let tip = Point::new(x_of(re_op), y_of(im_op));
-                let start = if im_lo > 0.0 && im_op > 1e-12 {
-                    let t = (im_lo / im_op).min(1.0);
-                    Point::new(x_of(re_op * t), y_of(im_lo))
-                } else {
-                    Point::new(x_of(0.0), y_of(0.0))
-                };
+            let (mut t0, mut t1) = (0.0f64, 1.0f64);
+            if re_op > 1e-12 {
+                t1 = t1.min(re_hi / re_op); // right edge
+            }
+            if im_op > 1e-12 {
+                t0 = t0.max(im_lo / im_op); // bottom edge
+                t1 = t1.min(im_hi / im_op); // top edge
+            }
+            if t0 <= t1 {
+                let tip = Point::new(x_of(re_op * t1), y_of(im_op * t1));
+                let start = Point::new(x_of(re_op * t0), y_of(im_op * t0));
                 frame.stroke(
                     &Path::line(start, tip),
                     Stroke::default().with_color(c.gain).with_width(2.0),
@@ -1004,7 +1009,9 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                 let dx = tip.x - start.x;
                 let dy = tip.y - start.y;
                 let len = (dx * dx + dy * dy).sqrt();
-                if len > 40.0 {
+                // Arrowhead and label only when the true tip is on screen (the clip
+                // left t = 1 intact); a phasor poking in from an edge has no tip yet.
+                if len > 40.0 && t1 >= 1.0 {
                     // Arrowhead: two wings swept back 25° from the direction of travel,
                     // so the phasor reads as a directed vector out of the origin.
                     let (ux, uy) = (dx / len, dy / len);
