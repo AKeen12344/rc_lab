@@ -1,12 +1,33 @@
-//! Capacitor-network practice: the equivalent capacitance of the three parts, the reactance
-//! and current at one frequency, how the source divides across the parts, the third value
-//! that hits a target equivalent, and a grid of Xc and current stepping up and down in
-//! frequency from that frequency (Xc ∝ 1/f).
+//! Capacitor-network practice: the equivalent capacitance of the network, the reactance and
+//! current at one frequency, how the source divides across the parts (or, in parallel, how
+//! the current does), the last part value that hits a target equivalent, and a grid of Xc and
+//! current stepping up and down in frequency from that frequency (Xc ∝ 1/f).
+//!
+//! The network is series, parallel, the series pair with a parallel third, or C1 in series
+//! with a parallel bank, with two to four capacitors (the calculator goes up to six; four
+//! keeps a worksheet answerable by hand).
 use super::*;
-use crate::model::combo::{CapacitorNetwork, ComboInput, Topology};
+use crate::model::capnet::{series_of, CapTopology, CapacitorNetwork, MAX_CAPS};
 use crate::model::units::format_prefixed;
 use crate::pages::calc_page::Circuit;
 use crate::pages::caps_page::CapsPage;
+
+/// Most capacitors a worksheet uses.
+const MAX_PRACTICE_CAPS: usize = 4;
+
+/// The labels and drawing keys are `&'static str`, so they come from tables by part number.
+const KEYS: [&str; MAX_CAPS] = ["c1", "c2", "c3", "c4", "c5", "c6"];
+const GIVEN: [&str; MAX_CAPS] = ["C1", "C2", "C3", "C4", "C5", "C6"];
+const VOLT_LABELS: [&str; MAX_CAPS] = ["V C1", "V C2", "V C3", "V C4", "V C5", "V C6"];
+const AMP_LABELS: [&str; MAX_CAPS] = ["I C1", "I C2", "I C3", "I C4", "I C5", "I C6"];
+const TARGET_LABELS: [&str; MAX_CAPS] = [
+    "C1 for Ceq",
+    "C2 for Ceq",
+    "C3 for Ceq",
+    "C4 for Ceq",
+    "C5 for Ceq",
+    "C6 for Ceq",
+];
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
@@ -14,7 +35,7 @@ pub struct Setup {
     /// The frequency f0 of the "at f0" questions, and the grid's reference.
     pub frequency_hz: f64,
     pub span: Span,
-    /// An equivalent capacitance to find the third part value for.
+    /// An equivalent capacitance to find the last part value for.
     pub target_f: f64,
 }
 
@@ -27,37 +48,91 @@ fn reactance_range(span: Span) -> RangeInclusive<f64> {
     }
 }
 
+/// C2 … C(n−1) summed: the part of a bank that stays put when the last part is solved for.
+fn fixed_bank(net: &CapacitorNetwork) -> f64 {
+    net.parts()[1..net.count - 1].iter().sum()
+}
+
+/// A target equivalent that the last part can reach with a positive value, or `None` if this
+/// network has no room for one (a bank whose C1 is dwarfed by the rest of it).
+///
+/// * Series: more series capacitance only shrinks Ceq, so the target is below the others' own
+///   series equivalent.
+/// * Parallel and the pair: parts add, so the target is above what the fixed parts make.
+/// * C1 + bank: Ceq lies between C1 and the bank's own series equivalent with C1, and rises
+///   toward C1 as the last bank part grows.
+fn target_for(rng: &mut Rng, net: &CapacitorNetwork) -> Option<f64> {
+    let p = net.parts();
+    let last = net.count - 1;
+    match net.topology {
+        CapTopology::Series => Some(round_sig(
+            series_of(&p[..last]) * rng.log_uniform(0.2, 0.9),
+            2,
+        )),
+        CapTopology::Parallel => Some(round_sig(
+            p[..last].iter().sum::<f64>() * rng.log_uniform(1.2, 3.0),
+            2,
+        )),
+        CapTopology::SeriesPair => {
+            Some(round_sig(series_of(&p[..2]) * rng.log_uniform(1.2, 3.0), 2))
+        }
+        CapTopology::SeriesBank => {
+            let (c1, rest) = (p[0], fixed_bank(net));
+            let low = series_of(&[c1, rest]);
+            // Rounded to three figures, and only accepted if it is still strictly inside.
+            (0..200).find_map(|_| {
+                let t = round_sig(low + (c1 - low) * rng.log_uniform(0.15, 0.85), 3);
+                (t > low * 1.001 && t < c1 * 0.999).then_some(t)
+            })
+        }
+    }
+}
+
+/// The value of the last part that gives `target`, with the others as they are.
+pub fn solve_last(net: &CapacitorNetwork, target: f64) -> f64 {
+    let p = net.parts();
+    let last = net.count - 1;
+    match net.topology {
+        CapTopology::Series => 1.0 / (1.0 / target - 1.0 / series_of(&p[..last])),
+        CapTopology::Parallel => target - p[..last].iter().sum::<f64>(),
+        CapTopology::SeriesPair => target - series_of(&p[..2]),
+        // Ceq = C1·Cb/(C1 + Cb), so Cb = Ceq·C1/(C1 − Ceq); the last part is what the
+        // bank still lacks.
+        CapTopology::SeriesBank => target * p[0] / (p[0] - target) - fixed_bank(net),
+    }
+}
+
 pub fn setup(rng: &mut Rng) -> Setup {
     let span = rng.pick(&[Span::Octaves, Span::Decades]);
     let freqs = reference_range(span);
     let xs = reactance_range(span);
-    let (network, frequency_hz) = (0..2000)
-        .find_map(|_| {
-            let topology = rng.pick(&Topology::ALL);
-            let input = ComboInput {
-                voltage_rms: source_voltage(rng),
-                part1: capacitor(rng),
-                part2: capacitor(rng),
-                part3: capacitor(rng),
-            };
-            let net = CapacitorNetwork { input, topology };
-            let f = nice_frequency(rng);
-            let x = net.reactance_ohm(f);
-            (freqs.contains(&f) && xs.contains(&x)).then_some((net, f))
-        })
-        // The default network at 1 kHz lands near 265 Ω: inside both ranges.
-        .unwrap_or((CapacitorNetwork::default(), 1_000.0));
-
-    // A target the third part can actually reach with a positive value: below the pair's
-    // own series equivalent in series (more series capacitance only shrinks Ceq), above
-    // the fixed parts in the two topologies where parts add.
-    let (c1, c2) = (network.input.part1, network.input.part2);
-    let pair = 1.0 / (1.0 / c1 + 1.0 / c2);
-    let target_f = match network.topology {
-        Topology::Series => round_sig(pair * rng.log_uniform(0.2, 0.9), 2),
-        Topology::Parallel => round_sig((c1 + c2) * rng.log_uniform(1.2, 3.0), 2),
-        Topology::SeriesParallel => round_sig(pair * rng.log_uniform(1.2, 3.0), 2),
-    };
+    let found = (0..4000).find_map(|_| {
+        let topology = rng.pick(&CapTopology::ALL);
+        let (min, max) = topology.limits();
+        let count = min + rng.below(max.min(MAX_PRACTICE_CAPS) - min + 1);
+        let mut net = CapacitorNetwork {
+            voltage_rms: source_voltage(rng),
+            count,
+            topology,
+            ..CapacitorNetwork::default()
+        };
+        for slot in net.values.iter_mut().take(count) {
+            *slot = capacitor(rng);
+        }
+        let f = nice_frequency(rng);
+        let x = net.reactance_ohm(f);
+        if !(freqs.contains(&f) && xs.contains(&x)) {
+            return None;
+        }
+        let target = target_for(rng, &net)?;
+        Some((net, f, target))
+    });
+    // Three capacitors in series, at 1 kHz: Xc is near 265 Ω, inside both ranges.
+    let (network, frequency_hz, target_f) = found.unwrap_or_else(|| {
+        let net = CapacitorNetwork::default();
+        let target = round_sig(series_of(&net.parts()[..2]) * 0.5, 2);
+        (net, 1_000.0, target)
+    });
 
     Setup {
         network,
@@ -69,45 +144,47 @@ pub fn setup(rng: &mut Rng) -> Setup {
 
 pub fn sheet(s: &Setup) -> Worksheet {
     let net = s.network;
+    let n = net.count;
     let f0 = s.frequency_hz;
     let at = |hz: f64| {
         net.operating_point(hz)
             .expect("generated problems are valid")
     };
-    let input = net.input;
+
+    let mut given: Vec<String> = (0..n)
+        .map(|i| format!("{} = {}", GIVEN[i], si(net.values[i], "F")))
+        .collect();
+    given.push(format!("Network: {}", net.topology));
+    given.push(format!("Vin = {} RMS", si(net.voltage_rms, "V")));
+    given.push(format!("Frequency f0 = {}", si(f0, "Hz")));
+
+    let mut values = vec![
+        ("frequency", format_prefixed(f0)),
+        ("voltage", format_prefixed(net.voltage_rms)),
+        ("voltage_kind", "RMS".into()),
+    ];
+    values.extend((0..n).map(|i| (KEYS[i], format_prefixed(net.values[i]))));
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / CAPS",
         CapsPage::subtitle(net.topology),
-        vec![
-            format!("C1 = {}", si(input.part1, "F")),
-            format!("C2 = {}", si(input.part2, "F")),
-            format!("C3 = {}", si(input.part3, "F")),
-            format!("Topology: {}", net.topology),
-            format!("Vin = {} RMS", si(input.voltage_rms, "V")),
-            format!("Frequency f0 = {}", si(f0, "Hz")),
-        ],
+        given,
         Drawing {
-            file: CapsPage::schematic_file(net.topology),
-            values: vec![
-                ("frequency", format_prefixed(f0)),
-                ("voltage", format_prefixed(input.voltage_rms)),
-                ("voltage_kind", "RMS".into()),
-                ("c1", format_prefixed(input.part1)),
-                ("c2", format_prefixed(input.part2)),
-                ("c3", format_prefixed(input.part3)),
-            ],
+            file: CapsPage::schematic_for(net.topology, n),
+            values,
         },
     );
 
     let here = at(f0);
     let equivalent_hint = match net.topology {
-        Topology::Series => {
-            "Series: 1/Ceq = 1/C1 + 1/C2 + 1/C3, so Ceq is smaller than the \
-             smallest part."
+        CapTopology::Series => {
+            "Series: 1/Ceq = 1/C1 + 1/C2 + …, so Ceq is smaller than the smallest part."
         }
-        Topology::Parallel => "Parallel: Ceq = C1 + C2 + C3.",
-        Topology::SeriesParallel => "The pair first: Cpair = C1·C2/(C1+C2); Ceq = Cpair + C3.",
+        CapTopology::Parallel => "Parallel: Ceq = C1 + C2 + …",
+        CapTopology::SeriesPair => "The pair first: Cpair = C1·C2/(C1+C2); Ceq = Cpair + C3.",
+        CapTopology::SeriesBank => {
+            "The bank first: Cb = C2 + C3 + …; then C1 and Cb in series: Ceq = C1·Cb/(C1+Cb)."
+        }
     };
     ws.rows(
         format!("AT f0 = {}", si(f0, "Hz")),
@@ -120,47 +197,66 @@ pub fn sheet(s: &Setup) -> Worksheet {
         ],
     );
 
-    // Voltage sharing only teaches something when the parts do not all see the same thing.
-    if net.topology != Topology::Parallel {
-        let sharing_hint = match net.topology {
-            Topology::Series => {
-                "Series capacitors share in inverse proportion to C: the \
-                 smallest drops the most. V Ci = Vin · Ceq/Ci."
-            }
-            _ => {
-                "The pair is alone in its branch, so it sees Vin and splits it by charge: \
-                 V Ci = Vin · Cpair/Ci. C3 sees all of Vin."
-            }
-        };
-        ws.rows(
+    // Sharing only teaches something when the parts do not all see the same thing. In
+    // parallel they do see the same voltage, so what is shared there is the current.
+    match net.topology {
+        CapTopology::Series => ws.rows(
             "VOLTAGE SHARING",
-            Some(sharing_hint),
+            Some(
+                "Series capacitors carry the same charge, so they share the voltage in \
+                 inverse proportion to C: the smallest drops the most. V Ci = Vin · Ceq/Ci.",
+            ),
+            (0..n).map(|i| Question::volts(VOLT_LABELS[i], here.part_volts_rms[i])),
+        ),
+        CapTopology::Parallel => ws.rows(
+            "BRANCH CURRENTS",
+            Some(
+                "Every part sees all of Vin, so I Ci = Vin · 2πf · Ci. The branch currents \
+                 add up to the total current.",
+            ),
+            (0..n).map(|i| Question::amps(AMP_LABELS[i], here.part_amps_rms[i])),
+        ),
+        CapTopology::SeriesPair => ws.rows(
+            "VOLTAGE SHARING",
+            Some(
+                "The pair is alone in its branch, so it sees Vin and splits it by charge: \
+                 V Ci = Vin · Cpair/Ci. C3 sees all of Vin.",
+            ),
+            (0..3).map(|i| Question::volts(VOLT_LABELS[i], here.part_volts_rms[i])),
+        ),
+        CapTopology::SeriesBank => ws.rows(
+            "VOLTAGE SHARING",
+            Some(
+                "C1 and the bank carry the same charge, so V1 · C1 = Vbank · Cb, with Cb = \
+                 C2 + C3 + …. Every part in the bank sees the bank's voltage.",
+            ),
             [
                 Question::volts("V C1", here.part_volts_rms[0]),
-                Question::volts("V C2", here.part_volts_rms[1]),
-                Question::volts("V C3", here.part_volts_rms[2]),
+                Question::volts("V bank", here.part_volts_rms[1]),
             ],
-        );
+        ),
     }
 
-    // The third value that completes the network to the target equivalent.
-    let third = match net.topology {
-        Topology::Series => 1.0 / (1.0 / s.target_f - 1.0 / input.part1 - 1.0 / input.part2),
-        Topology::Parallel => s.target_f - input.part1 - input.part2,
-        Topology::SeriesParallel => {
-            let pair = 1.0 / (1.0 / input.part1 + 1.0 / input.part2);
-            s.target_f - pair
+    // The last value that completes the network to the target equivalent.
+    let last = solve_last(&net, s.target_f);
+    let target_hint = match net.topology {
+        CapTopology::Series => "1/Ct = 1/C1 + 1/C2 + …; solve for the last part.",
+        CapTopology::Parallel => "Ct = C1 + C2 + …, so the last part is what remains.",
+        CapTopology::SeriesPair => "Ct = Cpair + C3, so C3 = Ct − Cpair.",
+        CapTopology::SeriesBank => {
+            "Find the bank Cb that C1 needs: Cb = Ct·C1/(C1 − Ct). The last part is what the \
+             rest of the bank still lacks."
         }
     };
-    let target_hint = match net.topology {
-        Topology::Series => "1/Ct = 1/C1 + 1/C2 + 1/C3, solved for C3.",
-        Topology::Parallel => "Ct = C1 + C2 + C3, so C3 is what remains.",
-        Topology::SeriesParallel => "Ct = Cpair + C3, so C3 = Ct − Cpair.",
+    let kept = if n == 2 {
+        "C1".to_string()
+    } else {
+        format!("C1 to C{}", n - 1)
     };
     ws.rows(
-        format!("TARGET Ceq = {}", si(s.target_f, "F")),
+        format!("TARGET Ceq = {}, keeping {kept}", si(s.target_f, "F")),
         Some(target_hint),
-        [Question::farads("C3 for Ceq", third)],
+        [Question::farads(TARGET_LABELS[n - 1], last)],
     );
 
     ws.grid(
@@ -187,6 +283,7 @@ pub fn generate(rng: &mut Rng) -> Worksheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn many() -> impl Iterator<Item = Setup> {
         let mut rng = Rng::from_seed(22);
@@ -196,32 +293,49 @@ mod tests {
     #[test]
     fn setups_are_valid_and_inside_the_ranges() {
         for s in many() {
-            s.network.input.validate().unwrap();
+            s.network.validate().unwrap();
+            assert!(s.network.count <= MAX_PRACTICE_CAPS);
             let x = s.network.reactance_ohm(s.frequency_hz);
             assert!(reactance_range(s.span).contains(&x), "{x}");
             assert!(reference_range(s.span).contains(&s.frequency_hz));
-            assert!(COMMON_CAPS.iter().any(|(c, _)| *c == s.network.input.part1));
+            assert!(COMMON_CAPS.iter().any(|(c, _)| *c == s.network.values[0]));
         }
     }
 
     #[test]
-    fn the_target_third_value_really_hits_the_target() {
+    fn every_network_and_count_comes_up() {
+        let seen: HashSet<(&str, usize)> = many()
+            .map(|s| (s.network.topology.label(), s.network.count))
+            .collect();
+        for topology in CapTopology::ALL {
+            let (min, max) = topology.limits();
+            for count in min..=max.min(MAX_PRACTICE_CAPS) {
+                assert!(
+                    seen.contains(&(topology.label(), count)),
+                    "{topology} × {count} never generated"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_last_value_really_hits_the_target() {
         for s in many() {
             let ws = sheet(&s);
-            let c3 = ws.answer_of("C3 for Ceq").unwrap();
-            assert!(c3.is_finite() && c3 > 0.0, "{c3}");
-            let input = ComboInput {
-                part3: c3,
-                ..s.network.input
-            };
-            let eq = CapacitorNetwork {
-                input,
-                topology: s.network.topology,
-            }
-            .equivalent();
+            let n = s.network.count;
+            let last = ws.answer_of(TARGET_LABELS[n - 1]).unwrap();
+            assert!(
+                last.is_finite() && last > 0.0,
+                "{} {last}",
+                s.network.topology
+            );
+            let mut net = s.network;
+            net.values[n - 1] = last;
+            let eq = net.equivalent();
             assert!(
                 (eq / s.target_f - 1.0).abs() < 1e-9,
-                "{eq} vs {}",
+                "{} × {n}: {eq} vs {}",
+                s.network.topology,
                 s.target_f
             );
         }
@@ -231,25 +345,45 @@ mod tests {
     fn the_answers_follow_the_topology_rules() {
         for s in many() {
             let ws = sheet(&s);
+            let n = s.network.count;
+            let vin = s.network.voltage_rms;
             let ceq = ws.answer_of("Ceq").unwrap();
             assert!((ceq / s.network.equivalent() - 1.0).abs() < 1e-12);
-            // Kirchhoff: the drops along any series path add back up to the source. In the
-            // series-parallel layout the pair is one path and C3 is another, so it is the
-            // pair that must sum to Vin, while C3 sees Vin on its own.
-            if s.network.topology == Topology::Series {
-                let v: f64 = ["V C1", "V C2", "V C3"]
-                    .iter()
-                    .filter_map(|l| ws.answer_of(l))
-                    .sum();
-                assert!((v - s.network.input.voltage_rms).abs() < 1e-6);
+            let sum_of =
+                |labels: &[&str]| -> f64 { labels.iter().filter_map(|l| ws.answer_of(l)).sum() };
+            match s.network.topology {
+                // Kirchhoff: the drops along the one path add back up to the source.
+                CapTopology::Series => {
+                    assert!((sum_of(&VOLT_LABELS[..n]) - vin).abs() < 1e-6);
+                }
+                // KCL: the branch currents add up to the total.
+                CapTopology::Parallel => {
+                    let total = ws.answer_of("Current I").unwrap();
+                    assert!((sum_of(&AMP_LABELS[..n]) / total - 1.0).abs() < 1e-9);
+                }
+                // The pair is one path and C3 is another.
+                CapTopology::SeriesPair => {
+                    assert!((sum_of(&["V C1", "V C2"]) - vin).abs() < 1e-6);
+                    assert!((ws.answer_of("V C3").unwrap() - vin).abs() < 1e-6);
+                }
+                // C1 and the bank are the one path.
+                CapTopology::SeriesBank => {
+                    assert!((sum_of(&["V C1", "V bank"]) - vin).abs() < 1e-6);
+                }
             }
-            if s.network.topology == Topology::SeriesParallel {
-                let pair: f64 = ["V C1", "V C2"]
-                    .iter()
-                    .filter_map(|l| ws.answer_of(l))
-                    .sum();
-                assert!((pair - s.network.input.voltage_rms).abs() < 1e-6);
-                assert!((ws.answer_of("V C3").unwrap() - s.network.input.voltage_rms).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn the_drawing_exists_for_the_count_and_the_sheet_fills_all_of_it() {
+        for s in many() {
+            let ws = sheet(&s);
+            let file = CapsPage::schematic_for(s.network.topology, s.network.count);
+            assert_eq!(ws.drawing.file, file);
+            let schematic = crate::schematic::Schematic::load(file).unwrap();
+            let keys: HashSet<&str> = ws.drawing.values.iter().map(|(k, _)| *k).collect();
+            for name in schematic.placeholders() {
+                assert!(keys.contains(name.as_str()), "{file} needs {name}");
             }
         }
     }

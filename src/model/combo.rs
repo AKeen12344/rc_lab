@@ -1,9 +1,8 @@
-//! Pure electrical model for networks of three equal-kind parts — three capacitors or three
-//! inductors — in series, in parallel, or series-parallel: one series pair in parallel with
-//! the third. No Iced or plotting dependencies.
+//! Pure electrical model for a network of three inductors in series, in parallel, or
+//! series-parallel: one series pair in parallel with the third. No Iced or plotting
+//! dependencies. (Capacitor networks, whose size the user can change, are in `capnet`.)
 //!
-//! * Capacitors: series adds reciprocal values (1/C = Σ1/Cᵢ, the smallest part dominates),
-//!   parallel adds values. Inductors mirror that: series adds, parallel adds reciprocals.
+//! * Inductors: series adds, parallel adds reciprocals (1/L = Σ1/Lᵢ).
 //! * Series-parallel: the series pair (parts 1 and 2) in parallel with part 3.
 //! * An ideal network is pure reactance, so the operating point is the same story the
 //!   reactance pages tell, plus how the source voltage divides across the parts.
@@ -42,9 +41,8 @@ impl std::fmt::Display for Topology {
     }
 }
 
-/// The three part values (farads or henries, depending on the page) and the source. The
-/// topology lives in the page's [`CapacitorNetwork`] / [`InductorNetwork`] wrapper, because
-/// which combining rule a topology uses depends on the kind of part.
+/// The three part values (henries) and the source. The topology lives in the
+/// [`InductorNetwork`] wrapper.
 #[derive(Debug, Clone, Copy)]
 pub struct ComboInput {
     pub voltage_rms: f64,
@@ -63,11 +61,6 @@ impl Default for ComboInput {
             part3: 4.7e-6,
         }
     }
-}
-
-/// Capacitors in series: the reciprocal of the sum of reciprocals.
-fn series_c(a: f64, b: f64) -> f64 {
-    1.0 / (1.0 / a + 1.0 / b)
 }
 
 /// Inductors in parallel: the reciprocal of the sum of reciprocals.
@@ -141,89 +134,6 @@ fn operating_point(
         reactive_power_var: network.voltage_rms * current_rms,
         part_volts_rms: part_volts,
     })
-}
-
-// ---------------------------------------------------------------------------
-// Capacitor network
-// ---------------------------------------------------------------------------
-
-/// Three capacitors and how they are wired.
-#[derive(Debug, Clone, Copy)]
-pub struct CapacitorNetwork {
-    pub input: ComboInput,
-    pub topology: Topology,
-}
-
-impl Default for CapacitorNetwork {
-    fn default() -> Self {
-        Self {
-            input: ComboInput::default(),
-            topology: Topology::Series,
-        }
-    }
-}
-
-impl CapacitorNetwork {
-    /// The one capacitance the network behaves as.
-    pub fn equivalent(&self) -> f64 {
-        let c = &self.input;
-        match self.topology {
-            Topology::Series => series_c(series_c(c.part1, c.part2), c.part3),
-            Topology::Parallel => c.part1 + c.part2 + c.part3,
-            Topology::SeriesParallel => series_c(c.part1, c.part2) + c.part3,
-        }
-    }
-
-    /// Xc = 1 / 2πfC_eq.
-    pub fn reactance_ohm(&self, frequency_hz: f64) -> f64 {
-        1.0 / (2.0 * PI * frequency_hz * self.equivalent())
-    }
-
-    /// |Z|, which for an ideal network is Xc.
-    pub fn magnitude(&self, frequency_hz: f64) -> f64 {
-        self.reactance_ohm(frequency_hz)
-    }
-
-    /// The angle of Z = -jXc, at every frequency.
-    pub fn phase_deg(&self, _frequency_hz: f64) -> f64 {
-        -90.0
-    }
-
-    /// Frequency at which Xc is [`REFERENCE_OHM`]: f = 1 / 2πC·REF.
-    pub fn reference_hz(&self) -> f64 {
-        1.0 / (2.0 * PI * self.equivalent() * REFERENCE_OHM)
-    }
-
-    /// The RMS voltage across each part. Parallel parts see the full voltage; series parts
-    /// share it in inverse proportion to capacitance, so the smallest part drops the most.
-    pub fn part_volts_rms(&self) -> [f64; 3] {
-        let e = self.equivalent();
-        match self.topology {
-            Topology::Parallel => {
-                let v = self.input.voltage_rms;
-                [v, v, v]
-            }
-            Topology::Series => series_shares(&self.input, e, |c, eq| eq / c),
-            // The pair is alone in its branch, so it sees the whole voltage and divides it
-            // internally; part 3 is in parallel with the pair and also sees the whole.
-            Topology::SeriesParallel => {
-                let pair = series_c(self.input.part1, self.input.part2);
-                let v = self.input.voltage_rms;
-                [v * pair / self.input.part1, v * pair / self.input.part2, v]
-            }
-        }
-    }
-
-    pub fn operating_point(&self, frequency_hz: f64) -> Result<ComboOperatingPoint, String> {
-        let part_volts = self.part_volts_rms();
-        operating_point(
-            &self.input,
-            frequency_hz,
-            self.equivalent(),
-            part_volts,
-            |f| self.reactance_ohm(f),
-        )
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -316,45 +226,13 @@ impl InductorNetwork {
 mod tests {
     use super::*;
 
-    /// 1 µF, 2.2 µF, 4.7 µF.
-    fn caps() -> CapacitorNetwork {
-        CapacitorNetwork::default()
-    }
-
     /// 1 mH, 2.2 mH, 4.7 mH.
     fn coils() -> InductorNetwork {
         InductorNetwork::default()
     }
 
     #[test]
-    fn series_capacitance_is_the_reciprocal_of_the_reciprocal_sum() {
-        let c = caps();
-        let want = 1.0 / (1.0 / 1e-6 + 1.0 / 2.2e-6 + 1.0 / 4.7e-6);
-        assert!((c.equivalent() - want).abs() < 1e-18);
-    }
-
-    #[test]
-    fn parallel_capacitance_adds() {
-        let c = CapacitorNetwork {
-            topology: Topology::Parallel,
-            ..caps()
-        };
-        assert!((c.equivalent() - 7.9e-6).abs() < 1e-18);
-    }
-
-    #[test]
-    fn series_parallel_adds_the_pair_to_part_three() {
-        let c = caps();
-        let pair = 1.0 / (1.0 / 1e-6 + 1.0 / 2.2e-6);
-        let sp = CapacitorNetwork {
-            topology: Topology::SeriesParallel,
-            ..c
-        };
-        assert!((sp.equivalent() - (pair + 4.7e-6)).abs() < 1e-18);
-    }
-
-    #[test]
-    fn inductors_mirror_capacitors() {
+    fn inductor_networks_combine_by_their_rules() {
         let series = coils();
         assert!((series.equivalent() - 7.9e-3).abs() < 1e-18);
 
@@ -371,26 +249,6 @@ mod tests {
         };
         let want = 1.0 / (1.0 / 3.2e-3 + 1.0 / 4.7e-3);
         assert!((sp.equivalent() - want).abs() < 1e-18);
-    }
-
-    #[test]
-    fn series_parts_share_voltage_in_inverse_proportion_to_value() {
-        let c = CapacitorNetwork {
-            input: ComboInput {
-                voltage_rms: 10.0,
-                ..ComboInput::default()
-            },
-            topology: Topology::Series,
-        };
-        let op = c.operating_point(1000.0).unwrap();
-        let e = c.equivalent();
-        for (i, part) in [1e-6, 2.2e-6, 4.7e-6].into_iter().enumerate() {
-            assert!((op.part_volts_rms[i] - 10.0 * e / part).abs() < 1e-12);
-            assert!(op.part_volts_rms[i] > 0.0);
-        }
-        // Kirchhoff: the drops add back up to the source.
-        let sum: f64 = op.part_volts_rms.into_iter().sum();
-        assert!((sum - 10.0).abs() < 1e-9);
     }
 
     #[test]
@@ -414,50 +272,8 @@ mod tests {
     }
 
     #[test]
-    fn parallel_parts_each_see_the_whole_voltage() {
-        let c = CapacitorNetwork {
-            input: ComboInput {
-                voltage_rms: 10.0,
-                ..ComboInput::default()
-            },
-            topology: Topology::Parallel,
-        };
-        let op = c.operating_point(1000.0).unwrap();
-        assert!(op
-            .part_volts_rms
-            .into_iter()
-            .all(|v| (v - 10.0).abs() < 1e-12));
-    }
-
-    #[test]
-    fn series_parallel_shares_within_the_pair_and_across_part_three() {
-        let c = CapacitorNetwork {
-            input: ComboInput {
-                voltage_rms: 10.0,
-                ..ComboInput::default()
-            },
-            topology: Topology::SeriesParallel,
-        };
-        let op = c.operating_point(1000.0).unwrap();
-        let pair = 1.0 / (1.0 / 1e-6 + 1.0 / 2.2e-6);
-        assert!((op.part_volts_rms[0] - 10.0 * pair / 1e-6).abs() < 1e-12);
-        assert!((op.part_volts_rms[1] - 10.0 * pair / 2.2e-6).abs() < 1e-12);
-        assert!((op.part_volts_rms[2] - 10.0).abs() < 1e-12);
-        // The pair's drops add to the pair's voltage, which is the source voltage here.
-        assert!((op.part_volts_rms[0] + op.part_volts_rms[1] - 10.0).abs() < 1e-9);
-    }
-
-    #[test]
     fn the_operating_point_tells_the_reactance_story() {
-        let c = caps();
         let f = 1000.0;
-        let op = c.operating_point(f).unwrap();
-        let x = 1.0 / (2.0 * PI * f * c.equivalent());
-        assert!((op.reactance_ohm - x).abs() < 1e-9);
-        assert!((op.current_rms - 1.0 / x).abs() < 1e-12);
-        assert!((op.reactive_power_var - op.current_rms).abs() < 1e-12);
-        assert_eq!(c.phase_deg(f), -90.0);
-
         let l = coils();
         let lop = l.operating_point(f).unwrap();
         let xl = 2.0 * PI * f * l.equivalent();
@@ -468,34 +284,32 @@ mod tests {
 
     #[test]
     fn the_reference_frequency_is_where_the_reactance_is_one_kilohm() {
-        let c = caps();
-        assert!((c.reactance_ohm(c.reference_hz()) - REFERENCE_OHM).abs() < 1e-6);
         let l = coils();
         assert!((l.reactance_ohm(l.reference_hz()) - REFERENCE_OHM).abs() < 1e-6);
     }
 
     #[test]
     fn bad_values_are_rejected() {
-        let c = caps();
-        assert!(CapacitorNetwork {
+        let l = coils();
+        assert!(InductorNetwork {
             input: ComboInput {
                 part2: 0.0,
-                ..c.input
+                ..l.input
             },
-            ..c
+            ..l
         }
         .operating_point(1000.0)
         .is_err());
-        assert!(CapacitorNetwork {
+        assert!(InductorNetwork {
             input: ComboInput {
                 voltage_rms: -1.0,
-                ..c.input
+                ..l.input
             },
-            ..c
+            ..l
         }
         .operating_point(1000.0)
         .is_err());
-        assert!(c.operating_point(0.0).is_err());
+        assert!(l.operating_point(0.0).is_err());
         assert!(coils().operating_point(f64::NAN).is_err());
     }
 }

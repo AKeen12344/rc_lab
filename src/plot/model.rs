@@ -1,7 +1,8 @@
 //! What the plot knows how to evaluate: each circuit's response over frequency, and the
 //! frequency range worth drawing. No drawing code in here.
 use super::{MAX_LOG, MIN_LOG, MIN_SPAN};
-use crate::model::combo::{CapacitorNetwork, InductorNetwork};
+use crate::model::capnet::CapacitorNetwork;
+use crate::model::combo::InductorNetwork;
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
