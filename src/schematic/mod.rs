@@ -27,7 +27,8 @@ use geometry::{route, Placed};
 use iced::Theme;
 use std::collections::{BTreeSet, HashMap};
 use svg::{
-    fill_template, hex, parse_component, recolor, scope_styles, xml_escape, Loaded, FONT_STACK,
+    expand_includes, fill_template, hex, parse_component, recolor, scope_styles, xml_escape,
+    Loaded, FONT_STACK,
 };
 
 /// Everything wrong (or worth knowing) about a layout, all at once.
@@ -103,6 +104,10 @@ impl Schematic {
             }
             if !files.contains_key(&c.file) {
                 match read(&c.file)
+                    .and_then(|src| {
+                        expand_includes(&src, &c.file, &read)
+                            .map_err(|e| format!("{}: {e}", c.file))
+                    })
                     .and_then(|src| parse_component(&src).map_err(|e| format!("{}: {e}", c.file)))
                 {
                     Ok(loaded) => {

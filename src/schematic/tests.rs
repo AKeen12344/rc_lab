@@ -1,5 +1,5 @@
 use super::geometry::Placed;
-use super::svg::{namespace_decls, parse_component};
+use super::svg::{expand_includes, namespace_decls, parse_component};
 use super::*;
 use std::{fs, path::PathBuf};
 
@@ -10,6 +10,20 @@ fn fake(name: &str) -> Result<String, String> {
             r#"<?xml version="1.0"?><svg viewBox="0 0 40 10"><path d="M0 5H40" stroke="currentColor"/></svg>"#
                 .into(),
         ),
+        "circle.svg" => Ok(
+            r#"<svg viewBox="0 0 26 26"><style>circle{fill:none;stroke:#141517;stroke-width:2}</style><circle cx="13" cy="13" r="12"/></svg>"#
+                .into(),
+        ),
+        "symbol.svg" => Ok(
+            r#"<svg viewBox="0 0 26 26"><text x="13" y="13">V</text></svg>"#.into()
+        ),
+        "meter.svg" => Ok(
+            r#"<svg viewBox="0 0 96 64"><path d="M8 32H36"/><use href="circle.svg" x="48" y="32"/><use href="symbol.svg" x="48" y="32"/></svg>"#
+                .into(),
+        ),
+        "self-loop.svg" => Ok(r#"<svg viewBox="0 0 10 10"><use href="self-loop.svg"/></svg>"#.into()),
+        "loop-a.svg" => Ok(r#"<svg viewBox="0 0 10 10"><use href="loop-b.svg"/></svg>"#.into()),
+        "loop-b.svg" => Ok(r#"<svg viewBox="0 0 10 10"><use href="loop-a.svg"/></svg>"#.into()),
         other => Err(format!("missing {other}")),
     }
 }
@@ -200,6 +214,108 @@ fn an_inkscape_saved_part_declares_its_prefixes_on_the_root() {
         let dir = PathBuf::from(dir);
         fs::write(dir.join("inkscape.svg"), &svg).unwrap();
         fs::write(dir.join("plain.svg"), &plain).unwrap();
+    }
+}
+
+// ----- Includes -----
+
+#[test]
+fn an_include_is_inlined_centered_on_its_point() {
+    let cfg = r#"{ "width": 200, "height": 100,
+        "components": [ { "id": "m", "file": "meter.svg", "at": [100, 50] } ] }"#;
+    let s = Schematic::from_sources(cfg, fake).unwrap();
+    let svg = s.render(&Theme::Dark, &[]);
+    assert!(!svg.contains("<use"));
+    // circle.svg's artwork, centered on the use tag's point (48, 32).
+    assert!(svg.contains(r#"<g transform="translate(48.00 32.00) translate(-13.00 -13.00)">"#));
+    assert!(svg.contains(r#"<circle cx="13" cy="13" r="12"/>"#));
+    assert!(svg.contains(">V</text>"));
+    // The include's style rules are scoped like the part's own.
+    assert!(svg.contains(".c0 circle{fill:none;stroke:"));
+}
+
+#[test]
+fn an_include_may_include_further_files() {
+    let src = r#"<svg viewBox="0 0 96 64"><use href="meter.svg" x="48" y="32"/></svg>"#;
+    let expanded = expand_includes(src, "nested.svg", &fake).unwrap();
+    assert!(expanded.contains(r#"<circle cx="13" cy="13" r="12"/>"#));
+    assert!(!expanded.contains("<use"));
+}
+
+#[test]
+fn a_circular_include_is_an_error() {
+    for src in ["self-loop.svg", "loop-a.svg"] {
+        let err = expand_includes(&fake(src).unwrap(), src, &fake).unwrap_err();
+        assert!(err.contains("circular include"), "{src}: {err}");
+    }
+}
+
+#[test]
+fn a_missing_include_names_the_file() {
+    let src = r#"<svg viewBox="0 0 10 10"><use href="gone.svg"/></svg>"#;
+    let err = expand_includes(src, "outer.svg", &fake).unwrap_err();
+    assert!(err.contains("gone.svg"), "{err}");
+}
+
+#[test]
+fn a_fragment_href_is_left_for_svg_to_resolve() {
+    let src = r##"<svg viewBox="0 0 10 10"><circle id="dot" r="1"/><use href="#dot" x="5" y="5"/></svg>"##;
+    let expanded = expand_includes(src, "outer.svg", &fake).unwrap();
+    assert!(expanded.contains(r##"<use href="#dot" x="5" y="5"/>"##));
+}
+
+#[test]
+fn an_included_inkscape_file_declares_its_prefixes_on_the_root() {
+    let src = r#"<svg viewBox="0 0 96 64"><use href="terminal.svg" x="48" y="32"/></svg>"#;
+    let expanded = expand_includes(src, "outer.svg", &|name| match name {
+        "terminal.svg" => Ok(INKSCAPE_TERMINAL.into()),
+        other => Err(format!("missing {other}")),
+    })
+    .unwrap();
+    let root = &expanded[..expanded.find('>').unwrap()];
+    assert!(root.contains(r#"xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd""#));
+    assert!(expanded.contains("<sodipodi:namedview"));
+}
+
+#[test]
+fn every_shipped_round_component_loads_and_expands() {
+    let assets = Assets::embedded();
+    let round = [
+        "ac-voltage-source.svg",
+        "ammeter.svg",
+        "current-source.svg",
+        "generator.svg",
+        "lamp.svg",
+        "motor.svg",
+        "ohmmeter.svg",
+        "relay-coil.svg",
+        "voltmeter.svg",
+        "wattmeter.svg",
+    ];
+    for file in round {
+        let cfg = format!(
+            r#"{{ "width": 200, "height": 100,
+                "components": [ {{ "id": "p", "file": "{file}", "at": [100, 50] }} ] }}"#
+        );
+        let (schematic, report) = Schematic::diagnose(&cfg, |n| assets.component(n));
+        assert!(schematic.is_some(), "{file}: {:?}", report.errors);
+        let svg = schematic.unwrap().render(&Theme::Dark, &[]);
+        assert!(
+            svg.contains(r#"<circle cx="48" cy="32" r="12"/>"#)
+                || svg.contains(r#"<circle cx="13" cy="13" r="12"/>"#),
+            "{file}: the shared circle did not expand"
+        );
+        assert!(!svg.contains("<use"), "{file}: <use> was not expanded");
+        // The assembled document must stay well-formed XML for the real renderer.
+        use resvg::usvg;
+        let fontdb = usvg::fontdb::Database::new();
+        let font = usvg::FontdbResolver::new(move || fontdb.clone());
+        let resolvers = usvg::Resolvers {
+            font: &font,
+            ..usvg::Resolvers::default()
+        };
+        usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default(), &resolvers)
+            .unwrap_or_else(|e| panic!("{file}: rendered SVG does not parse: {e}"));
     }
 }
 

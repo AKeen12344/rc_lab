@@ -96,6 +96,132 @@ pub(super) fn parse_component(src: &str) -> Result<Loaded, String> {
     })
 }
 
+/// Expand `<use href="file.svg" x="…" y="…"/>` tags in a component's source: the named
+/// component file's artwork is inlined, centered on the tag's point. This is how parts
+/// share artwork (one circle file stamps every round meter and source) while every file
+/// stays a plain SVG otherwise. `href="#id"` references to the same document are left
+/// alone, as SVG itself resolves them. `name` seeds the cycle check with the top-level
+/// file, so a file including itself is an error.
+pub(super) fn expand_includes(
+    src: &str,
+    name: &str,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    let (expanded, namespaces) = expand_use_tags(src, &mut vec![name.to_string()], read)?;
+    Ok(inject_namespaces(&expanded, &namespaces))
+}
+
+/// The tag text of the next `<use` element, and where its `>` sits: not `<user` and friends.
+fn find_use_tag(s: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(i) = s[from..].find("<use") {
+        let i = from + i;
+        let next = s[i + 4..].chars().next();
+        if !next.is_some_and(|c| c.is_alphanumeric() || c == ':') {
+            return Some(i);
+        }
+        from = i + 4;
+    }
+    None
+}
+
+/// Returns the source with every include expanded, plus the namespace declarations of the
+/// included files: their prefixes may be used by the artwork they contributed.
+fn expand_use_tags(
+    src: &str,
+    stack: &mut Vec<String>,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<(String, Vec<(String, String)>), String> {
+    let mut out = String::with_capacity(src.len());
+    let mut namespaces: Vec<(String, String)> = Vec::new();
+    let mut rest = src;
+    while let Some(i) = find_use_tag(rest) {
+        out.push_str(&rest[..i]);
+        let after = &rest[i..];
+        let tag_end = after.find('>').ok_or("unterminated <use> tag")?;
+        let tag = after[..tag_end].replace(['\n', '\r', '\t'], " ");
+        let self_closing = tag.trim_end().ends_with('/');
+
+        let href = attr(&tag, "href").or_else(|| attr(&tag, "xlink:href"));
+        let name = href.map(str::trim).filter(|h| !h.starts_with('#'));
+        let Some(name) = name else {
+            out.push_str(&after[..=tag_end]);
+            rest = &after[tag_end + 1..];
+            continue;
+        };
+
+        if stack.iter().any(|s| s == name) {
+            return Err(format!("circular include of '{name}'"));
+        }
+        let included = read(name).map_err(|e| format!("include '{name}': {e}"))?;
+        stack.push(name.to_string());
+        let expanded = expand_use_tags(&included, stack, read);
+        stack.pop();
+        let (expanded, more) = expanded?;
+        namespaces.extend(more);
+        let loaded = parse_component(&expanded).map_err(|e| format!("include '{name}': {e}"))?;
+        namespaces.extend(loaded.namespaces);
+
+        let x = num_attr(&tag, "x").unwrap_or(0.0);
+        let y = num_attr(&tag, "y").unwrap_or(0.0);
+        let (ox, oy, w, h) = loaded.view_box;
+        out.push_str(&format!(
+            r#"<g transform="translate({x:.2} {y:.2}) translate({:.2} {:.2})">{}</g>"#,
+            -(ox + w / 2.0),
+            -(oy + h / 2.0),
+            loaded.inner
+        ));
+
+        rest = match self_closing {
+            true => &after[tag_end + 1..],
+            false => {
+                let close = after.find("</use>").ok_or("unterminated <use> tag")?;
+                &after[close + "</use>".len()..]
+            }
+        };
+    }
+    out.push_str(rest);
+    Ok((out, namespaces))
+}
+
+/// Add the namespace declarations the included artwork needs to the root `<svg>` tag, so the
+/// assembled document stays well-formed XML. Prefixes the file already declares stay as they are.
+fn inject_namespaces(src: &str, extra: &[(String, String)]) -> String {
+    let Some(start) = src.find("<svg") else {
+        return src.to_string();
+    };
+    let Some(rel) = src[start..].find('>') else {
+        return src.to_string();
+    };
+    let tag = &src[start..start + rel];
+    let insert_at = if tag.trim_end().ends_with('/') {
+        start + rel - 1
+    } else {
+        start + rel
+    };
+    let declared = namespace_decls(tag);
+    let mut insert = String::new();
+    let mut inserted: Vec<&str> = Vec::new();
+    for (prefix, uri) in extra {
+        if prefix == "xml" || prefix == "xmlns" {
+            continue;
+        }
+        if declared.iter().any(|(p, _)| p == prefix) || inserted.iter().any(|p| p == prefix) {
+            continue;
+        }
+        inserted.push(prefix);
+        insert.push_str(&format!(" xmlns:{prefix}=\"{}\"", xml_escape(uri)));
+    }
+    if insert.is_empty() {
+        return src.to_string();
+    }
+    let mut out = String::with_capacity(src.len() + insert.len());
+    out.push_str(&src[..insert_at]);
+    out.push_str(&insert);
+    out.push_str(&src[insert_at..]);
+    out
+}
+
 pub(super) fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {

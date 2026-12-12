@@ -29,6 +29,11 @@ them instead of the built-in copies without rebuilding.
 5. Parts are drawn in their natural, unrotated orientation. The config rotates them.
    A pin name always refers to the unrotated frame (`left` of a 90° rotated part ends up
    at the top).
+6. Artwork shared by several parts lives in one file and is stamped in with
+   `<use href="circle.svg" x="48" y="32"/>`. The assembler inlines the named file's drawing,
+   centered on (`x`, `y`); the fragment does not show when the file is previewed outside
+   the program. The round meters and sources share `circle.svg` and one `symbol-*.svg`
+   glyph each.
 
 ## Layout config (JSON)
 
