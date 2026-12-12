@@ -13,7 +13,7 @@ use iced::{window, Element, Size, Subscription, Task, Theme};
 use model::units::VoltageKind;
 use pages::calc_page::SimUi;
 use pages::{
-    color_practice_page, colorcode_page, home_page as home, set_page as set,
+    color_practice_page, colorcode_page, home_page as home, quiz_page, set_page as set,
     worksheet_page as worksheet,
 };
 use registry::{CalcId, CalcMessage, Calculators, Effect, WorksheetId, Worksheets};
@@ -33,6 +33,16 @@ pub enum Page {
     Quiz,
 }
 
+impl Page {
+    /// The calculators, which are locked while a quiz is being answered.
+    fn is_calculate(self) -> bool {
+        matches!(
+            self,
+            Page::CalculateMenu | Page::Calculate(_) | Page::CalculateColor
+        )
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     Navigate(Page),
@@ -43,6 +53,9 @@ pub enum Message {
     PracticeColor(color_practice_page::Msg),
     Set(set::Msg),
     ColorCalc(colorcode_page::Msg),
+    Quiz(quiz_page::Msg),
+    /// One second of the quiz clock.
+    QuizTick(Instant),
     Tick(Instant),
     Theme(Theme),
     QspiceClicked,
@@ -58,6 +71,7 @@ pub struct App {
     color_practice_page: color_practice_page::State,
     set: set::State,
     color_calc: colorcode_page::State,
+    quiz: quiz_page::State,
     voltage_kind: VoltageKind,
     guide_open: bool,
     refine_step: u8,
@@ -80,6 +94,7 @@ impl Default for App {
             color_practice_page: color_practice_page::State::new(),
             set: set::State::new(),
             color_calc: colorcode_page::State::new(),
+            quiz: quiz_page::State::new(),
             voltage_kind: VoltageKind::Rms,
             guide_open: false,
             refine_step: 0,
@@ -94,6 +109,11 @@ impl Default for App {
 }
 
 impl App {
+    /// The Calculate pages cannot be opened while a quiz is being answered.
+    fn calculate_locked(&self) -> bool {
+        self.quiz.is_running()
+    }
+
     fn restart_refine(&mut self) {
         self.refine_step = 0;
         self.last_tick = Instant::now();
@@ -152,6 +172,9 @@ fn main() -> iced::Result {
 fn update(app: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::Navigate(page) => {
+            if page.is_calculate() && app.calculate_locked() {
+                return Task::none();
+            }
             app.page = page;
             app.guide_open = false;
             app.restart_refine();
@@ -185,6 +208,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Set(m) => return app.set.update(m).map(Message::Set),
         Message::ColorCalc(colorcode_page::Msg::Back) => update_back_to_menu(app),
         Message::ColorCalc(m) => app.color_calc.update(m),
+        Message::Quiz(quiz_page::Msg::Back) => app.page = Page::Landing,
+        Message::Quiz(m) => app.quiz.update(m, Instant::now()),
+        Message::QuizTick(now) => app.quiz.tick(now),
         Message::Tick(now) => {
             if let Some(sim) = app.sim.as_mut() {
                 if now.saturating_duration_since(app.last_sim_poll) >= Duration::from_millis(100) {
@@ -217,11 +243,49 @@ fn update_back_to_menu(app: &mut App) {
 
 fn subscription(app: &App) -> Subscription<Message> {
     let plotting = matches!(app.page, Page::Calculate(_));
-    if app.sim.is_some() || (plotting && app.refine_step < MAX_STEP) {
+    let frames = if app.sim.is_some() || (plotting && app.refine_step < MAX_STEP) {
         iced::window::frames().map(Message::Tick)
     } else {
         Subscription::none()
+    };
+    // The quiz clock keeps running even while the Quiz page is not the one on screen.
+    if app.quiz.needs_ticks() {
+        Subscription::batch([
+            frames,
+            Subscription::run(quiz_ticker).map(Message::QuizTick),
+        ])
+    } else {
+        frames
     }
+}
+
+/// Once a second, on its own thread, so the timer moves without redrawing everything.
+fn quiz_ticker() -> impl iced::futures::Stream<Item = Instant> {
+    iced::stream::channel(
+        1,
+        |mut out: iced::futures::channel::mpsc::Sender<Instant>| async move {
+            use iced::futures::{channel::mpsc, SinkExt};
+            let (tx, mut rx) = mpsc::unbounded::<Instant>();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                if tx.unbounded_send(Instant::now()).is_err() {
+                    break;
+                }
+            });
+            while let Some(now) = futures_next(&mut rx).await {
+                if out.send(now).await.is_err() {
+                    break;
+                }
+            }
+        },
+    )
+}
+
+async fn futures_next(
+    rx: &mut iced::futures::channel::mpsc::UnboundedReceiver<Instant>,
+) -> Option<Instant> {
+    use iced::futures::StreamExt;
+    rx.next().await
 }
 
 fn view(app: &App) -> Element<'_, Message> {
@@ -239,12 +303,7 @@ fn view(app: &App) -> Element<'_, Message> {
             color_practice_page::view(&app.color_practice_page).map(Message::PracticeColor)
         }
         Page::PracticeSet => set::view(&app.set, theme).map(Message::Set),
-        Page::Quiz => home::placeholder_page(
-            "Quiz",
-            "Quiz mode will be added here.",
-            "Back to home",
-            Message::Back,
-        ),
+        Page::Quiz => quiz_page::view(&app.quiz, theme).map(Message::Quiz),
     };
 
     // The guide is a window over the calculator pages only; practice has none.
@@ -277,6 +336,70 @@ mod tests {
         let _ = update(&mut app, Message::GuideOpen);
         let _ = update(&mut app, Message::BackToMenu);
         assert!(!app.guide_open);
+    }
+}
+
+#[cfg(test)]
+mod quiz_lock_tests {
+    use super::*;
+    use pages::quiz_page::Msg;
+
+    fn start_quiz(app: &mut App) {
+        let _ = update(app, Message::Navigate(Page::Quiz));
+        let _ = update(app, Message::Quiz(Msg::SetCount(2)));
+        let _ = update(app, Message::Quiz(Msg::Start));
+        assert!(app.quiz.is_running());
+    }
+
+    #[test]
+    fn calculate_pages_cannot_be_opened_during_a_quiz() {
+        let mut app = App::default();
+        let _ = update(&mut app, Message::Navigate(Page::CalculateMenu));
+        assert_eq!(app.page, Page::CalculateMenu, "open before the quiz");
+        start_quiz(&mut app);
+        for page in [
+            Page::CalculateMenu,
+            Page::Calculate(CalcId::Rc),
+            Page::CalculateColor,
+        ] {
+            let _ = update(&mut app, Message::Navigate(page));
+            assert_eq!(app.page, Page::Quiz, "{page:?} should be locked");
+        }
+        // Other pages are not locked, and the quiz keeps running while away from it.
+        let _ = update(&mut app, Message::Navigate(Page::PracticeMenu));
+        assert_eq!(app.page, Page::PracticeMenu);
+        assert!(app.quiz.is_running());
+        let _ = update(&mut app, Message::Navigate(Page::Calculate(CalcId::Rl)));
+        assert_eq!(app.page, Page::PracticeMenu);
+    }
+
+    #[test]
+    fn calculate_opens_again_once_the_quiz_is_finished_or_abandoned() {
+        let mut app = App::default();
+        start_quiz(&mut app);
+        let _ = update(&mut app, Message::Quiz(Msg::Finish));
+        let _ = update(&mut app, Message::Quiz(Msg::Confirm));
+        assert!(!app.quiz.is_running());
+        let _ = update(&mut app, Message::Navigate(Page::CalculateMenu));
+        assert_eq!(app.page, Page::CalculateMenu);
+
+        let mut app = App::default();
+        start_quiz(&mut app);
+        let _ = update(&mut app, Message::Quiz(Msg::Abandon));
+        let _ = update(&mut app, Message::Quiz(Msg::Confirm));
+        let _ = update(&mut app, Message::Navigate(Page::Calculate(CalcId::Lcr)));
+        assert_eq!(app.page, Page::Calculate(CalcId::Lcr));
+    }
+
+    #[test]
+    fn the_quiz_back_arrow_goes_home_and_the_clock_only_runs_during_a_quiz() {
+        let mut app = App::default();
+        assert!(!app.quiz.needs_ticks());
+        start_quiz(&mut app);
+        assert!(app.quiz.needs_ticks());
+        let _ = update(&mut app, Message::Quiz(Msg::Back));
+        assert_eq!(app.page, Page::Landing);
+        assert!(app.quiz.is_running(), "leaving the page does not end it");
     }
 }
 

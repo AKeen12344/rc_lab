@@ -46,6 +46,7 @@ The schematic drawings are assembled from the artwork and JSON layouts in `asset
 - RC calculator: frequency (Hz), input voltage (V RMS), resistance (Ω) and capacitance (µF) in; cutoff frequency, gain (linear and dB), phase and output voltage out.
 - Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset).
 - Practice pages with generated, graded questions (including XC and XL reactance worksheets), and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
+- Quiz mode: choose which kinds of practice questions to be asked and how many (1 to 50), answer with a stopwatch running and nothing graded, then get a score, a letter grade (A 90%, B 80%, C 70%, D 60%), your time and the right answer to every box. The Calculate pages are locked from the start of a quiz until it is finished or abandoned.
 - Pure calculation modules, independent of Iced.
 - Run any calculator circuit in QSPICE, with its waveform viewer (Windows).
 
@@ -155,7 +156,6 @@ Where things are:
 
 * Overlay measured/simulated points on the analytical Bode curves (read the `.qraw` file).
 * Replace the schematic placeholder with a circuit drawing.
-* Implement Quiz pages.
 
 ## TODO:
 * __Global__:
@@ -196,12 +196,12 @@ Probably other than AC or DC module:
 * Capacitor charge (Tau, etc)
 
 #### Quiz:
-* Add quiz section
-    * __Features__:
-      * Mostly the same as practice
-      * Countdown timer. Probably with negative time
-      * No checking answers until everything is done
+* Quiz mode is in (see Features). A question is one section of a generated practice worksheet, scored per answer box.
+    * __Still to do__:
+      * Resistor color code questions (that practice page is not a worksheet)
+      * Countdown timer with a time limit, instead of the stopwatch
       * Possibly curated questions that are not in practice
+      * Grid sections (octave and decade tables) are never asked
      
 #### Practice:
 * Add in composite circuits, likely curated

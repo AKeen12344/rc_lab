@@ -1,4 +1,4 @@
-//! Landing page, calculator menu, placeholder screens and the QSPICE status button.
+//! Landing page, the calculator and practice menus, and the QSPICE status button.
 use crate::registry::{CalcId, WorksheetId};
 use crate::{App, Message, Page};
 use iced::{
@@ -9,7 +9,7 @@ use iced::{
     Alignment, Element, Fill, Length, Theme,
 };
 
-fn landing_content(theme: &Theme) -> Element<'static, Message> {
+fn landing_content(theme: &Theme, quiz_running: bool) -> Element<'static, Message> {
     let content = column![
         text("RC FILTER LAB").size(18),
         text("Explore circuits. Understand frequency response.").size(34),
@@ -19,14 +19,20 @@ fn landing_content(theme: &Theme) -> Element<'static, Message> {
             .width(260)
             .padding(18)
             .on_press(Message::Navigate(Page::PracticeMenu)),
-        button(text("QUIZ").size(18))
+        button(text(if quiz_running { "RESUME QUIZ" } else { "QUIZ" }).size(18))
             .width(260)
             .padding(18)
             .on_press(Message::Navigate(Page::Quiz)),
         button(text("CALCULATE").size(18))
             .width(260)
             .padding(18)
-            .on_press(Message::Navigate(Page::CalculateMenu)),
+            .on_press_maybe((!quiz_running).then_some(Message::Navigate(Page::CalculateMenu))),
+        text(if quiz_running {
+            "Calculate is locked until you finish the quiz."
+        } else {
+            ""
+        })
+        .size(13),
         pick_list(Theme::ALL, Some(theme.clone()), Message::Theme).width(260),
     ]
     .spacing(18)
@@ -47,30 +53,7 @@ pub fn landing_page(app: &App) -> Element<'_, Message> {
         .align_top(Fill)
         .padding(16);
 
-    stack![landing_content(&app.theme), corner].into()
-}
-
-/// A "coming soon" screen. `back` is where the button leads.
-pub fn placeholder_page<'a>(
-    title: &'a str,
-    description: &'a str,
-    back_label: &'a str,
-    back: Message,
-) -> Element<'a, Message> {
-    container(
-        column![
-            text(title).size(32),
-            text(description),
-            button(back_label).on_press(back)
-        ]
-        .spacing(20)
-        .align_x(Alignment::Center),
-    )
-    .width(Fill)
-    .height(Fill)
-    .center_x(Fill)
-    .center_y(Fill)
-    .into()
+    stack![landing_content(&app.theme, app.calculate_locked()), corner].into()
 }
 
 // ----- Calculate and Practice menus: the same grid of fixed-size squares -----

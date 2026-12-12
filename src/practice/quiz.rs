@@ -1,0 +1,496 @@
+//! Quiz mode: a batch of practice-style questions with no feedback until the end.
+//!
+//! One quiz question is one answered section of a generated practice worksheet: the same
+//! circuit, the same givens and the same answer boxes as the practice pages, minus the grids
+//! (a grid is a drill of a dozen boxes, too long to be one question). The questions are asked
+//! in a shuffled order, spread evenly over the kinds the person chose. Nothing is graded until
+//! the quiz is finished; then every box gets a verdict, the quiz a score and a letter grade,
+//! and the clock stops.
+//!
+//! Pure logic: no Iced and no file dialogs. The page lives in `pages/quiz_page.rs`.
+use super::*;
+use std::time::{Duration, Instant};
+
+pub const MIN_QUESTIONS: usize = 1;
+pub const MAX_QUESTIONS: usize = 50;
+pub const DEFAULT_QUESTIONS: usize = 10;
+
+/// A kind of question the quiz can draw from: a practice worksheet.
+#[derive(Clone, Copy)]
+pub struct Kind {
+    pub label: &'static str,
+    pub generator: Generator,
+}
+
+/// One quiz question: a single section of a generated worksheet, and what was typed into it.
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub label: &'static str,
+    /// The worksheet cut down to its one answered section.
+    pub sheet: Worksheet,
+    /// One entry per `sheet.questions`, as typed.
+    pub answers: Vec<String>,
+}
+
+impl Item {
+    pub fn verdicts(&self) -> Vec<Verdict> {
+        self.sheet
+            .questions
+            .iter()
+            .zip(&self.answers)
+            .map(|(q, a)| q.grade(a))
+            .collect()
+    }
+
+    /// Boxes with nothing in them.
+    pub fn blanks(&self) -> usize {
+        self.answers.iter().filter(|a| a.trim().is_empty()).count()
+    }
+
+    /// The title of the one section, which names what is being asked.
+    pub fn title(&self) -> &str {
+        self.sheet.sections.first().map_or("", |s| s.title.as_str())
+    }
+
+    /// The section's hint: the method, which is the feedback on a wrong answer.
+    pub fn hint(&self) -> Option<&str> {
+        self.sheet.sections.first().and_then(|s| s.hint.as_deref())
+    }
+}
+
+/// `sheet` with only section `n` kept, its questions renumbered from zero. Everything else
+/// (the drawing, the givens) stays, so the question reads as it does on the practice page.
+fn single_section(sheet: &Worksheet, n: usize) -> Worksheet {
+    let section = &sheet.sections[n];
+    let Body::Rows(old) = &section.body else {
+        unreachable!("only row sections are asked in a quiz");
+    };
+    Worksheet {
+        sections: vec![Section {
+            title: section.title.clone(),
+            hint: section.hint.clone(),
+            body: Body::Rows((0..old.len()).collect()),
+        }],
+        questions: old.iter().map(|&i| sheet.questions[i]).collect(),
+        ..sheet.clone()
+    }
+}
+
+/// The sections of `sheet` a quiz can ask: the ones with one box per line.
+fn row_sections(sheet: &Worksheet) -> Vec<usize> {
+    sheet
+        .sections
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s.body, Body::Rows(_)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+#[derive(Debug, Clone)]
+pub struct Quiz {
+    pub items: Vec<Item>,
+    started: Instant,
+    ended: Option<Instant>,
+}
+
+impl Quiz {
+    /// `count` questions drawn from `kinds`, evenly and in a random order.
+    pub fn new(kinds: &[Kind], count: usize, rng: &mut Rng, now: Instant) -> Result<Self, String> {
+        if kinds.is_empty() {
+            return Err("Choose at least one type of question.".into());
+        }
+        let count = count.clamp(MIN_QUESTIONS, MAX_QUESTIONS);
+
+        // Every kind comes up about equally often, starting from a random one.
+        let first = rng.below(kinds.len());
+        let mut order: Vec<usize> = (0..count).map(|i| (first + i) % kinds.len()).collect();
+        // Fisher-Yates.
+        for i in (1..order.len()).rev() {
+            order.swap(i, rng.below(i + 1));
+        }
+
+        let items = order
+            .into_iter()
+            .map(|kind| {
+                // Every worksheet has at least one row section; the retry is belt and braces.
+                let (sheet, sections) = (0..20)
+                    .map(|_| (kinds[kind].generator)(rng))
+                    .map(|s| {
+                        let rows = row_sections(&s);
+                        (s, rows)
+                    })
+                    .find(|(_, rows)| !rows.is_empty())
+                    .ok_or_else(|| format!("{} has no question to ask.", kinds[kind].label))?;
+                let section = sections[rng.below(sections.len())];
+                let sheet = single_section(&sheet, section);
+                Ok(Item {
+                    label: kinds[kind].label,
+                    answers: vec![String::new(); sheet.questions.len()],
+                    sheet,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+
+        Ok(Self {
+            items,
+            started: now,
+            ended: None,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn is_finished(&self) -> bool {
+        self.ended.is_some()
+    }
+
+    /// Stop the clock. A second call changes nothing, so the time is the first finish's.
+    pub fn finish(&mut self, now: Instant) {
+        self.ended.get_or_insert(now);
+    }
+
+    /// Time on the clock: running until the quiz is finished, then frozen.
+    pub fn elapsed(&self, now: Instant) -> Duration {
+        self.ended
+            .unwrap_or(now)
+            .saturating_duration_since(self.started)
+    }
+
+    /// Boxes with nothing in them, over the whole quiz.
+    pub fn blanks(&self) -> usize {
+        self.items.iter().map(Item::blanks).sum()
+    }
+
+    /// Every box in the quiz.
+    pub fn boxes(&self) -> usize {
+        self.items.iter().map(|i| i.answers.len()).sum()
+    }
+
+    pub fn score(&self) -> Score {
+        let mut by_kind: Vec<KindScore> = Vec::new();
+        let (mut correct, mut total, mut perfect) = (0, 0, 0);
+        for item in &self.items {
+            let verdicts = item.verdicts();
+            let right = verdicts.iter().filter(|v| **v == Verdict::Correct).count();
+            correct += right;
+            total += verdicts.len();
+            perfect += usize::from(right == verdicts.len());
+            match by_kind.iter_mut().find(|k| k.label == item.label) {
+                Some(k) => {
+                    k.correct += right;
+                    k.total += verdicts.len();
+                }
+                None => by_kind.push(KindScore {
+                    label: item.label,
+                    correct: right,
+                    total: verdicts.len(),
+                }),
+            }
+        }
+        Score {
+            correct,
+            total,
+            perfect,
+            questions: self.items.len(),
+            by_kind,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KindScore {
+    pub label: &'static str,
+    pub correct: usize,
+    pub total: usize,
+}
+
+/// How the quiz went. Every box counts the same, so a question with four boxes is worth four
+/// times one with a single box, and a half-right question earns half.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Score {
+    pub correct: usize,
+    pub total: usize,
+    /// Questions with every box right.
+    pub perfect: usize,
+    pub questions: usize,
+    pub by_kind: Vec<KindScore>,
+}
+
+impl Score {
+    pub fn percent(&self) -> f64 {
+        if self.total == 0 {
+            0.0
+        } else {
+            100.0 * self.correct as f64 / self.total as f64
+        }
+    }
+
+    /// A on 90 and up, then B, C and D at 80, 70 and 60.
+    pub fn grade(&self) -> char {
+        match self.percent() {
+            p if p >= 90.0 => 'A',
+            p if p >= 80.0 => 'B',
+            p if p >= 70.0 => 'C',
+            p if p >= 60.0 => 'D',
+            _ => 'F',
+        }
+    }
+}
+
+/// "04:07", or "1:02:09" from an hour up.
+pub fn format_duration(d: Duration) -> String {
+    let secs = d.as_secs();
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::GENERATORS;
+    use super::*;
+    use std::collections::HashSet;
+
+    /// Every worksheet the practice pages have.
+    fn kinds() -> Vec<Kind> {
+        GENERATORS
+            .iter()
+            .map(|(label, generator)| Kind {
+                label,
+                generator: *generator,
+            })
+            .collect()
+    }
+
+    fn quiz(count: usize, seed: u64) -> Quiz {
+        Quiz::new(&kinds(), count, &mut Rng::from_seed(seed), Instant::now()).unwrap()
+    }
+
+    /// Type every box's right answer, exactly.
+    fn answer_all_right(q: &mut Quiz) {
+        for item in &mut q.items {
+            item.answers = item
+                .sheet
+                .questions
+                .iter()
+                .map(|question| format!("{}", question.answer))
+                .collect();
+        }
+    }
+
+    #[test]
+    fn a_quiz_has_the_number_of_questions_asked_for() {
+        for n in [1, 5, 10, 33, MAX_QUESTIONS] {
+            assert_eq!(quiz(n, 3).items.len(), n);
+        }
+        // Out of range counts are pulled in, not refused.
+        assert_eq!(quiz(0, 3).items.len(), MIN_QUESTIONS);
+        assert_eq!(quiz(500, 3).items.len(), MAX_QUESTIONS);
+    }
+
+    #[test]
+    fn nothing_to_choose_from_is_an_error() {
+        let err = Quiz::new(&[], 5, &mut Rng::from_seed(1), Instant::now()).unwrap_err();
+        assert!(err.contains("at least one"), "{err}");
+    }
+
+    #[test]
+    fn every_chosen_kind_comes_up_and_no_other() {
+        let all = kinds();
+        // Three kinds, ten questions: each appears three or four times.
+        let chosen = vec![all[0], all[4], all[7]];
+        let q = Quiz::new(&chosen, 10, &mut Rng::from_seed(9), Instant::now()).unwrap();
+        for kind in &chosen {
+            let n = q.items.iter().filter(|i| i.label == kind.label).count();
+            assert!((3..=4).contains(&n), "{} came up {n} times", kind.label);
+        }
+        let labels: HashSet<&str> = q.items.iter().map(|i| i.label).collect();
+        let expected: HashSet<&str> = chosen.iter().map(|k| k.label).collect();
+        assert_eq!(labels, expected);
+    }
+
+    #[test]
+    fn the_order_is_shuffled() {
+        // 30 questions over 3 kinds in a fixed cycle would repeat with period 3.
+        let all = kinds();
+        let chosen = vec![all[0], all[1], all[2]];
+        let q = Quiz::new(&chosen, 30, &mut Rng::from_seed(4), Instant::now()).unwrap();
+        let kinds_in_order: Vec<usize> = q
+            .items
+            .iter()
+            .filter_map(|i| chosen.iter().position(|k| k.label == i.label))
+            .collect();
+        let cyclic = kinds_in_order.windows(2).all(|w| (w[0] + 1) % 3 == w[1]);
+        assert!(!cyclic, "{kinds_in_order:?}");
+    }
+
+    #[test]
+    fn a_question_is_one_row_section_of_a_worksheet() {
+        for seed in 0..20 {
+            for item in quiz(20, seed).items {
+                assert_eq!(item.sheet.sections.len(), 1);
+                let Body::Rows(rows) = &item.sheet.sections[0].body else {
+                    panic!("{}: a grid was asked", item.label);
+                };
+                // Renumbered from zero, and every question is in it exactly once.
+                assert_eq!(rows, &(0..item.sheet.questions.len()).collect::<Vec<_>>());
+                assert!(!item.sheet.questions.is_empty());
+                assert_eq!(item.answers.len(), item.sheet.questions.len());
+                // What a question needs to be read is still there.
+                assert!(!item.sheet.given.is_empty());
+                assert!(!item.title().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn cutting_a_section_keeps_its_questions_and_their_answers() {
+        let mut rng = Rng::from_seed(11);
+        for (_, generate) in GENERATORS {
+            let sheet = generate(&mut rng);
+            for n in row_sections(&sheet) {
+                let cut = single_section(&sheet, n);
+                let Body::Rows(old) = &sheet.sections[n].body else {
+                    unreachable!()
+                };
+                assert_eq!(cut.questions.len(), old.len());
+                for (new, &i) in cut.questions.iter().zip(old) {
+                    assert_eq!(new.label, sheet.questions[i].label);
+                    assert_eq!(new.answer, sheet.questions[i].answer);
+                }
+                assert_eq!(cut.drawing.file, sheet.drawing.file);
+                assert_eq!(cut.given, sheet.given);
+            }
+        }
+    }
+
+    #[test]
+    fn exact_answers_score_full_marks() {
+        let mut q = quiz(12, 5);
+        answer_all_right(&mut q);
+        let s = q.score();
+        assert_eq!(s.correct, s.total);
+        assert_eq!((s.perfect, s.questions), (12, 12));
+        assert_eq!(s.percent(), 100.0);
+        assert_eq!(s.grade(), 'A');
+        assert_eq!(q.blanks(), 0);
+    }
+
+    #[test]
+    fn a_blank_quiz_scores_zero() {
+        let q = quiz(8, 5);
+        let s = q.score();
+        assert_eq!((s.correct, s.perfect), (0, 0));
+        assert_eq!(s.percent(), 0.0);
+        assert_eq!(s.grade(), 'F');
+        assert_eq!(q.blanks(), q.boxes());
+        assert!(q.boxes() >= 8);
+    }
+
+    #[test]
+    fn partial_credit_is_per_box() {
+        let mut q = quiz(1, 8);
+        answer_all_right(&mut q);
+        let boxes = q.items[0].answers.len();
+        // One wrong box: the question is not perfect, the rest still count.
+        q.items[0].answers[0] = "0.123456789".into();
+        let s = q.score();
+        assert_eq!(s.total, boxes);
+        assert_eq!(s.correct, boxes - 1);
+        assert_eq!(s.perfect, 0);
+    }
+
+    #[test]
+    fn a_word_in_a_box_is_wrong_not_a_crash() {
+        let mut q = quiz(1, 2);
+        q.items[0].answers[0] = "lots".into();
+        assert_eq!(q.items[0].verdicts()[0], Verdict::Invalid);
+        assert_eq!(q.score().correct, 0);
+    }
+
+    #[test]
+    fn the_breakdown_by_kind_adds_up_to_the_total() {
+        let mut q = quiz(20, 6);
+        answer_all_right(&mut q);
+        let s = q.score();
+        assert_eq!(s.by_kind.iter().map(|k| k.total).sum::<usize>(), s.total);
+        assert_eq!(
+            s.by_kind.iter().map(|k| k.correct).sum::<usize>(),
+            s.correct
+        );
+        let labels: HashSet<&str> = s.by_kind.iter().map(|k| k.label).collect();
+        assert_eq!(labels.len(), s.by_kind.len(), "a kind is listed once");
+    }
+
+    #[test]
+    fn letter_grades_change_at_90_80_70_and_60_percent() {
+        let score = |correct| Score {
+            correct,
+            total: 100,
+            perfect: 0,
+            questions: 1,
+            by_kind: vec![],
+        };
+        let grades: Vec<char> = [100, 90, 89, 80, 79, 70, 69, 60, 59, 0]
+            .into_iter()
+            .map(|c| score(c).grade())
+            .collect();
+        assert_eq!(grades, ['A', 'A', 'B', 'B', 'C', 'C', 'D', 'D', 'F', 'F']);
+        // Nothing asked is not a pass.
+        assert_eq!(score(0).percent(), 0.0);
+        assert_eq!(
+            Score {
+                total: 0,
+                ..score(0)
+            }
+            .grade(),
+            'F'
+        );
+    }
+
+    #[test]
+    fn the_clock_runs_until_the_quiz_is_finished_and_then_stops() {
+        let t0 = Instant::now();
+        let mut q = Quiz::new(&kinds(), 3, &mut Rng::from_seed(1), t0).unwrap();
+        assert!(!q.is_finished());
+        assert_eq!(q.elapsed(t0 + Duration::from_secs(65)).as_secs(), 65);
+        // A clock that reads before the start does not underflow.
+        if let Some(before) = t0.checked_sub(Duration::from_secs(1)) {
+            assert_eq!(q.elapsed(before).as_secs(), 0);
+        }
+        q.finish(t0 + Duration::from_secs(90));
+        assert!(q.is_finished());
+        // Frozen at the moment of finishing, however late it is asked.
+        assert_eq!(q.elapsed(t0 + Duration::from_secs(500)).as_secs(), 90);
+        // Finishing again does not move it.
+        q.finish(t0 + Duration::from_secs(200));
+        assert_eq!(q.elapsed(t0 + Duration::from_secs(500)).as_secs(), 90);
+    }
+
+    #[test]
+    fn durations_read_as_clock_times() {
+        let f = |s| format_duration(Duration::from_secs(s));
+        assert_eq!(f(0), "00:00");
+        assert_eq!(f(7), "00:07");
+        assert_eq!(f(247), "04:07");
+        assert_eq!(f(3599), "59:59");
+        assert_eq!(f(3600), "1:00:00");
+        assert_eq!(f(3729), "1:02:09");
+    }
+
+    #[test]
+    fn answers_and_tolerances_read_naturally() {
+        assert_eq!(Question::ohms("R", 4700.0).answer_text(), "4.7 kΩ");
+        assert_eq!(Question::hz("f", 1591.5).answer_text(), "1.591 kHz");
+        assert_eq!(Question::phase_deg(-45.0).answer_text(), "-45 °");
+        assert_eq!(Question::phase_deg(0.5).answer_text(), "0.5 °");
+        assert_eq!(Question::gain_db(-3.01).answer_text(), "-3.01 dB");
+        assert_eq!(Question::ratio("Q", 12.5).answer_text(), "12.5");
+        assert_eq!(Question::ohms("R", 4700.0).tolerance_text(), "within 3%");
+        assert_eq!(Question::phase_deg(1.0).tolerance_text(), "within 1°");
+        assert_eq!(Question::db("g", 1.0).tolerance_text(), "within 0.2 dB");
+    }
+}
