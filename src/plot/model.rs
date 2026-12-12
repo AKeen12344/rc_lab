@@ -2,8 +2,8 @@
 //! frequency range worth drawing. No drawing code in here.
 use super::{MAX_LOG, MIN_LOG, MIN_SPAN};
 use crate::model::capnet::CapacitorNetwork;
-use crate::model::combo::InductorNetwork;
 use crate::model::coupled::CoupledInput;
+use crate::model::indnet::InductorNetwork;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput};

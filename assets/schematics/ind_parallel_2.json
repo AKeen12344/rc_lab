@@ -1,0 +1,35 @@
+{
+  "width": 420,
+  "height": 360,
+  "stroke": 2,
+  "pin_inset": 0,
+  "components": [
+    {"id": "vin", "file": "ac-voltage-source.svg", "at": [70, 180]},
+    {"id": "l1", "file": "inductor.svg", "at": [205, 140], "texts": [
+      {"at": [0, -28], "text": "L1"},
+      {"at": [0, -13], "text": "{l1}H", "role": "accent"}
+    ] },
+    {"id": "l2", "file": "inductor.svg", "at": [205, 220], "texts": [
+      {"at": [0, -28], "text": "L2"},
+      {"at": [0, -13], "text": "{l2}H", "role": "accent"}
+    ] },
+    {"id": "gnd", "file": "ground.svg", "at": [290, 260]}
+  ],
+  "wires": [
+    {"from": "vin.right", "to": [120, 180]},
+    {"from": [120, 140], "to": "l1.left"},
+    {"from": "l1.right", "to": [290, 140]},
+    {"from": [120, 220], "to": "l2.left"},
+    {"from": "l2.right", "to": [290, 220]},
+    {"from": [120, 140], "to": [120, 220]},
+    {"from": [290, 140], "to": [290, 220]},
+    {"from": [290, 220], "to": "gnd.top"}
+  ],
+  "junctions": [[120, 180], [290, 220]],
+  "texts": [
+    {"at": [70, 146], "text": "Vin"},
+    {"at": [205, 20], "text": "Same voltage on every part: 1/Leq = 1/L1 + 1/L2", "anchor": "middle", "role": "dim"},
+    {"at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim"},
+    {"at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim"}
+  ]
+}
