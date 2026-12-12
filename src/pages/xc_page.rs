@@ -1,4 +1,4 @@
-//! Capacitive reactance page: Xc, the current it lets through, and the reactive power.
+//! Capacitive reactance page (with ESR): Xc, |Z|, the phase and the power.
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
 use crate::model::reactance::{CapacitorInput, CapacitorOperatingPoint};
 use crate::model::units::VoltageKind;
@@ -25,6 +25,9 @@ impl Circuit for XcPage {
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
             CapacitorInput::default().capacitance_f
         }),
+        FieldSpec::new("esr", "ESR", "ESR (Ω)", || {
+            CapacitorInput::default().esr_ohm
+        }),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 
@@ -44,6 +47,7 @@ impl Circuit for XcPage {
         CapacitorInput {
             voltage_rms: f.get("voltage"),
             capacitance_f: f.get("capacitance"),
+            esr_ohm: f.get("esr"),
         }
     }
 
@@ -68,11 +72,35 @@ impl Circuit for XcPage {
         _: VoltageKind,
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
+        // Z as the plane's rectangular coordinates (R, X), then the same phasor in
+        // polar form underneath. R is not carried in the operating point, but it is
+        // exactly the adjacent side: R = |Z|·cos(∠Z).
+        let r = op.impedance_ohm * op.phase_deg.to_radians().cos();
+        let q = match op.q_factor {
+            Some(q) => format!("Q = Xc / ESR: {q:.3}"),
+            None => "Q = Xc / ESR: ∞ (no series resistance)".to_string(),
+        };
         lines
             .push(text(format!("Xc: {}", si(op.reactance_ohm, "Ω"))).size(12))
-            .push(text(format!("Z: 0 − j{}", si(op.reactance_ohm, "Ω"))).size(12))
-            .push(text("Phase of Z: -90°: current leads voltage by 90°").size(12))
+            .push(
+                text(format!(
+                    "Z = {} - j{}",
+                    si(r, "Ω"),
+                    si(op.reactance_ohm, "Ω")
+                ))
+                .size(12),
+            )
+            .push(
+                text(format!(
+                    "  = {} ∠ {:.2}° (current leads voltage)",
+                    si(op.impedance_ohm, "Ω"),
+                    op.phase_deg
+                ))
+                .size(12),
+            )
+            .push(text(q).size(12))
             .push(text(format!("Current: {} RMS", si(op.current_rms, "A"))).size(12))
+            .push(text(format!("Real power: {}", si(op.real_power_w, "W"))).size(12))
             .push(
                 text(format!(
                     "Reactive power: {}",

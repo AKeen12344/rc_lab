@@ -16,6 +16,24 @@ pub(super) fn ticks(lo: f64, hi: f64, step: f64) -> impl Iterator<Item = f64> {
     (first..=last).map(move |i| i as f64 * step)
 }
 
+/// Evenly spaced ticks on a linear axis, snapped to a 1-2-5 ladder so the labels read
+/// like a person chose them (the ohm axes of the impedance-plane plot use this; the
+/// decade ladder of [`freq_ticks`] only makes sense on a log frequency axis).
+pub(super) fn linear_ticks(lo: f64, hi: f64, max_ticks: f64) -> Vec<f64> {
+    let span = hi - lo;
+    if !(span.is_finite() && span > 0.0) {
+        return Vec::new();
+    }
+    let rough = span / max_ticks;
+    let mag = 10f64.powf(rough.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0]
+        .iter()
+        .map(|m| m * mag)
+        .find(|s| span / s <= max_ticks)
+        .unwrap_or(10.0 * mag);
+    ticks(lo, hi, step).collect()
+}
+
 /// (frequency, is_major, has_label) for the vertical grid.
 pub(super) fn freq_ticks(lo: f64, hi: f64) -> Vec<(f64, bool, bool)> {
     let span = hi - lo;
@@ -75,4 +93,31 @@ pub(super) fn fmt_tick(f: f64) -> String {
 pub(super) fn fmt_hz(f: f64) -> String {
     let (mantissa, prefix) = engineering_parts(f, 3);
     format!("{mantissa} {prefix}Hz")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linear_ticks_snap_to_a_one_two_five_ladder() {
+        // 100 / 6 ≈ 16.7 per tick, so the ladder picks 20 and lands exactly on both ends.
+        assert_eq!(
+            linear_ticks(0.0, 100.0, 6.0),
+            vec![0.0, 20.0, 40.0, 60.0, 80.0, 100.0]
+        );
+    }
+
+    #[test]
+    fn linear_ticks_stay_inside_the_axis_range() {
+        // Neither end is a multiple of the step, so the first tick starts above `lo`
+        // and the last stops below `hi` instead of drawing outside the panel.
+        assert_eq!(linear_ticks(3.0, 97.0, 6.0), vec![20.0, 40.0, 60.0, 80.0]);
+    }
+
+    #[test]
+    fn linear_ticks_of_a_degenerate_range_are_empty() {
+        assert!(linear_ticks(5.0, 5.0, 6.0).is_empty());
+        assert!(linear_ticks(5.0, f64::NAN, 6.0).is_empty());
+    }
 }

@@ -76,12 +76,24 @@ impl Circuit for XlPage {
             Some(q) => format!("Q = XL / Rw: {q:.3}"),
             None => "Q = XL / Rw: ∞ (no winding resistance)".to_string(),
         };
+        // Z as the plane's rectangular coordinates (R, X), then the same phasor in
+        // polar form underneath. R is not carried in the operating point, but it is
+        // exactly the adjacent side: R = |Z|·cos(∠Z).
+        let r = op.impedance_ohm * op.phase_deg.to_radians().cos();
         lines
             .push(text(format!("XL: {}", si(op.reactance_ohm, "Ω"))).size(12))
-            .push(text(format!("|Z|: {}", si(op.impedance_ohm, "Ω"))).size(12))
             .push(
                 text(format!(
-                    "Phase of Z: {:.2}°: voltage leads current",
+                    "Z = {} + j{}",
+                    si(r, "Ω"),
+                    si(op.reactance_ohm, "Ω")
+                ))
+                .size(12),
+            )
+            .push(
+                text(format!(
+                    "  = {} ∠ {:.2}° (voltage leads current)",
+                    si(op.impedance_ohm, "Ω"),
                     op.phase_deg
                 ))
                 .size(12),

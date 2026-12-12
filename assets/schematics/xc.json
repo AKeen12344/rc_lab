@@ -10,12 +10,18 @@
         { "at": [20, -2], "text": "C", "anchor": "start" },
         { "at": [20, 16], "text": "{capacitance}F", "anchor": "start", "role": "accent" }
       ] },
-    { "id": "gnd", "file": "ground.svg", "at": [210, 195] }
+    { "id": "resr", "file": "resistor.svg", "at": [210, 210], "rotate": 90,
+      "texts": [
+        { "at": [24, -2], "text": "ESR", "anchor": "start", "role": "dim" },
+        { "at": [24, 16], "text": "{esr} Ω", "anchor": "start", "role": "accent" }
+      ] },
+    { "id": "gnd", "file": "ground.svg", "at": [210, 265] }
   ],
   "wires": [
     { "from": "vin.right", "to": [210, 100] },
     { "from": [210, 100], "to": "c1.left" },
-    { "from": "c1.right", "to": "gnd.top" }
+    { "from": "c1.right", "to": "resr.left" },
+    { "from": "resr.right", "to": "gnd.top" }
   ],
   "junctions": [],
   "texts": [

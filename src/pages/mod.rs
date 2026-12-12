@@ -16,3 +16,4 @@ pub mod transformer_page;
 pub mod worksheet_page;
 pub mod xc_page;
 pub mod xl_page;
+pub mod xlcr_page;

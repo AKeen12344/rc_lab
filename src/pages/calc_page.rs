@@ -59,7 +59,7 @@ pub struct FieldSpec {
     pub default_si: fn() -> f64,
 }
 
-pub const SETTINGS: &str = "FILTER SETTINGS";
+pub const SETTINGS: &str = "SETTINGS";
 
 impl FieldSpec {
     /// An ordinary component value. Editing it changes the curve; opt out with [`no_curve`].
@@ -516,8 +516,9 @@ pub fn view<'a, C: Circuit>(
     sim: SimUi<'a>,
 ) -> Element<'a, CalcMsg<C::Output>> {
     // Plot
+    let model = state.parsed.map(|(input, _)| C::model(input));
     let canvas = plot_canvas(
-        state.parsed.map(|(input, _)| C::model(input)),
+        model,
         state.parsed.map(|(_, f)| f),
         state.plot_ui,
         refine_step,
@@ -525,6 +526,7 @@ pub fn view<'a, C: Circuit>(
     );
     let plot = plot_panel(
         canvas,
+        model.map_or("BODE RESPONSE", |m| m.panel_title()),
         state.plot_ui,
         refine_step,
         CalcMsg::Plot(PlotEvent::View(None)),
@@ -635,7 +637,7 @@ mod tests {
     use crate::pages::{
         caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
         rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, xc_page::XcPage,
-        xl_page::XlPage,
+        xl_page::XlPage, xlcr_page::XlcrPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -694,6 +696,7 @@ mod tests {
         healthy::<CoupledPage>();
         healthy::<XcPage>();
         healthy::<XlPage>();
+        healthy::<XlcrPage>();
         healthy::<CapsPage>();
         healthy::<IndsPage>();
         healthy::<TransformerPage>();

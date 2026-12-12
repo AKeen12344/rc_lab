@@ -9,7 +9,7 @@ use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
     caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
     rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, worksheet_page,
-    xc_page::XcPage, xl_page::XlPage,
+    xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
 };
 use crate::practice::{self, Generator};
 use iced::{Element, Theme};
@@ -122,6 +122,7 @@ calculators! {
     Coupled => coupled: CoupledPage, "AC+DC", "Coupled bias network";
     Xc => xc: XcPage, "XC", "Capacitive reactance";
     Xl => xl: XlPage, "XL", "Inductive reactance";
+    Xlcr => xlcr: XlcrPage, "XLCR", "Series R-L-C impedance";
     Caps => caps: CapsPage, "CAPS", "Series / parallel capacitors";
     Inds => inds: IndsPage, "INDS", "Series / parallel inductors";
     Xfmr => xfmr: TransformerPage, "XFMR", "Centre-tapped transformer";
