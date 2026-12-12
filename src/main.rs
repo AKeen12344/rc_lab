@@ -392,6 +392,16 @@ mod quiz_lock_tests {
     }
 
     #[test]
+    fn a_hidden_timer_needs_no_ticks() {
+        let mut app = App::default();
+        let _ = update(&mut app, Message::Quiz(Msg::ShowTimer(false)));
+        start_quiz(&mut app);
+        assert!(!app.quiz.needs_ticks());
+        let _ = update(&mut app, Message::Quiz(Msg::ShowTimer(true)));
+        assert!(app.quiz.needs_ticks());
+    }
+
+    #[test]
     fn the_quiz_back_arrow_goes_home_and_the_clock_only_runs_during_a_quiz() {
         let mut app = App::default();
         assert!(!app.quiz.needs_ticks());

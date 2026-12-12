@@ -32,6 +32,8 @@ pub enum Msg {
     ClearAll,
     CountDelta(i32),
     SetCount(usize),
+    /// Show or hide the running clock. The time is kept either way.
+    ShowTimer(bool),
     Start,
     // Answering.
     /// New text for box `n` of the current question.
@@ -72,6 +74,8 @@ pub struct State {
     /// One per `WorksheetId::ALL`.
     chosen: Vec<bool>,
     count: usize,
+    /// Whether the clock is on screen while answering. It runs, and is reported, regardless.
+    show_timer: bool,
     /// Why the quiz could not start.
     notice: Option<String>,
     ask: Option<Ask>,
@@ -95,6 +99,7 @@ impl State {
             // Everything is on to begin with: a quiz is a mix unless you narrow it down.
             chosen: vec![true; WorksheetId::ALL.len()],
             count: DEFAULT_QUESTIONS,
+            show_timer: true,
             notice: None,
             ask: None,
             now: Instant::now(),
@@ -108,9 +113,10 @@ impl State {
         matches!(self.phase, Phase::Running { .. })
     }
 
-    /// The timer on screen has to keep moving.
+    /// The timer on screen has to keep moving. With it hidden there is nothing to redraw: the
+    /// time is worked out from the clock when it is asked for, not counted by ticks.
     pub fn needs_ticks(&self) -> bool {
-        self.is_running()
+        self.is_running() && self.show_timer
     }
 
     pub fn tick(&mut self, now: Instant) {
@@ -147,6 +153,7 @@ impl State {
                     .clamp(MIN_QUESTIONS, MAX_QUESTIONS)
             }
             Msg::SetCount(n) => self.count = n.clamp(MIN_QUESTIONS, MAX_QUESTIONS),
+            Msg::ShowTimer(on) => self.show_timer = on,
             Msg::Start => self.start(now),
             Msg::Answer(i, text) => {
                 if let Phase::Running { quiz, current } = &mut self.phase {
@@ -155,21 +162,9 @@ impl State {
                     }
                 }
             }
-            Msg::Goto(n) => {
-                if let Phase::Running { quiz, current } = &mut self.phase {
-                    *current = n.min(quiz.items.len() - 1);
-                }
-            }
-            Msg::Next => {
-                if let Phase::Running { quiz, current } = &mut self.phase {
-                    *current = (*current + 1).min(quiz.items.len() - 1);
-                }
-            }
-            Msg::Previous => {
-                if let Phase::Running { current, .. } = &mut self.phase {
-                    *current = current.saturating_sub(1);
-                }
-            }
+            Msg::Goto(n) => self.go_to(|_, len| n.min(len - 1), now),
+            Msg::Next => self.go_to(|current, len| (current + 1).min(len - 1), now),
+            Msg::Previous => self.go_to(|current, _| current.saturating_sub(1), now),
             Msg::Finish => {
                 let blanks = match &self.phase {
                     Phase::Running { quiz, .. } => quiz.blanks(),
@@ -204,6 +199,15 @@ impl State {
                 }
             }
             Msg::Back => {}
+        }
+    }
+
+    /// Show another question, passing the current index and the number of questions to `pick`.
+    /// The quiz is told, so the time on the question being left is kept.
+    fn go_to(&mut self, pick: impl Fn(usize, usize) -> usize, now: Instant) {
+        if let Phase::Running { quiz, current } = &mut self.phase {
+            *current = pick(*current, quiz.items.len());
+            quiz.visit(*current, now);
         }
     }
 
@@ -314,10 +318,18 @@ fn setup_view(state: &State) -> Element<'_, Msg> {
         .spacing(8),
         text(format!("Number of questions ({MIN_QUESTIONS} to {MAX_QUESTIONS})")).size(18),
         count_row,
+        text("Timer").size(18),
+        checkbox(state.show_timer)
+            .label("Show the timer while answering")
+            .size(18)
+            .text_size(14)
+            .on_toggle(Msg::ShowTimer),
         text(
             "Each question is one part of a practice problem: the circuit, the givens and a few \
              answer boxes. Nothing is graded until you finish. Then you get a score, a letter \
-             grade, your time and the right answer to every box."
+             grade and the right answer to every box. Your total time and the time on each \
+             question are always kept and shown at the end, whether or not the timer is on \
+             screen."
         )
         .size(13)
         .style(text::secondary),
@@ -411,7 +423,6 @@ fn running_view<'a>(
 ) -> Element<'a, Msg> {
     let item = &quiz.items[current];
     let n = quiz.items.len();
-    let clock = format_duration(quiz.elapsed(state.now));
 
     let answered = |i: usize| quiz.items[i].blanks() == 0;
     let strip = number_strip(n, Msg::Goto, |i| match (i == current, answered(i)) {
@@ -420,11 +431,20 @@ fn running_view<'a>(
         (false, false) => button::secondary,
     });
 
+    // Hiding the timer only hides it: the time is still being kept.
+    let clock: Element<'a, Msg> = if state.show_timer {
+        text(format!("⏱ {}", format_duration(quiz.elapsed(state.now))))
+            .size(20)
+            .into()
+    } else {
+        Space::new().into()
+    };
+
     let mut side = column![
         row![
             text(format!("Question {} of {n}", current + 1)).size(20),
             Space::new().width(Fill),
-            text(format!("⏱ {clock}")).size(20),
+            clock,
         ]
         .align_y(Alignment::Center),
         strip,
@@ -479,6 +499,13 @@ fn running_view<'a>(
         .spacing(8),
     );
     side = side.push(confirm_strip(state, quiz));
+    side = side.push(
+        checkbox(state.show_timer)
+            .label("Show the timer")
+            .size(16)
+            .text_size(13)
+            .on_toggle(Msg::ShowTimer),
+    );
     side = side.push(
         text("Enter moves to the next question. Answers take SI prefixes: 4.7k, 100n, 2.2M.")
             .size(12)
@@ -541,7 +568,7 @@ fn results_view<'a>(
 ) -> Element<'a, Msg> {
     let score = quiz.score();
     let elapsed = quiz.elapsed(state.now);
-    let per_question = elapsed.as_secs_f64() / quiz.items.len().max(1) as f64;
+    let average = quiz.average_time(state.now);
 
     let mut side = column![
         row![
@@ -562,8 +589,9 @@ fn results_view<'a>(
         ))
         .size(14),
         text(format!(
-            "Time {} ({per_question:.0} s per question)",
-            format_duration(elapsed)
+            "Total time {} · average {} per question",
+            format_duration(elapsed),
+            format_duration(average)
         ))
         .size(14),
     ]
@@ -625,6 +653,15 @@ fn results_view<'a>(
                 .style(text::secondary),
         );
     }
+    // This question's time, next to the average over all of them.
+    side = side.push(
+        text(format!(
+            "Time on this question {} · average {}",
+            format_duration(quiz.time_on(shown, state.now)),
+            format_duration(average)
+        ))
+        .size(13),
+    );
     let verdicts = item.verdicts();
     for (i, q) in item.sheet.questions.iter().enumerate() {
         side = side.push(feedback_box(q, &item.answers[i], verdicts[i]));
@@ -872,6 +909,64 @@ mod tests {
         // Finished at the confirmation, and later ticks do not move it.
         s.tick(start + Duration::from_secs(600));
         assert_eq!(quiz_of(&s).elapsed(s.now).as_secs(), 61);
+    }
+
+    #[test]
+    fn the_timer_is_on_by_default_and_can_be_hidden_without_losing_the_time() {
+        let start = t0();
+        let at = |n| start + Duration::from_secs(n);
+        let mut s = State::new();
+        assert!(s.show_timer);
+        s.update(Msg::ShowTimer(false), start);
+        assert!(!s.show_timer);
+        s.update(Msg::SetCount(3), start);
+        s.update(Msg::Start, start);
+        assert!(s.is_running());
+        assert!(!s.needs_ticks(), "nothing to redraw with the clock hidden");
+        // Hidden or not, the time is kept, per question and in all.
+        s.update(Msg::Next, at(12));
+        s.update(Msg::ShowTimer(true), at(15));
+        assert!(s.needs_ticks());
+        s.update(Msg::Next, at(20));
+        s.update(Msg::Finish, at(30));
+        s.update(Msg::Confirm, at(30));
+        let quiz = quiz_of(&s);
+        let now = at(500);
+        assert_eq!(quiz.elapsed(now).as_secs(), 30);
+        assert_eq!(quiz.time_on(0, now).as_secs(), 12);
+        assert_eq!(quiz.time_on(1, now).as_secs(), 8);
+        assert_eq!(quiz.time_on(2, now).as_secs(), 10);
+        assert_eq!(quiz.average_time(now).as_secs(), 10);
+    }
+
+    #[test]
+    fn jumping_between_questions_gives_the_time_to_the_one_being_left() {
+        let start = t0();
+        let at = |n| start + Duration::from_secs(n);
+        let mut s = State::new();
+        s.update(Msg::SetCount(4), start);
+        s.update(Msg::Start, start);
+        s.update(Msg::Goto(3), at(5));
+        s.update(Msg::Previous, at(9));
+        s.update(Msg::Goto(0), at(16));
+        s.update(Msg::Finish, at(20));
+        s.update(Msg::Confirm, at(20));
+        let quiz = quiz_of(&s);
+        let times: Vec<u64> = (0..4).map(|i| quiz.time_on(i, at(99)).as_secs()).collect();
+        assert_eq!(times, [5 + 4, 0, 7, 4]);
+        assert_eq!(times.iter().sum::<u64>(), quiz.elapsed(at(99)).as_secs());
+    }
+
+    #[test]
+    fn the_timer_choice_survives_a_new_quiz() {
+        let mut s = State::new();
+        s.update(Msg::ShowTimer(false), t0());
+        s.update(Msg::SetCount(2), t0());
+        s.update(Msg::Start, t0());
+        s.update(Msg::Finish, t0());
+        s.update(Msg::Confirm, t0());
+        s.update(Msg::NewQuiz, t0());
+        assert!(!s.show_timer);
     }
 
     #[test]
