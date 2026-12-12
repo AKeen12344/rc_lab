@@ -119,7 +119,16 @@ The Caps calculator and worksheet handle four wirings. Series and Parallel take 
 
 The results list `Xc`, `Z`, the current, the reactive power, and the voltage across and current through every part. The worksheets use two to four capacitors. They ask for the equivalent and the reactance at one frequency, the voltage sharing (the branch currents for Parallel), the last capacitor value that gives a target equivalent, and a grid of octaves or decades. To allow more than six capacitors, raise `MAX_CAPS` in `src/model/capnet.rs` and add the matching `cap_series_N.json`, `cap_parallel_N.json` and `cap_bank_N.json` layouts.
 
-The Inds calculator and worksheet have the same four wirings with three fixed inductors: series (`L = ΣLi`), parallel (`1/L = Σ 1/Li`), the pair L1 + L2 in parallel with L3, and L1 in series with L2 and L3 in parallel (`Leq = L1 + L2·L3/(L2+L3)`, with the source divided in proportion to inductance).
+### Inductor networks
+
+The Inds calculator and worksheet have the same four wirings and the same Add and Remove buttons, with the rules the other way round (two to six inductors for Series and Parallel, three to six for the bank; the pair + L3 network is always three).
+
+* Series: `Leq = Σ Li`; the source divides in proportion to inductance, `Vi = V × Li / Leq`.
+* Parallel: `1/Leq = Σ 1/Li`; every part sees the whole voltage and the branch currents add.
+* Series-parallel (pair + L3): L1 and L2 in series, that pair in parallel with L3.
+* Series-parallel (L1 + bank): L1 in series with a parallel bank L2 … Ln: `Leq = L1 + Lb` with `1/Lb = 1/L2 + … + 1/Ln`; L1 and the bank divide the source in proportion to inductance.
+
+The worksheets use two to four inductors and ask the same questions as the capacitor ones. To allow more than six, raise `MAX_INDS` in `src/model/indnet.rs` and add the matching `ind_series_N.json`, `ind_parallel_N.json` and `ind_bank_N.json` layouts.
 
 ## QSPICE integration
 
@@ -156,8 +165,8 @@ Where things are:
  * Built in Calculator?
 * __AC module__:
   * Transformers
-  * Capacitive Reactance -- Parallel & Series (done: see Capacitor networks; the inductor networks keep their fixed three parts)
-  * Inductive Reactance -- Parallel & Series (single inductor: done, see XL)
+  * Capacitive Reactance -- Parallel & Series (done: see Capacitor networks)
+  * Inductive Reactance -- Parallel & Series (done: see Inductor networks)
    * With or without winding resistance
   * Power supplies
    * Types of rectification

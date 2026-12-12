@@ -1,8 +1,12 @@
-//! Inductor-network page: three inductors in series, in parallel, the series pair in
-//! parallel with the third, or the first in series with the other two in parallel — the equivalent inductance, the reactance and current it gives
-//! at the operating frequency, and how the source voltage divides across the parts.
-use super::calc_page::{Circuit, FieldSpec, Fields};
-use crate::model::combo::{ComboInput, InductorNetwork, Topology};
+//! Inductor-network page: inductors in series, in parallel, the series pair in parallel with
+//! a third, or one inductor in series with a parallel bank. The user adds and removes
+//! inductors (two at least, [`MAX_INDS`] at most). The page gives the equivalent inductance,
+//! the reactance and current it gives at the operating frequency, and the voltage across and
+//! current through every part.
+use super::calc_page::{Circuit, FieldSpec, Fields, PartLimits};
+use crate::model::indnet::{
+    IndOperatingPoint, IndTopology, InductorNetwork, DEFAULT_COUNT, DEFAULT_INDS, MAX_INDS,
+};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
@@ -13,83 +17,123 @@ pub struct IndsPage;
 
 const START_HZ: f64 = 1000.0;
 
+/// One drawing per part count, 2 to [`MAX_INDS`]. Index 0 is for two parts.
+const SERIES_DRAWINGS: [&str; 5] = [
+    "ind_series_2.json",
+    "ind_series_3.json",
+    "ind_series_4.json",
+    "ind_series_5.json",
+    "ind_series_6.json",
+];
+const PARALLEL_DRAWINGS: [&str; 5] = [
+    "ind_parallel_2.json",
+    "ind_parallel_3.json",
+    "ind_parallel_4.json",
+    "ind_parallel_5.json",
+    "ind_parallel_6.json",
+];
+/// L1 and a bank of at least two, so three parts to [`MAX_INDS`]. Index 0 is for three parts.
+const BANK_DRAWINGS: [&str; 4] = [
+    "ind_bank_3.json",
+    "ind_bank_4.json",
+    "ind_bank_5.json",
+    "ind_bank_6.json",
+];
+
 impl Circuit for IndsPage {
     type Input = InductorNetwork;
-    type Op = crate::model::combo::ComboOperatingPoint;
-    type Output = Topology;
+    type Op = IndOperatingPoint;
+    type Output = IndTopology;
 
     const BREADCRUMB: &'static str = "RC FILTER LAB / CALCULATE / INDS";
     const RESULTS_TITLE: &'static str = "EQUIVALENT NETWORK";
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || ComboInput::default().voltage_rms),
-        FieldSpec::new("l1", "L1", "L1 (H)", || {
-            ComboInput {
-                part1: 1.0e-3,
-                ..ComboInput::default()
-            }
-            .part1
-        }),
-        FieldSpec::new("l2", "L2", "L2 (H)", || {
-            ComboInput {
-                part2: 2.2e-3,
-                ..ComboInput::default()
-            }
-            .part2
-        }),
-        FieldSpec::new("l3", "L3", "L3 (H)", || {
-            ComboInput {
-                part3: 4.7e-3,
-                ..ComboInput::default()
-            }
-            .part3
-        }),
+        FieldSpec::voltage("Voltage", || InductorNetwork::default().voltage_rms),
+        FieldSpec::new("l1", "L1", "L1 (H)", || DEFAULT_INDS[0]),
+        FieldSpec::new("l2", "L2", "L2 (H)", || DEFAULT_INDS[1]),
+        FieldSpec::new("l3", "L3", "L3 (H)", || DEFAULT_INDS[2]),
+        FieldSpec::new("l4", "L4", "L4 (H)", || DEFAULT_INDS[3]),
+        FieldSpec::new("l5", "L5", "L5 (H)", || DEFAULT_INDS[4]),
+        FieldSpec::new("l6", "L6", "L6 (H)", || DEFAULT_INDS[5]),
     ];
-    const OUTPUTS: &'static [Topology] = &Topology::ALL;
+    const OUTPUTS: &'static [IndTopology] = &IndTopology::ALL;
 
-    fn default_output() -> Topology {
-        Topology::Series
+    fn default_output() -> IndTopology {
+        IndTopology::Series
     }
 
-    fn schematic_file(output: Topology) -> &'static str {
-        match output {
-            Topology::Series => "ind_series.json",
-            Topology::Parallel => "ind_parallel.json",
-            Topology::SeriesParallel => "ind_series_parallel.json",
-            Topology::SeriesBank => "ind_bank.json",
+    /// The drawing at the starting count.
+    fn schematic_file(output: IndTopology) -> &'static str {
+        Self::schematic_for(output, DEFAULT_COUNT)
+    }
+
+    fn part_limits(output: IndTopology) -> Option<PartLimits> {
+        output.resizable().then(|| {
+            let (min, max) = output.limits();
+            PartLimits {
+                min,
+                max,
+                initial: DEFAULT_COUNT.clamp(min, max),
+                noun: "Inductors",
+            }
+        })
+    }
+
+    /// Frequency and voltage, then one box per inductor.
+    fn used_fields(output: IndTopology, parts: usize) -> usize {
+        2 + if output.resizable() {
+            parts
+        } else {
+            output.limits().0
         }
     }
 
-    fn subtitle(output: Topology) -> &'static str {
+    fn schematic_for(output: IndTopology, parts: usize) -> &'static str {
+        let (min, max) = output.limits();
+        let n = parts.clamp(min, max);
         match output {
-            Topology::Series => "Inductors in series",
-            Topology::Parallel => "Inductors in parallel",
-            Topology::SeriesParallel => "Series pair, parallel third",
-            Topology::SeriesBank => "L1 in series with a parallel bank",
+            IndTopology::Series => SERIES_DRAWINGS[n - 2],
+            IndTopology::Parallel => PARALLEL_DRAWINGS[n - 2],
+            IndTopology::SeriesPair => "ind_series_parallel.json",
+            IndTopology::SeriesBank => BANK_DRAWINGS[n - 3],
         }
     }
 
-    fn build(f: &Fields, output: Topology) -> InductorNetwork {
+    fn subtitle(output: IndTopology) -> &'static str {
+        match output {
+            IndTopology::Series => "Inductors in series",
+            IndTopology::Parallel => "Inductors in parallel",
+            IndTopology::SeriesPair => "Series pair, parallel third",
+            IndTopology::SeriesBank => "L1 in series with a parallel bank",
+        }
+    }
+
+    fn build(f: &Fields, output: IndTopology) -> InductorNetwork {
+        let (min, max) = output.limits();
+        let count = if output.resizable() {
+            f.parts().clamp(min, max)
+        } else {
+            min
+        };
+        let mut values = [0.0; MAX_INDS];
+        for (i, slot) in values.iter_mut().enumerate().take(count) {
+            *slot = f.get(["l1", "l2", "l3", "l4", "l5", "l6"][i]);
+        }
         InductorNetwork {
-            input: ComboInput {
-                voltage_rms: f.get("voltage"),
-                part1: f.get("l1"),
-                part2: f.get("l2"),
-                part3: f.get("l3"),
-            },
+            voltage_rms: f.get("voltage"),
+            values,
+            count,
             topology: output,
         }
     }
 
     fn validate(input: &InductorNetwork) -> Result<(), String> {
-        input.input.validate()
+        input.validate()
     }
 
-    fn operating_point(
-        input: &InductorNetwork,
-        hz: f64,
-    ) -> Result<crate::model::combo::ComboOperatingPoint, String> {
+    fn operating_point(input: &InductorNetwork, hz: f64) -> Result<IndOperatingPoint, String> {
         input.operating_point(hz)
     }
 
@@ -102,15 +146,15 @@ impl Circuit for IndsPage {
     }
 
     fn result_lines<'a, M: 'a>(
-        op: crate::model::combo::ComboOperatingPoint,
+        op: IndOperatingPoint,
         _: VoltageKind,
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
-        lines
+        let mut lines = lines
             .push(text(format!("Leq: {}", si(op.equivalent, "H"))).size(12))
             .push(text(format!("XL: {}", si(op.reactance_ohm, "Ω"))).size(12))
             .push(text(format!("Z: 0 + j{}", si(op.reactance_ohm, "Ω"))).size(12))
-            .push(text("Phase of Z: +90°: voltage leads current by 90°").size(12))
+            .push(text("Phase of Z: +90°: current lags voltage by 90°").size(12))
             .push(text(format!("Current: {} RMS", si(op.current_rms, "A"))).size(12))
             .push(
                 text(format!(
@@ -118,9 +162,18 @@ impl Circuit for IndsPage {
                     si(op.reactive_power_var, "var")
                 ))
                 .size(12),
-            )
-            .push(text(format!("V L1: {}", si(op.part_volts_rms[0], "V RMS"))).size(12))
-            .push(text(format!("V L2: {}", si(op.part_volts_rms[1], "V RMS"))).size(12))
-            .push(text(format!("V L3: {}", si(op.part_volts_rms[2], "V RMS"))).size(12))
+            );
+        for i in 0..op.count {
+            lines = lines.push(
+                text(format!(
+                    "L{}: {} · {}",
+                    i + 1,
+                    si(op.part_volts_rms[i], "V RMS"),
+                    si(op.part_amps_rms[i], "A RMS"),
+                ))
+                .size(12),
+            );
+        }
+        lines
     }
 }

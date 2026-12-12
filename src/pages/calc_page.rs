@@ -737,6 +737,33 @@ mod tests {
     }
 
     #[test]
+    fn inductor_networks_add_and_remove_inductors_within_their_limits() {
+        use crate::model::indnet::{IndTopology, MAX_INDS};
+        let mut s = CalcState::<IndsPage>::new();
+        assert_eq!(s.parsed.unwrap().0.count, 3);
+        for _ in 0..10 {
+            s.update(CalcMsg::AddPart);
+        }
+        assert_eq!(s.parsed.unwrap().0.count, MAX_INDS);
+        for _ in 0..10 {
+            s.update(CalcMsg::RemovePart);
+        }
+        assert_eq!(s.parsed.unwrap().0.count, 2);
+        s.update(CalcMsg::Output(IndTopology::SeriesBank));
+        for _ in 0..5 {
+            s.update(CalcMsg::RemovePart);
+        }
+        assert_eq!(s.parsed.unwrap().0.count, 3, "the bank needs three");
+        s.update(CalcMsg::Output(IndTopology::SeriesPair));
+        s.update(CalcMsg::AddPart);
+        assert_eq!(s.parsed.unwrap().0.count, 3, "the pair network is fixed");
+        // Hidden boxes are not parsed.
+        s.update(CalcMsg::Output(IndTopology::Parallel));
+        s.update(CalcMsg::Field(5, "junk".into())); // l4, not in a 3-part network
+        assert!(s.error.is_none(), "{:?}", s.error);
+    }
+
+    #[test]
     fn a_removed_capacitors_box_is_not_parsed() {
         // C3's box holds junk, but with two capacitors it is not in the circuit.
         let mut s = CalcState::<CapsPage>::new();

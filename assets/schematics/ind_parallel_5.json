@@ -1,0 +1,48 @@
+{
+  "width": 420,
+  "height": 360,
+  "stroke": 2,
+  "pin_inset": 0,
+  "components": [
+    {"id": "vin", "file": "ac-voltage-source.svg", "at": [70, 180]},
+    {"id": "l1", "file": "inductor.svg", "at": [205, 80], "texts": [
+      {"at": [0, -16], "text": "L1 = {l1}H", "role": "accent"}
+    ] },
+    {"id": "l2", "file": "inductor.svg", "at": [205, 130], "texts": [
+      {"at": [0, -16], "text": "L2 = {l2}H", "role": "accent"}
+    ] },
+    {"id": "l3", "file": "inductor.svg", "at": [205, 180], "texts": [
+      {"at": [0, -16], "text": "L3 = {l3}H", "role": "accent"}
+    ] },
+    {"id": "l4", "file": "inductor.svg", "at": [205, 230], "texts": [
+      {"at": [0, -16], "text": "L4 = {l4}H", "role": "accent"}
+    ] },
+    {"id": "l5", "file": "inductor.svg", "at": [205, 280], "texts": [
+      {"at": [0, -16], "text": "L5 = {l5}H", "role": "accent"}
+    ] },
+    {"id": "gnd", "file": "ground.svg", "at": [290, 320]}
+  ],
+  "wires": [
+    {"from": "vin.right", "to": [120, 180]},
+    {"from": [120, 80], "to": "l1.left"},
+    {"from": "l1.right", "to": [290, 80]},
+    {"from": [120, 130], "to": "l2.left"},
+    {"from": "l2.right", "to": [290, 130]},
+    {"from": [120, 180], "to": "l3.left"},
+    {"from": "l3.right", "to": [290, 180]},
+    {"from": [120, 230], "to": "l4.left"},
+    {"from": "l4.right", "to": [290, 230]},
+    {"from": [120, 280], "to": "l5.left"},
+    {"from": "l5.right", "to": [290, 280]},
+    {"from": [120, 80], "to": [120, 280]},
+    {"from": [290, 80], "to": [290, 280]},
+    {"from": [290, 280], "to": "gnd.top"}
+  ],
+  "junctions": [[120, 130], [290, 130], [120, 180], [290, 180], [120, 230], [290, 230], [120, 180], [290, 280]],
+  "texts": [
+    {"at": [70, 146], "text": "Vin"},
+    {"at": [205, 20], "text": "Same voltage on every part: 1/Leq = 1/L1 + … + 1/L5", "anchor": "middle", "role": "dim"},
+    {"at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim"},
+    {"at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim"}
+  ]
+}
