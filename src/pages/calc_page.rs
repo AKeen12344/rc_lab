@@ -24,6 +24,7 @@ use iced::{
     widget::{button, column, container, pick_list, row, text, Column},
     Alignment, Element, Fill, Length, Theme,
 };
+use std::collections::HashMap;
 use std::fmt;
 
 // ---------------------------------------------------------------------------
@@ -117,7 +118,9 @@ impl FieldSpec {
 /// Parsed field values in SI units, in `FIELDS` order. The voltage field is already RMS.
 pub struct Fields {
     specs: &'static [FieldSpec],
+    /// In `FIELDS` order. A field the page is not showing (see [`Circuit::used_fields`]) is 0.
     values: Vec<f64>,
+    parts: usize,
 }
 
 impl Fields {
@@ -128,6 +131,12 @@ impl Fields {
             Some(i) => self.values[i],
             None => panic!("no field with key `{key}`"),
         }
+    }
+
+    /// How many parts the user has chosen, for a circuit with [`Circuit::part_limits`]; 0 for
+    /// every other circuit.
+    pub fn parts(&self) -> usize {
+        self.parts
     }
 
     fn frequency(&self) -> f64 {
@@ -143,6 +152,16 @@ impl Fields {
 // ---------------------------------------------------------------------------
 // Circuit description
 // ---------------------------------------------------------------------------
+
+/// How many parts of one kind (capacitors, say) an output can have, and what it starts with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartLimits {
+    pub min: usize,
+    pub max: usize,
+    pub initial: usize,
+    /// Plural, for the row label: "Capacitors".
+    pub noun: &'static str,
+}
 
 /// Output type for circuits with a single, fixed topology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +192,23 @@ pub trait Circuit: Sized + 'static {
 
     fn default_output() -> Self::Output;
     fn schematic_file(output: Self::Output) -> &'static str;
+
+    /// For an output whose number of parts the user can change: the limits and the starting
+    /// count. The page then shows an Add and a Remove button. `None` means the output has a
+    /// fixed number of parts.
+    fn part_limits(_output: Self::Output) -> Option<PartLimits> {
+        None
+    }
+    /// How many of `FIELDS`, counting from the top, are in use for this output and part count.
+    /// The others are hidden and left unparsed, so a spare box can hold anything.
+    fn used_fields(_output: Self::Output, _parts: usize) -> usize {
+        Self::FIELDS.len()
+    }
+    /// The drawing for this output and part count. Every count between the limits must name a
+    /// layout that exists, and the tests check that they do.
+    fn schematic_for(output: Self::Output, _parts: usize) -> &'static str {
+        Self::schematic_file(output)
+    }
     fn subtitle(output: Self::Output) -> &'static str;
 
     fn build(fields: &Fields, output: Self::Output) -> Self::Input;
@@ -199,6 +235,10 @@ pub enum CalcMsg<O> {
     /// New text for `FIELDS[index]`.
     Field(usize, String),
     Output(O),
+    /// One more part in the current output's network.
+    AddPart,
+    /// One part fewer.
+    RemovePart,
     Plot(PlotEvent),
     /// Run this page's circuit in QSPICE. The app handles it; the page ignores it.
     Simulate(Analysis),
@@ -224,8 +264,13 @@ pub struct CalcState<C: Circuit> {
     operating_point: Option<C::Op>,
     parsed: Option<(C::Input, f64)>,
     plot_ui: PlotView,
-    /// One per entry of `C::OUTPUTS`.
-    schematics: Vec<Result<Schematic, String>>,
+    /// The part count of each entry of `C::OUTPUTS`, kept separately so that switching away
+    /// and back does not lose it. 0 where the output has no [`Circuit::part_limits`].
+    parts: Vec<usize>,
+    /// Every drawing the page can show, by file name: each output at each part count.
+    schematics: HashMap<&'static str, Result<Schematic, String>>,
+    /// Shown if a drawing is somehow not in `schematics`.
+    missing: Result<Schematic, String>,
 }
 
 impl<C: Circuit> CalcState<C> {
@@ -241,13 +286,48 @@ impl<C: Circuit> CalcState<C> {
             operating_point: None,
             parsed: None,
             plot_ui: PlotView::default(),
-            schematics: C::OUTPUTS
+            parts: C::OUTPUTS
                 .iter()
-                .map(|o| Schematic::load(C::schematic_file(*o)))
+                .map(|o| C::part_limits(*o).map_or(0, |l| l.initial))
                 .collect(),
+            schematics: Self::drawings()
+                .into_iter()
+                .map(|file| (file, Schematic::load(file)))
+                .collect(),
+            missing: Err("There is no drawing for this circuit.".into()),
         };
         s.refresh();
         s
+    }
+
+    /// The file name of every drawing: each output at every count it allows.
+    fn drawings() -> Vec<&'static str> {
+        let mut files = Vec::new();
+        for output in C::OUTPUTS {
+            match C::part_limits(*output) {
+                Some(l) => files.extend((l.min..=l.max).map(|n| C::schematic_for(*output, n))),
+                None => files.push(C::schematic_for(*output, 0)),
+            }
+        }
+        files.sort_unstable();
+        files.dedup();
+        files
+    }
+
+    fn output_index(&self) -> usize {
+        C::OUTPUTS
+            .iter()
+            .position(|o| *o == self.output)
+            .unwrap_or(0)
+    }
+
+    /// The part count of the current output, 0 if it has none to change.
+    fn parts_now(&self) -> usize {
+        self.parts[self.output_index()]
+    }
+
+    fn used_fields(&self) -> usize {
+        C::used_fields(self.output, self.parts_now()).min(C::FIELDS.len())
     }
 
     /// Does this message move the curve? Derived from the field table, so there is no second
@@ -255,7 +335,7 @@ impl<C: Circuit> CalcState<C> {
     pub fn changes_curve(msg: &CalcMsg<C::Output>) -> bool {
         match msg {
             CalcMsg::Field(i, _) => C::FIELDS.get(*i).is_some_and(|f| f.affects_curve),
-            CalcMsg::Output(_) => true,
+            CalcMsg::Output(_) | CalcMsg::AddPart | CalcMsg::RemovePart => true,
             CalcMsg::Plot(_)
             | CalcMsg::Simulate(_)
             | CalcMsg::VoltageKind(_)
@@ -279,6 +359,8 @@ impl<C: Circuit> CalcState<C> {
                 self.output = o;
                 self.refresh();
             }
+            CalcMsg::AddPart => self.resize(1),
+            CalcMsg::RemovePart => self.resize(-1),
             CalcMsg::Plot(e) => self.plot_ui.apply(e),
             // Handled by the host, which owns navigation and the shared voltage unit.
             CalcMsg::Simulate(_) | CalcMsg::VoltageKind(_) | CalcMsg::Back | CalcMsg::OpenGuide => {
@@ -288,6 +370,17 @@ impl<C: Circuit> CalcState<C> {
             self.plot_ui.view = None; // recenter on the new curve
         }
         changes
+    }
+
+    /// Add or remove a part from the current output, within its limits.
+    fn resize(&mut self, by: isize) {
+        let Some(limits) = C::part_limits(self.output) else {
+            return;
+        };
+        let i = self.output_index();
+        let n = self.parts[i].saturating_add_signed(by);
+        self.parts[i] = n.clamp(limits.min, limits.max);
+        self.refresh();
     }
 
     pub fn set_voltage_kind(&mut self, kind: VoltageKind) {
@@ -320,8 +413,13 @@ impl<C: Circuit> CalcState<C> {
     }
 
     fn parse_fields(&self) -> Result<Fields, String> {
+        let used = self.used_fields();
         let mut values = Vec::with_capacity(C::FIELDS.len());
-        for (spec, text) in C::FIELDS.iter().zip(&self.texts) {
+        for (i, (spec, text)) in C::FIELDS.iter().zip(&self.texts).enumerate() {
+            if i >= used {
+                values.push(0.0);
+                continue;
+            }
             // A bare number is in the unit the box shows (µF, mH, ...). One with a prefix or
             // unit (`100n`, `4.7kΩ`) is already in base units.
             let value = match spec.kind {
@@ -333,6 +431,7 @@ impl<C: Circuit> CalcState<C> {
         Ok(Fields {
             specs: C::FIELDS,
             values,
+            parts: self.parts_now(),
         })
     }
 
@@ -393,6 +492,23 @@ fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::
     .into()
 }
 
+/// "Capacitors  3  [Remove] [Add]", with each button off at its limit.
+fn parts_row<'a, O: Clone + 'a>(limits: PartLimits, count: usize) -> Element<'a, CalcMsg<O>> {
+    row![
+        container(text(limits.noun).size(12)).width(Length::Fixed(LABEL_WIDTH)),
+        text(count.to_string()).size(13).width(Length::Fixed(24.0)),
+        button("Remove")
+            .style(button::secondary)
+            .on_press_maybe((count > limits.min).then_some(CalcMsg::RemovePart)),
+        button("Add")
+            .style(button::secondary)
+            .on_press_maybe((count < limits.max).then_some(CalcMsg::AddPart)),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center)
+    .into()
+}
+
 pub fn view<'a, C: Circuit>(
     state: &'a CalcState<C>,
     theme: &Theme,
@@ -426,20 +542,24 @@ pub fn view<'a, C: Circuit>(
         .map(|(spec, text)| (spec.key, text.as_str()))
         .collect();
     values.push(("voltage_kind", state.voltage_kind.short()));
-    let idx = C::OUTPUTS
-        .iter()
-        .position(|o| *o == state.output)
-        .unwrap_or(0);
-    let schematic = schematic_view(&state.schematics[idx], theme, &values);
+    let file = C::schematic_for(state.output, state.parts_now());
+    let drawing = state.schematics.get(file).unwrap_or(&state.missing);
+    let schematic = schematic_view(drawing, theme, &values);
 
     // Inputs
     let mut inputs: Column<'a, CalcMsg<C::Output>> = column![].spacing(8).width(Fill);
     let mut group = "";
-    for (i, (spec, value)) in C::FIELDS.iter().zip(&state.texts).enumerate() {
+    let used = state.used_fields();
+    for (i, (spec, value)) in C::FIELDS.iter().zip(&state.texts).enumerate().take(used) {
         if spec.group != group {
             inputs = inputs.push(text(spec.group).size(17));
-            if group.is_empty() && C::OUTPUTS.len() > 1 {
-                inputs = inputs.push(output_picker::<C>(state.output));
+            if group.is_empty() {
+                if C::OUTPUTS.len() > 1 {
+                    inputs = inputs.push(output_picker::<C>(state.output));
+                }
+                if let Some(limits) = C::part_limits(state.output) {
+                    inputs = inputs.push(parts_row(limits, state.parts_now()));
+                }
             }
             group = spec.group;
         }
@@ -532,19 +652,38 @@ mod tests {
         for kind in [FieldKind::Frequency, FieldKind::Voltage] {
             assert_eq!(C::FIELDS.iter().filter(|f| f.kind == kind).count(), 1);
         }
-        assert_eq!(s.schematics.len(), C::OUTPUTS.len());
         // Every drawing loads, and every {placeholder} in it is something this page fills in.
-        // This is what keeps the layouts and the field tables from drifting apart.
-        for (output, loaded) in C::OUTPUTS.iter().zip(&s.schematics) {
-            let file = C::schematic_file(*output);
-            let schematic = loaded.as_ref().unwrap_or_else(|e| panic!("{file}: {e}"));
-            for name in schematic.placeholders() {
-                assert!(
-                    name == "voltage_kind" || keys.contains(name.as_str()),
-                    "{file} uses {{{name}}}, which the page does not supply"
-                );
+        // This is what keeps the layouts and the field tables from drifting apart. A drawing
+        // for a resizable network may only name the fields in use at that part count.
+        for output in C::OUTPUTS {
+            let counts: Vec<usize> = match C::part_limits(*output) {
+                Some(l) => {
+                    assert!(l.min <= l.initial && l.initial <= l.max, "{output}");
+                    (l.min..=l.max).collect()
+                }
+                None => vec![0],
+            };
+            for parts in counts {
+                let file = C::schematic_for(*output, parts);
+                let loaded = s
+                    .schematics
+                    .get(file)
+                    .unwrap_or_else(|| panic!("{file} was not loaded"));
+                let schematic = loaded.as_ref().unwrap_or_else(|e| panic!("{file}: {e}"));
+                let used = C::used_fields(*output, parts).min(C::FIELDS.len());
+                let in_use: std::collections::HashSet<_> =
+                    C::FIELDS.iter().take(used).map(|f| f.key).collect();
+                for name in schematic.placeholders() {
+                    assert!(
+                        name == "voltage_kind" || in_use.contains(name.as_str()),
+                        "{file} uses {{{name}}}, which the page does not supply \
+                         for {output} with {parts} parts"
+                    );
+                }
             }
         }
+        // And every file that is loaded is the drawing of something.
+        assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
     }
 
     #[test]
@@ -558,6 +697,66 @@ mod tests {
         healthy::<CapsPage>();
         healthy::<IndsPage>();
         healthy::<TransformerPage>();
+    }
+
+    #[test]
+    fn adding_and_removing_capacitors_stays_within_the_limits() {
+        use crate::model::capnet::{CapTopology, MAX_CAPS};
+        let mut s = CalcState::<CapsPage>::new();
+        // Starts as three in series.
+        assert_eq!(s.parts_now(), 3);
+        assert_eq!(s.parsed.unwrap().0.count, 3);
+        assert!(s.update(CalcMsg::AddPart)); // changes the curve
+        assert_eq!(s.parsed.unwrap().0.count, 4);
+        for _ in 0..10 {
+            s.update(CalcMsg::AddPart);
+        }
+        assert_eq!(s.parts_now(), MAX_CAPS);
+        for _ in 0..10 {
+            s.update(CalcMsg::RemovePart);
+        }
+        // A series network never goes below two.
+        assert_eq!(s.parts_now(), 2);
+        assert_eq!(s.parsed.unwrap().0.count, 2);
+        assert!(s.error.is_none());
+
+        // Each wiring keeps its own count, and the bank needs three at least.
+        s.update(CalcMsg::Output(CapTopology::SeriesBank));
+        assert_eq!(s.parts_now(), 3);
+        for _ in 0..5 {
+            s.update(CalcMsg::RemovePart);
+        }
+        assert_eq!(s.parsed.unwrap().0.count, 3);
+        s.update(CalcMsg::Output(CapTopology::Series));
+        assert_eq!(s.parts_now(), 2, "series kept its own count");
+
+        // The fixed pair network has no count to change.
+        s.update(CalcMsg::Output(CapTopology::SeriesPair));
+        s.update(CalcMsg::AddPart);
+        assert_eq!(s.parsed.unwrap().0.count, 3);
+    }
+
+    #[test]
+    fn a_removed_capacitors_box_is_not_parsed() {
+        // C3's box holds junk, but with two capacitors it is not in the circuit.
+        let mut s = CalcState::<CapsPage>::new();
+        s.update(CalcMsg::Field(4, "junk".into())); // c3
+        assert_eq!(s.error.as_deref(), Some("C3 must be a valid number"));
+        s.update(CalcMsg::RemovePart);
+        assert!(s.error.is_none(), "{:?}", s.error);
+        // Adding it back brings the junk back into play, so the box is not silently reset.
+        s.update(CalcMsg::AddPart);
+        assert_eq!(s.error.as_deref(), Some("C3 must be a valid number"));
+    }
+
+    #[test]
+    fn pages_without_part_limits_ignore_add_and_remove() {
+        let mut s = CalcState::<RcPage>::new();
+        let before = s.texts.clone();
+        s.update(CalcMsg::AddPart);
+        s.update(CalcMsg::RemovePart);
+        assert_eq!(s.texts, before);
+        assert!(s.error.is_none() && s.parsed.is_some());
     }
 
     #[test]

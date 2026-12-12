@@ -3,7 +3,8 @@
 //! Pure text: no Iced, no QSPICE. Node names match the schematics (`N01` is the source side,
 //! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
 //! the calculator model, so a wrong topology fails here rather than in QSPICE.
-use crate::model::combo::{CapacitorNetwork, InductorNetwork, Topology};
+use crate::model::capnet::{CapTopology, CapacitorNetwork};
+use crate::model::combo::{InductorNetwork, Topology};
 use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
@@ -121,31 +122,44 @@ pub fn xl(i: &InductorInput, plan: &Plan) -> String {
 }
 
 pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
-    let (a, b, c) = (n(i.input.part1), n(i.input.part2), n(i.input.part3));
     // Same shape as the reactance deck: the network hangs off the source, and the 1 mΩ
     // sense resistor reads its current at 1 mV per ampere.
-    let parts = match i.topology {
-        Topology::Series => vec![
-            format!("C1 N01 N02 {a}"),
-            format!("C2 N02 N03 {b}"),
-            format!("C3 N03 Vout {c}"),
-            format!("RS Vout 0 {}", n(SENSE_OHM)),
-        ],
-        Topology::Parallel => vec![
-            format!("C1 N01 Vout {a}"),
-            format!("C2 N01 Vout {b}"),
-            format!("C3 N01 Vout {c}"),
-            format!("RS Vout 0 {}", n(SENSE_OHM)),
-        ],
+    let c: Vec<String> = i.parts().iter().map(|v| n(*v)).collect();
+    let last = c.len() - 1;
+    let mut parts = Vec::new();
+    match i.topology {
+        // 1 — 2 — … — n, end to end: node k to node k+1, the last one into Vout.
+        CapTopology::Series => {
+            for (k, v) in c.iter().enumerate() {
+                let to = if k == last {
+                    "Vout".to_string()
+                } else {
+                    format!("N{:02}", k + 2)
+                };
+                parts.push(format!("C{} N{:02} {to} {v}", k + 1, k + 1));
+            }
+        }
+        CapTopology::Parallel => {
+            for (k, v) in c.iter().enumerate() {
+                parts.push(format!("C{} N01 Vout {v}", k + 1));
+            }
+        }
         // The series pair (C1, C2) in parallel with C3.
-        Topology::SeriesParallel => vec![
-            format!("C1 N01 N02 {a}"),
-            format!("C2 N02 Vout {b}"),
-            format!("C3 N01 Vout {c}"),
-            format!("RS Vout 0 {}", n(SENSE_OHM)),
-        ],
-    };
-    deck("Capacitor network", plan, i.input.voltage_rms, parts)
+        CapTopology::SeriesPair => {
+            parts.push(format!("C1 N01 N02 {}", c[0]));
+            parts.push(format!("C2 N02 Vout {}", c[1]));
+            parts.push(format!("C3 N01 Vout {}", c[2]));
+        }
+        // C1 in series with a bank of parallel capacitors C2 … Cn.
+        CapTopology::SeriesBank => {
+            parts.push(format!("C1 N01 N02 {}", c[0]));
+            for (k, v) in c.iter().enumerate().skip(1) {
+                parts.push(format!("C{} N02 Vout {v}", k + 1));
+            }
+        }
+    }
+    parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
+    deck("Capacitor network", plan, i.voltage_rms, parts)
 }
 
 pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
@@ -524,33 +538,43 @@ mod tests {
     }
 
     #[test]
-    fn combo_netlists_match_the_model_for_every_topology() {
+    fn capacitor_netlists_match_the_model_for_every_topology_and_count() {
+        for topology in CapTopology::ALL {
+            let (min, max) = topology.limits();
+            for count in min..=max {
+                let c = CapacitorNetwork {
+                    voltage_rms: 2.0,
+                    count,
+                    topology,
+                    ..CapacitorNetwork::default()
+                };
+                let net = cap_combo(&c, &plan(Analysis::Ac));
+                // One capacitor line per part, and nothing from the spare slots.
+                let caps = net.lines().filter(|l| l.starts_with('C')).count();
+                assert_eq!(caps, count, "{topology} × {count}\n{net}");
+                for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+                    let z = solve(&net, hz);
+                    let amps = z.0.hypot(z.1) / SENSE_OHM;
+                    let want = c.operating_point(hz).unwrap().current_rms;
+                    assert!(
+                        (amps / want - 1.0).abs() < 1e-3,
+                        "{topology} × {count} at {hz} Hz\n{net}"
+                    );
+                    // Current leads the source by 90° in a capacitor network.
+                    assert!(
+                        (z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.5,
+                        "{topology} × {count} at {hz} Hz: {}°\n{net}",
+                        z.1.atan2(z.0).to_degrees()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inductor_netlists_match_the_model_for_every_topology() {
         use crate::model::combo::ComboInput;
         for topology in Topology::ALL {
-            let c = CapacitorNetwork {
-                input: ComboInput {
-                    voltage_rms: 2.0,
-                    ..ComboInput::default()
-                },
-                topology,
-            };
-            let net = cap_combo(&c, &plan(Analysis::Ac));
-            for hz in [3.0, 47.0, 1000.0, 41_000.0] {
-                let z = solve(&net, hz);
-                let amps = z.0.hypot(z.1) / SENSE_OHM;
-                let want = c.operating_point(hz).unwrap().current_rms;
-                assert!(
-                    (amps / want - 1.0).abs() < 1e-3,
-                    "{topology} {hz} Hz\n{net}"
-                );
-                // Current leads the source by 90° in a capacitor network.
-                assert!(
-                    (z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.5,
-                    "{topology} {hz} Hz: {}°\n{net}",
-                    z.1.atan2(z.0).to_degrees()
-                );
-            }
-
             let l = InductorNetwork {
                 input: ComboInput {
                     voltage_rms: 1.5,

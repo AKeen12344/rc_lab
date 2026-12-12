@@ -1,0 +1,53 @@
+{
+  "width": 420,
+  "height": 360,
+  "stroke": 2,
+  "pin_inset": 0,
+  "components": [
+    {"id": "vin", "file": "ac-voltage-source.svg", "at": [70, 180]},
+    {"id": "c1", "file": "capacitor.svg", "at": [205, 55], "texts": [
+      {"at": [0, -20], "text": "C1 = {c1}F", "role": "accent"}
+    ] },
+    {"id": "c2", "file": "capacitor.svg", "at": [205, 105], "texts": [
+      {"at": [0, -20], "text": "C2 = {c2}F", "role": "accent"}
+    ] },
+    {"id": "c3", "file": "capacitor.svg", "at": [205, 155], "texts": [
+      {"at": [0, -20], "text": "C3 = {c3}F", "role": "accent"}
+    ] },
+    {"id": "c4", "file": "capacitor.svg", "at": [205, 205], "texts": [
+      {"at": [0, -20], "text": "C4 = {c4}F", "role": "accent"}
+    ] },
+    {"id": "c5", "file": "capacitor.svg", "at": [205, 255], "texts": [
+      {"at": [0, -20], "text": "C5 = {c5}F", "role": "accent"}
+    ] },
+    {"id": "c6", "file": "capacitor.svg", "at": [205, 305], "texts": [
+      {"at": [0, -20], "text": "C6 = {c6}F", "role": "accent"}
+    ] },
+    {"id": "gnd", "file": "ground.svg", "at": [290, 345]}
+  ],
+  "wires": [
+    {"from": "vin.right", "to": [120, 180]},
+    {"from": [120, 55], "to": "c1.left"},
+    {"from": "c1.right", "to": [290, 55]},
+    {"from": [120, 105], "to": "c2.left"},
+    {"from": "c2.right", "to": [290, 105]},
+    {"from": [120, 155], "to": "c3.left"},
+    {"from": "c3.right", "to": [290, 155]},
+    {"from": [120, 205], "to": "c4.left"},
+    {"from": "c4.right", "to": [290, 205]},
+    {"from": [120, 255], "to": "c5.left"},
+    {"from": "c5.right", "to": [290, 255]},
+    {"from": [120, 305], "to": "c6.left"},
+    {"from": "c6.right", "to": [290, 305]},
+    {"from": [120, 55], "to": [120, 305]},
+    {"from": [290, 55], "to": [290, 305]},
+    {"from": [290, 305], "to": "gnd.top"}
+  ],
+  "junctions": [[120, 105], [290, 105], [120, 155], [290, 155], [120, 205], [290, 205], [120, 255], [290, 255], [120, 180], [290, 305]],
+  "texts": [
+    {"at": [70, 146], "text": "Vin"},
+    {"at": [205, 20], "text": "Every part sees the full voltage: Ceq = C1 + … + C6", "anchor": "middle", "role": "dim"},
+    {"at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim"},
+    {"at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim"}
+  ]
+}
