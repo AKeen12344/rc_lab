@@ -1,0 +1,114 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and people) working in this repository. See `README.md` for
+what the program does and how to build it for the first time.
+
+## What this is
+
+RC Filter Lab: a Rust desktop app (Iced 0.14, crate `rc_filter_lab`) for a robotics course.
+It has calculators (RC, RL, LCR, AC+DC, XC, XL, XLCR, capacitor and inductor networks,
+transformer, resistor color code), generated and graded practice worksheets, and quizzes.
+It can also run a calculator's circuit in QSPICE (Windows only).
+
+## Commands
+
+Run these before every commit. CI runs the same four and fails on any warning
+(`RUSTFLAGS=-D warnings`).
+
+```sh
+cargo fmt --all -- --check                  # max_width = 100 (rustfmt.toml)
+cargo clippy --all-targets -- -D warnings   # Ubuntu and Windows in CI
+cargo test --all-targets                    # Ubuntu, Windows and macOS in CI
+cargo run --bin schematic_tool -- check     # every schematic layout must load
+cargo run --release                         # the app
+```
+
+`cargo fmt --all` fixes formatting. The schematic tool is also a live editor
+(`cargo run --bin schematic_tool`) and renders a layout to SVG:
+`schematic_tool render FILE.json --theme Light --value c1=1u -o out.svg`.
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, ...). `units.rs` parses and formats SI prefixes and voltage kinds. |
+| `src/plot/` | The canvas plots. `bode.rs` is the Bode magnitude and phase plot, `plane.rs` the impedance plane. `mod.rs` holds what they share. `model.rs` is the `Model` enum (`Copy`) that says what to draw. |
+| `src/pages/` | Screens. `calc_page.rs` is the generic calculator page; every `*_page.rs` calculator only describes its fields and results. `worksheet_page.rs` shows practice worksheets. |
+| `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). |
+| `src/registry.rs` | The one list of calculators and worksheets. |
+| `src/netlist.rs` | SPICE decks for QSPICE, plus a tiny test-only solver (R, C, L and V only). |
+| `src/schematic/` | Assembles drawings from `assets/schematics/*.json` and `assets/components/*.svg`. Compiled into the binary. |
+| `assets/` | Layouts and component artwork. See `assets/assets_README.md`. |
+
+## Conventions
+
+- **Model code stays pure.** Put maths in `src/model/` with unit tests next to it. Pages
+  and plots call it; it never imports Iced.
+- **Ideal reactive networks are pure reactance.** Current leads by 90° in capacitor
+  networks and lags by 90° in inductor networks. Tests check KVL and KCL, and check the
+  SPICE netlist against the model for every topology and part count.
+- **US English spelling** in code, comments, docs and user-visible text (color, center,
+  canceled, modeled). Legacy input aliases such as `colour` and `grey` are accepted on import
+  on purpose; keep them.
+- **No `unwrap` on user input.** Bad text is reported through the page's error line.
+- Comments say why, not what. Keep functions small enough that clippy's
+  `cognitive-complexity-threshold = 40` and `too-many-arguments-threshold = 8` stay quiet.
+- Don't add `#[allow(...)]` to silence clippy; fix the code.
+
+## Recipes
+
+### Add a calculator
+
+1. Write the maths in `src/model/<name>.rs`, with tests.
+2. Add `src/pages/<name>_page.rs` implementing `Circuit` (see `caps_page.rs` for a small
+   one): a `FIELDS` table, `OUTPUTS`, `build`, `operating_point`, `model`, `netlist` and
+   `result_lines`. The field table drives the inputs, the schematic placeholders and the
+   defaults.
+3. Add a `Model` variant in `src/plot/model.rs` and a netlist in `src/netlist.rs`.
+4. Add a schematic layout in `assets/schematics/` and list the page in `calculators!` in
+   `src/registry.rs`. `main.rs` does not change.
+
+### Add a practice worksheet
+
+Add `src/practice/<name>_problem.rs` with `setup(rng)` and `sheet(&setup)`, then one entry
+in `WorksheetId` in `src/registry.rs` and one in the `GENERATORS` table in
+`src/practice/mod.rs`. Every worksheet needs a calculator of the same name. A question
+label is at most 13 characters (a test enforces it) and its answer is looked up with
+`answer_of(label)`, so labels in one worksheet must be unique.
+
+### Networks with an adjustable number of parts
+
+`capnet.rs` and `indnet.rs` hold up to `MAX_CAPS` / `MAX_INDS` (6) parts in a fixed-size
+array, so `Model` stays `Copy`. The calculator framework supports this through three
+optional `Circuit` hooks: `part_limits` (min, max, start; shows the Add and Remove
+buttons), `used_fields` (how many input boxes are shown) and `schematic_for` (the drawing
+for a part count). Hidden boxes keep their text but are not parsed.
+
+Raising the maximum means adding layouts: `cap_series_N.json`, `cap_parallel_N.json` and
+`cap_bank_N.json` (and the `ind_` equivalents) for every count, or the `healthy` test in
+`calc_page.rs` fails. Two of the four wirings have a fixed size on purpose: pair + C3 is
+always three parts.
+
+### Schematics
+
+Layouts are JSON placing component SVGs and wiring them by pin name. Text can hold
+`{placeholders}` filled from the page's field keys plus `voltage_kind`. `Schematic::load`
+finds a file by name. `RC_LAB_SCHEMATICS` and `RC_LAB_COMPONENTS` point the program at real
+folders while editing, instead of the compiled-in copy. After any change, run
+`schematic_tool check` and look at a render: a passing check does not mean the drawing is
+readable.
+
+## Gotchas
+
+- `calc_page.rs` is generic over `Circuit`. A new method on the trait needs a default, or
+  every page breaks.
+- Reactance and network plots show |Z| in dB re 1 Ω (dBΩ), centered on the frequency where
+  the reactance is 1 kΩ.
+- The QSPICE decks measure current with a 1 mΩ sense resistor, so 1 mV on `Vout` means
+  1 A. At very low reactance it shifts the phase slightly; tests allow 0.5°.
+- The README documents a SHA-256 Git repository. Some GUI Git clients do not support it.
+
+## Git
+
+- Work on a branch and open a pull request; do not commit to `main`.
+- Keep a refactor (a pure move of code) in its own commit, separate from behavior changes.
