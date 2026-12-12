@@ -1,5 +1,5 @@
-//! Inductor-network page: three inductors in series, in parallel, or the series pair in
-//! parallel with the third — the equivalent inductance, the reactance and current it gives
+//! Inductor-network page: three inductors in series, in parallel, the series pair in
+//! parallel with the third, or the first in series with the other two in parallel — the equivalent inductance, the reactance and current it gives
 //! at the operating frequency, and how the source voltage divides across the parts.
 use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::combo::{ComboInput, InductorNetwork, Topology};
@@ -57,6 +57,7 @@ impl Circuit for IndsPage {
             Topology::Series => "ind_series.json",
             Topology::Parallel => "ind_parallel.json",
             Topology::SeriesParallel => "ind_series_parallel.json",
+            Topology::SeriesBank => "ind_bank.json",
         }
     }
 
@@ -65,6 +66,7 @@ impl Circuit for IndsPage {
             Topology::Series => "Inductors in series",
             Topology::Parallel => "Inductors in parallel",
             Topology::SeriesParallel => "Series pair, parallel third",
+            Topology::SeriesBank => "L1 in series with a parallel bank",
         }
     }
 

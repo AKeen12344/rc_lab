@@ -1,14 +1,18 @@
 //! Pure electrical model for a network of three inductors in series, in parallel, or
-//! series-parallel: one series pair in parallel with the third. No Iced or plotting
+//! series-parallel: one series pair in parallel with the third, or the first in series with
+//! a parallel pair. No Iced or plotting
 //! dependencies. (Capacitor networks, whose size the user can change, are in `capnet`.)
 //!
 //! * Inductors: series adds, parallel adds reciprocals (1/L = Σ1/Lᵢ).
-//! * Series-parallel: the series pair (parts 1 and 2) in parallel with part 3.
+//! * Series-parallel (pair + L3): the series pair (parts 1 and 2) in parallel with part 3.
+//! * Series-parallel (L1 + bank): part 1 in series with parts 2 and 3 in parallel. The bank
+//!   is one inductor Lb = L2·L3/(L2+L3), so Leq = L1 + Lb and the source divides in
+//!   proportion to inductance: V1 = V·L1/Leq, Vbank = V·Lb/Leq.
 //! * An ideal network is pure reactance, so the operating point is the same story the
 //!   reactance pages tell, plus how the source voltage divides across the parts.
 use std::f64::consts::PI;
 
-/// The plot is centred on the frequency where the network's reactance is 1 kΩ, like the
+/// The plot is centered on the frequency where the network's reactance is 1 kΩ, like the
 /// single-part reactance pages.
 pub const REFERENCE_OHM: f64 = 1_000.0;
 
@@ -21,16 +25,24 @@ pub enum Topology {
     Parallel,
     /// Parts 1 and 2 in series, that pair in parallel with part 3.
     SeriesParallel,
+    /// Part 1 in series with parts 2 and 3 in parallel.
+    SeriesBank,
 }
 
 impl Topology {
-    pub const ALL: [Topology; 3] = [Self::Series, Self::Parallel, Self::SeriesParallel];
+    pub const ALL: [Topology; 4] = [
+        Self::Series,
+        Self::Parallel,
+        Self::SeriesParallel,
+        Self::SeriesBank,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Series => "Series",
             Self::Parallel => "Parallel",
-            Self::SeriesParallel => "Series-parallel",
+            Self::SeriesParallel => "Series-parallel (pair + L3)",
+            Self::SeriesBank => "Series-parallel (L1 + bank)",
         }
     }
 }
@@ -169,6 +181,7 @@ impl InductorNetwork {
             Topology::Series => l.part1 + l.part2 + l.part3,
             Topology::Parallel => parallel_l(parallel_l(l.part1, l.part2), l.part3),
             Topology::SeriesParallel => parallel_l(l.part1 + l.part2, l.part3),
+            Topology::SeriesBank => l.part1 + parallel_l(l.part2, l.part3),
         }
     }
 
@@ -206,6 +219,14 @@ impl InductorNetwork {
                 let pair = self.input.part1 + self.input.part2;
                 let v = self.input.voltage_rms;
                 [v * self.input.part1 / pair, v * self.input.part2 / pair, v]
+            }
+            // L1 and the bank divide the source in proportion to inductance; both bank
+            // parts see the bank's voltage.
+            Topology::SeriesBank => {
+                let v = self.input.voltage_rms;
+                let bank = parallel_l(self.input.part2, self.input.part3);
+                let vb = v * bank / e;
+                [v * self.input.part1 / e, vb, vb]
             }
         }
     }
@@ -249,6 +270,44 @@ mod tests {
         };
         let want = 1.0 / (1.0 / 3.2e-3 + 1.0 / 4.7e-3);
         assert!((sp.equivalent() - want).abs() < 1e-18);
+
+        let bank = InductorNetwork {
+            topology: Topology::SeriesBank,
+            ..coils()
+        };
+        let want = 1.0e-3 + 1.0 / (1.0 / 2.2e-3 + 1.0 / 4.7e-3);
+        assert!((bank.equivalent() - want).abs() < 1e-18);
+        // The bank is smaller than its smallest coil, so the network is only a little
+        // more than L1.
+        assert!(bank.equivalent() > 1.0e-3 && bank.equivalent() < 1.0e-3 + 2.2e-3);
+    }
+
+    #[test]
+    fn l1_and_the_bank_divide_the_source_in_proportion_to_inductance() {
+        let l = InductorNetwork {
+            input: ComboInput {
+                voltage_rms: 10.0,
+                part1: 1.0e-3,
+                part2: 2.2e-3,
+                part3: 4.7e-3,
+            },
+            topology: Topology::SeriesBank,
+        };
+        let op = l.operating_point(1000.0).unwrap();
+        let bank = 1.0 / (1.0 / 2.2e-3 + 1.0 / 4.7e-3);
+        assert!((op.part_volts_rms[0] - 10.0 * 1.0e-3 / l.equivalent()).abs() < 1e-12);
+        // Kirchhoff: L1's drop and the bank's drop add up to the source.
+        assert!((op.part_volts_rms[0] + op.part_volts_rms[1] - 10.0).abs() < 1e-9);
+        assert!((op.part_volts_rms[1] - 10.0 * bank / l.equivalent()).abs() < 1e-12);
+        // Both bank parts see the same voltage.
+        assert_eq!(op.part_volts_rms[1], op.part_volts_rms[2]);
+        // KCL: the bank currents V/(ωL) add up to the current through L1.
+        let w = 2.0 * PI * 1000.0;
+        let i1 = op.part_volts_rms[0] / (w * 1.0e-3);
+        let bank_current =
+            op.part_volts_rms[1] / (w * 2.2e-3) + op.part_volts_rms[2] / (w * 4.7e-3);
+        assert!((i1 / bank_current - 1.0).abs() < 1e-9);
+        assert!((i1 / op.current_rms - 1.0).abs() < 1e-9);
     }
 
     #[test]

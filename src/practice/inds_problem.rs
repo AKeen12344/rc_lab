@@ -27,11 +27,48 @@ fn reactance_range(span: Span) -> RangeInclusive<f64> {
     }
 }
 
+/// A target equivalent that L3 can reach with a positive value, or `None` if this network has
+/// no room for one (an L1 dwarfing L2 in the bank network). Inductors mirror capacitors:
+/// series adds, parallel shrinks.
+fn target_for(rng: &mut Rng, net: &InductorNetwork) -> Option<f64> {
+    let (l1, l2) = (net.input.part1, net.input.part2);
+    match net.topology {
+        Topology::Series => Some(round_sig((l1 + l2) * rng.log_uniform(1.2, 3.0), 2)),
+        Topology::Parallel => {
+            let floor = 1.0 / (1.0 / l1 + 1.0 / l2);
+            Some(round_sig(floor * rng.log_uniform(0.2, 0.9), 2))
+        }
+        // Leq = (l1 + l2) ∥ l3, which sits below the pair.
+        Topology::SeriesParallel => Some(round_sig((l1 + l2) * rng.log_uniform(0.2, 0.9), 2)),
+        // Leq = l1 + l2 ∥ l3 lies between L1 (L3 tiny) and L1 + L2 (L3 huge).
+        Topology::SeriesBank => (0..200).find_map(|_| {
+            let t = round_sig(l1 + l2 * rng.log_uniform(0.15, 0.85), 3);
+            (t > l1 * 1.001 && t < (l1 + l2) * 0.999).then_some(t)
+        }),
+    }
+}
+
+/// The value of L3 that gives `target`, with L1 and L2 as they are.
+pub fn solve_third(net: &InductorNetwork, target: f64) -> f64 {
+    let (l1, l2) = (net.input.part1, net.input.part2);
+    match net.topology {
+        Topology::Series => target - l1 - l2,
+        Topology::Parallel => 1.0 / (1.0 / target - 1.0 / l1 - 1.0 / l2),
+        // Leq = pair ∥ L3  =>  1/Leq = 1/pair + 1/L3.
+        Topology::SeriesParallel => 1.0 / (1.0 / target - 1.0 / (l1 + l2)),
+        // The bank must supply x = Leq − L1, and x = L2·L3/(L2+L3), so L3 = x·L2/(L2 − x).
+        Topology::SeriesBank => {
+            let x = target - l1;
+            x * l2 / (l2 - x)
+        }
+    }
+}
+
 pub fn setup(rng: &mut Rng) -> Setup {
     let span = rng.pick(&[Span::Octaves, Span::Decades]);
     let freqs = reference_range(span);
     let xs = reactance_range(span);
-    let (network, frequency_hz) = (0..2000)
+    let (network, frequency_hz, target_h) = (0..4000)
         .find_map(|_| {
             let topology = rng.pick(&Topology::ALL);
             let input = ComboInput {
@@ -43,26 +80,18 @@ pub fn setup(rng: &mut Rng) -> Setup {
             let net = InductorNetwork { input, topology };
             let f = nice_frequency(rng);
             let x = net.reactance_ohm(f);
-            (freqs.contains(&f) && xs.contains(&x)).then_some((net, f))
+            if !(freqs.contains(&f) && xs.contains(&x)) {
+                return None;
+            }
+            let target = target_for(rng, &net)?;
+            Some((net, f, target))
         })
-        // The default network at 1 kHz: 7.9 mH total is 49.6 Ω — inside the octave range.
-        .unwrap_or((InductorNetwork::default(), 20_000.0));
-
-    // A target the third part can actually reach with a positive value. Inductors mirror
-    // capacitors: series adds, parallel shrinks.
-    let (l1, l2) = (network.input.part1, network.input.part2);
-    let pair = l1 + l2;
-    let target_h = match network.topology {
-        Topology::Series => round_sig(pair * rng.log_uniform(1.2, 3.0), 2),
-        Topology::Parallel => {
-            let floor = 1.0 / (1.0 / l1 + 1.0 / l2);
-            round_sig(floor * rng.log_uniform(0.2, 0.9), 2)
-        }
-        Topology::SeriesParallel => {
-            // Leq = (l1 + l2) ∥ l3, which sits below the pair.
-            round_sig(pair * rng.log_uniform(0.2, 0.9), 2)
-        }
-    };
+        // The default network at 20 kHz: 7.9 mH total is 993 Ω, inside the octave range.
+        .unwrap_or_else(|| {
+            let net = InductorNetwork::default();
+            let target = round_sig((net.input.part1 + net.input.part2) * 2.0, 2);
+            (net, 20_000.0, target)
+        });
 
     Setup {
         network,
@@ -116,6 +145,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             "The pair first: Lpair = L1 + L2; then Leq is Lpair in \
              parallel with L3."
         }
+        Topology::SeriesBank => "The bank first: Lb = L2·L3/(L2+L3); then Leq = L1 + Lb.",
     };
     ws.rows(
         format!("AT f0 = {}", si(f0, "Hz")),
@@ -135,36 +165,37 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 "Series inductors share in proportion to L: the biggest coil \
                  drops the most. V Li = Vin · Li/Leq."
             }
+            Topology::SeriesBank => {
+                "L1 and the bank share Vin in proportion to inductance: V1 = Vin · L1/Leq, \
+                 Vbank = Vin · Lb/Leq. L2 and L3 both see the bank's voltage."
+            }
             _ => {
                 "The pair is alone in its branch, so it sees Vin and splits it in \
                  proportion to L. L3 sees all of Vin."
             }
         };
-        ws.rows(
-            "VOLTAGE SHARING",
-            Some(sharing_hint),
-            [
+        let questions = if net.topology == Topology::SeriesBank {
+            vec![
+                Question::volts("V L1", here.part_volts_rms[0]),
+                Question::volts("V bank", here.part_volts_rms[1]),
+            ]
+        } else {
+            vec![
                 Question::volts("V L1", here.part_volts_rms[0]),
                 Question::volts("V L2", here.part_volts_rms[1]),
                 Question::volts("V L3", here.part_volts_rms[2]),
-            ],
-        );
+            ]
+        };
+        ws.rows("VOLTAGE SHARING", Some(sharing_hint), questions);
     }
 
     // The third value that completes the network to the target equivalent.
-    let third = match net.topology {
-        Topology::Series => s.target_h - input.part1 - input.part2,
-        Topology::Parallel => 1.0 / (1.0 / s.target_h - 1.0 / input.part1 - 1.0 / input.part2),
-        Topology::SeriesParallel => {
-            // Leq = pair ∥ L3  =>  1/Leq = 1/pair + 1/L3.
-            let pair = input.part1 + input.part2;
-            1.0 / (1.0 / s.target_h - 1.0 / pair)
-        }
-    };
+    let third = solve_third(&net, s.target_h);
     let target_hint = match net.topology {
         Topology::Series => "Lt = L1 + L2 + L3, so L3 is what remains.",
         Topology::Parallel => "1/Lt = 1/L1 + 1/L2 + 1/L3, solved for L3.",
         Topology::SeriesParallel => "1/Lt = 1/Lpair + 1/L3, solved for L3.",
+        Topology::SeriesBank => "Lt − L1 is what the bank must make: L2·L3/(L2+L3), solved for L3.",
     };
     ws.rows(
         format!("TARGET Leq = {}", si(s.target_h, "H")),
@@ -216,6 +247,15 @@ mod tests {
     }
 
     #[test]
+    fn every_topology_comes_up() {
+        let seen: std::collections::HashSet<&str> =
+            many().map(|s| s.network.topology.label()).collect();
+        for t in Topology::ALL {
+            assert!(seen.contains(t.label()), "{t} never generated");
+        }
+    }
+
+    #[test]
     fn the_target_third_value_really_hits_the_target() {
         for s in many() {
             let ws = sheet(&s);
@@ -249,6 +289,13 @@ mod tests {
             // pair that must sum to Vin, while L3 sees Vin on its own.
             if s.network.topology == Topology::Series {
                 let v: f64 = ["V L1", "V L2", "V L3"]
+                    .iter()
+                    .filter_map(|l| ws.answer_of(l))
+                    .sum();
+                assert!((v - s.network.input.voltage_rms).abs() < 1e-6);
+            }
+            if s.network.topology == Topology::SeriesBank {
+                let v: f64 = ["V L1", "V bank"]
                     .iter()
                     .filter_map(|l| ws.answer_of(l))
                     .sum();

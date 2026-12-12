@@ -119,6 +119,8 @@ The Caps calculator and worksheet handle four wirings. Series and Parallel take 
 
 The results list `Xc`, `Z`, the current, the reactive power, and the voltage across and current through every part. The worksheets use two to four capacitors. They ask for the equivalent and the reactance at one frequency, the voltage sharing (the branch currents for Parallel), the last capacitor value that gives a target equivalent, and a grid of octaves or decades. To allow more than six capacitors, raise `MAX_CAPS` in `src/model/capnet.rs` and add the matching `cap_series_N.json`, `cap_parallel_N.json` and `cap_bank_N.json` layouts.
 
+The Inds calculator and worksheet have the same four wirings with three fixed inductors: series (`L = ΣLi`), parallel (`1/L = Σ 1/Li`), the pair L1 + L2 in parallel with L3, and L1 in series with L2 and L3 in parallel (`Leq = L1 + L2·L3/(L2+L3)`, with the source divided in proportion to inductance).
+
 ## QSPICE integration
 
 Each calculator page (RC, RL, LCR, AC+DC) has a **QSPICE** box with two buttons, **AC sweep** and **Waveform**. They build a SPICE netlist from the values currently typed on the page and run it in QSPICE, with QSPICE's own waveform viewer opening beside the app.

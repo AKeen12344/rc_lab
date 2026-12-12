@@ -191,6 +191,13 @@ pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
             p.extend(coil("3", "N01", "Vout"));
             p
         }
+        // L1 in series with L2 and L3 in parallel.
+        Topology::SeriesBank => {
+            let mut p = coil("1", "N01", "N02");
+            p.extend(coil("2", "N02", "Vout"));
+            p.extend(coil("3", "N02", "Vout"));
+            p
+        }
     };
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
     deck("Inductor network", plan, i.input.voltage_rms, parts)
