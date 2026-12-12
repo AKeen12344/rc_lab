@@ -1,0 +1,47 @@
+{
+  "width": 420,
+  "height": 360,
+  "stroke": 2,
+  "pin_inset": 0,
+  "components": [
+    {"id": "vin", "file": "ac-voltage-source.svg", "at": [70, 180]},
+    {"id": "c1", "file": "capacitor.svg", "at": [205, 90], "texts": [
+      {"at": [0, -32], "text": "C1"},
+      {"at": [0, -17], "text": "{c1}F", "role": "accent"}
+    ] },
+    {"id": "c2", "file": "capacitor.svg", "at": [205, 150], "texts": [
+      {"at": [0, -32], "text": "C2"},
+      {"at": [0, -17], "text": "{c2}F", "role": "accent"}
+    ] },
+    {"id": "c3", "file": "capacitor.svg", "at": [205, 210], "texts": [
+      {"at": [0, -32], "text": "C3"},
+      {"at": [0, -17], "text": "{c3}F", "role": "accent"}
+    ] },
+    {"id": "c4", "file": "capacitor.svg", "at": [205, 270], "texts": [
+      {"at": [0, -32], "text": "C4"},
+      {"at": [0, -17], "text": "{c4}F", "role": "accent"}
+    ] },
+    {"id": "gnd", "file": "ground.svg", "at": [290, 310]}
+  ],
+  "wires": [
+    {"from": "vin.right", "to": [120, 180]},
+    {"from": [120, 90], "to": "c1.left"},
+    {"from": "c1.right", "to": [290, 90]},
+    {"from": [120, 150], "to": "c2.left"},
+    {"from": "c2.right", "to": [290, 150]},
+    {"from": [120, 210], "to": "c3.left"},
+    {"from": "c3.right", "to": [290, 210]},
+    {"from": [120, 270], "to": "c4.left"},
+    {"from": "c4.right", "to": [290, 270]},
+    {"from": [120, 90], "to": [120, 270]},
+    {"from": [290, 90], "to": [290, 270]},
+    {"from": [290, 270], "to": "gnd.top"}
+  ],
+  "junctions": [[120, 150], [290, 150], [120, 210], [290, 210], [120, 180], [290, 270]],
+  "texts": [
+    {"at": [70, 146], "text": "Vin"},
+    {"at": [205, 20], "text": "Every part sees the full voltage: Ceq = C1 + … + C4", "anchor": "middle", "role": "dim"},
+    {"at": [20, 334], "text": "Vin = {voltage} {voltage_kind}", "anchor": "start", "role": "dim"},
+    {"at": [20, 352], "text": "f = {frequency}Hz", "anchor": "start", "role": "dim"}
+  ]
+}

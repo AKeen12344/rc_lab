@@ -3,8 +3,9 @@
 //! Pure text: no Iced, no QSPICE. Node names match the schematics (`N01` is the source side,
 //! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
 //! the calculator model, so a wrong topology fails here rather than in QSPICE.
-use crate::model::combo::{CapacitorNetwork, InductorNetwork, Topology};
+use crate::model::capnet::{CapTopology, CapacitorNetwork};
 use crate::model::coupled::CoupledInput;
+use crate::model::indnet::{IndTopology, InductorNetwork};
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput, XlcrInput};
@@ -149,65 +150,87 @@ pub fn xlcr(i: &XlcrInput, plan: &Plan) -> String {
 }
 
 pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
-    let (a, b, c) = (n(i.input.part1), n(i.input.part2), n(i.input.part3));
     // Same shape as the reactance deck: the network hangs off the source, and the 1 mΩ
     // sense resistor reads its current at 1 mV per ampere.
-    let parts = match i.topology {
-        Topology::Series => vec![
-            format!("C1 N01 N02 {a}"),
-            format!("C2 N02 N03 {b}"),
-            format!("C3 N03 Vout {c}"),
-            format!("RS Vout 0 {}", n(SENSE_OHM)),
-        ],
-        Topology::Parallel => vec![
-            format!("C1 N01 Vout {a}"),
-            format!("C2 N01 Vout {b}"),
-            format!("C3 N01 Vout {c}"),
-            format!("RS Vout 0 {}", n(SENSE_OHM)),
-        ],
+    let c: Vec<String> = i.parts().iter().map(|v| n(*v)).collect();
+    let last = c.len() - 1;
+    let mut parts = Vec::new();
+    match i.topology {
+        // 1 — 2 — … — n, end to end: node k to node k+1, the last one into Vout.
+        CapTopology::Series => {
+            for (k, v) in c.iter().enumerate() {
+                let to = if k == last {
+                    "Vout".to_string()
+                } else {
+                    format!("N{:02}", k + 2)
+                };
+                parts.push(format!("C{} N{:02} {to} {v}", k + 1, k + 1));
+            }
+        }
+        CapTopology::Parallel => {
+            for (k, v) in c.iter().enumerate() {
+                parts.push(format!("C{} N01 Vout {v}", k + 1));
+            }
+        }
         // The series pair (C1, C2) in parallel with C3.
-        Topology::SeriesParallel => vec![
-            format!("C1 N01 N02 {a}"),
-            format!("C2 N02 Vout {b}"),
-            format!("C3 N01 Vout {c}"),
-            format!("RS Vout 0 {}", n(SENSE_OHM)),
-        ],
-    };
-    deck("Capacitor network", plan, i.input.voltage_rms, parts)
+        CapTopology::SeriesPair => {
+            parts.push(format!("C1 N01 N02 {}", c[0]));
+            parts.push(format!("C2 N02 Vout {}", c[1]));
+            parts.push(format!("C3 N01 Vout {}", c[2]));
+        }
+        // C1 in series with a bank of parallel capacitors C2 … Cn.
+        CapTopology::SeriesBank => {
+            parts.push(format!("C1 N01 N02 {}", c[0]));
+            for (k, v) in c.iter().enumerate().skip(1) {
+                parts.push(format!("C{} N02 Vout {v}", k + 1));
+            }
+        }
+    }
+    parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
+    deck("Capacitor network", plan, i.voltage_rms, parts)
 }
 
 pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
-    let coil = |tag: &str, from: &str, to: &str| {
-        let l = match tag {
-            "1" => i.input.part1,
-            "2" => i.input.part2,
-            _ => i.input.part3,
-        };
-        // An ideal network has no winding resistance to model; the coils are bare.
-        inductor(tag, from, to, l, 0.0)
-    };
-    let mut parts = match i.topology {
-        Topology::Series => {
-            let mut p = coil("1", "N01", "N02");
-            p.extend(coil("2", "N02", "N03"));
-            p.extend(coil("3", "N03", "Vout"));
-            p
+    let count = i.count;
+    let last = count - 1;
+    // An ideal network has no winding resistance to model; the coils are bare.
+    let coil =
+        |k: usize, from: &str, to: &str| inductor(&(k + 1).to_string(), from, to, i.values[k], 0.0);
+    let mut parts = Vec::new();
+    match i.topology {
+        // 1 — 2 — … — n, end to end: node k to node k+1, the last one into Vout.
+        IndTopology::Series => {
+            for k in 0..count {
+                let from = format!("N{:02}", k + 1);
+                let to = if k == last {
+                    "Vout".to_string()
+                } else {
+                    format!("N{:02}", k + 2)
+                };
+                parts.extend(coil(k, &from, &to));
+            }
         }
-        Topology::Parallel => {
-            let mut p = coil("1", "N01", "Vout");
-            p.extend(coil("2", "N01", "Vout"));
-            p.extend(coil("3", "N01", "Vout"));
-            p
+        IndTopology::Parallel => {
+            for k in 0..count {
+                parts.extend(coil(k, "N01", "Vout"));
+            }
         }
-        Topology::SeriesParallel => {
-            let mut p = coil("1", "N01", "N02");
-            p.extend(coil("2", "N02", "Vout"));
-            p.extend(coil("3", "N01", "Vout"));
-            p
+        // The series pair (L1, L2) in parallel with L3.
+        IndTopology::SeriesPair => {
+            parts.extend(coil(0, "N01", "N02"));
+            parts.extend(coil(1, "N02", "Vout"));
+            parts.extend(coil(2, "N01", "Vout"));
         }
-    };
+        // L1 in series with a bank of parallel inductors L2 … Ln.
+        IndTopology::SeriesBank => {
+            parts.extend(coil(0, "N01", "N02"));
+            for k in 1..count {
+                parts.extend(coil(k, "N02", "Vout"));
+            }
+        }
+    }
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Inductor network", plan, i.input.voltage_rms, parts)
+    deck("Inductor network", plan, i.voltage_rms, parts)
 }
 
 /// The centre-tapped transformer as two coupled half-secondaries. SPICE has no ideal
@@ -580,61 +603,73 @@ mod tests {
     }
 
     #[test]
-    fn combo_netlists_match_the_model_for_every_topology() {
-        use crate::model::combo::ComboInput;
-        for topology in Topology::ALL {
-            let c = CapacitorNetwork {
-                input: ComboInput {
+    fn capacitor_netlists_match_the_model_for_every_topology_and_count() {
+        for topology in CapTopology::ALL {
+            let (min, max) = topology.limits();
+            for count in min..=max {
+                let c = CapacitorNetwork {
                     voltage_rms: 2.0,
-                    ..ComboInput::default()
-                },
-                topology,
-            };
-            let net = cap_combo(&c, &plan(Analysis::Ac));
-            for hz in [3.0, 47.0, 1000.0, 41_000.0] {
-                let z = solve(&net, hz);
-                let amps = z.0.hypot(z.1) / SENSE_OHM;
-                let want = c.operating_point(hz).unwrap().current_rms;
-                assert!(
-                    (amps / want - 1.0).abs() < 1e-3,
-                    "{topology} {hz} Hz\n{net}"
-                );
-                // Current leads the source by 90° in a capacitor network.
-                assert!(
-                    (z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.5,
-                    "{topology} {hz} Hz: {}°\n{net}",
-                    z.1.atan2(z.0).to_degrees()
-                );
-            }
-
-            let l = InductorNetwork {
-                input: ComboInput {
-                    voltage_rms: 1.5,
-                    part1: 1.0e-3,
-                    part2: 2.2e-3,
-                    part3: 4.7e-3,
-                },
-                topology,
-            };
-            let net = ind_combo(&l, &plan(Analysis::Ac));
-            for hz in [3.0, 47.0, 1000.0, 41_000.0] {
-                let z = solve(&net, hz);
-                // Only compare where the network's reactance dwarfs the sense resistor.
-                // A parallel 1 mH trio is ~11 mΩ at 3 Hz, the same order as RS itself, so
-                // there the deck genuinely reads a different circuit than the ideal model.
-                if l.reactance_ohm(hz) > 100.0 * SENSE_OHM {
+                    count,
+                    topology,
+                    ..CapacitorNetwork::default()
+                };
+                let net = cap_combo(&c, &plan(Analysis::Ac));
+                // One capacitor line per part, and nothing from the spare slots.
+                let caps = net.lines().filter(|l| l.starts_with('C')).count();
+                assert_eq!(caps, count, "{topology} × {count}\n{net}");
+                for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+                    let z = solve(&net, hz);
                     let amps = z.0.hypot(z.1) / SENSE_OHM;
-                    let want = l.operating_point(hz).unwrap().current_rms;
+                    let want = c.operating_point(hz).unwrap().current_rms;
                     assert!(
                         (amps / want - 1.0).abs() < 1e-3,
-                        "{topology} {hz} Hz\n{net}"
+                        "{topology} × {count} at {hz} Hz\n{net}"
                     );
-                    // Current lags the source by 90° in an inductor network.
-                    let lag = -z.1.atan2(z.0).to_degrees();
+                    // Current leads the source by 90° in a capacitor network.
                     assert!(
-                        (lag - 90.0).abs() < 0.5,
-                        "{topology} {hz} Hz: lag {lag}\n{net}"
+                        (z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.5,
+                        "{topology} × {count} at {hz} Hz: {}°\n{net}",
+                        z.1.atan2(z.0).to_degrees()
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inductor_netlists_match_the_model_for_every_topology_and_count() {
+        for topology in IndTopology::ALL {
+            let (min, max) = topology.limits();
+            for count in min..=max {
+                let l = InductorNetwork {
+                    voltage_rms: 1.5,
+                    count,
+                    topology,
+                    ..InductorNetwork::default()
+                };
+                let net = ind_combo(&l, &plan(Analysis::Ac));
+                // One inductor line per part, and nothing from the spare slots.
+                let coils = net.lines().filter(|l| l.starts_with('L')).count();
+                assert_eq!(coils, count, "{topology} × {count}\n{net}");
+                for hz in [3.0, 47.0, 1000.0, 41_000.0] {
+                    let z = solve(&net, hz);
+                    // Only compare where the network's reactance dwarfs the sense resistor.
+                    // A parallel 1 mH trio is ~11 mΩ at 3 Hz, the same order as RS itself, so
+                    // there the deck genuinely reads a different circuit than the ideal model.
+                    if l.reactance_ohm(hz) > 100.0 * SENSE_OHM {
+                        let amps = z.0.hypot(z.1) / SENSE_OHM;
+                        let want = l.operating_point(hz).unwrap().current_rms;
+                        assert!(
+                            (amps / want - 1.0).abs() < 1e-3,
+                            "{topology} × {count} at {hz} Hz\n{net}"
+                        );
+                        // Current lags the source by 90° in an inductor network.
+                        let lag = -z.1.atan2(z.0).to_degrees();
+                        assert!(
+                            (lag - 90.0).abs() < 0.5,
+                            "{topology} × {count} at {hz} Hz: lag {lag}\n{net}"
+                        );
+                    }
                 }
             }
         }

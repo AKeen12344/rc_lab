@@ -42,7 +42,7 @@ The schematic drawings are assembled from the artwork and JSON layouts in `asset
 ## Features
 
 - Landing page with Practice, Quiz and Calculate navigation.
-- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, the reactance of a capacitor (XC) and of an inductor with winding resistance (XL), and the resistor colour code.
+- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, the reactance of a capacitor (XC) and of an inductor with winding resistance (XL), and the resistor color code.
 - RC calculator: frequency (Hz), input voltage (V RMS), resistance (Ω) and capacitance (µF) in; cutoff frequency, gain (linear and dB), phase and output voltage out.
 - Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset).
 - Practice pages with generated, graded questions (including XC and XL reactance worksheets), and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
@@ -108,6 +108,28 @@ The frequency entry is the marker/operating frequency. The plotted sweep spans t
 * The plot shows `|Z|` in dB re 1 Ω (dBΩ) and the phase of Z. A capacitor falls 20 dB per decade, an inductor rises 20 dB per decade once XL is above Rw; the XL plot marks the corner where XL = Rw.
 * The worksheets ask for X, current and power at one frequency, the frequency and the component value that give a target reactance (XL also: where XL = Rw), and a grid of octaves or decades from f0 that rewards using Xc ∝ 1/f and XL ∝ f.
 
+### Capacitor networks
+
+The Caps calculator and worksheet handle four wirings. Series and Parallel take two to six capacitors, and the Add and Remove buttons change the count (a box you remove keeps its value for when you add it back).
+
+* Series: `1/Ceq = Σ 1/Ci`; the source divides as `Vi = V × Ceq / Ci`, so the smallest capacitor drops the most.
+* Parallel: `Ceq = Σ Ci`; every part sees the whole voltage and the branch currents add.
+* Series-parallel (pair + C3): C1 and C2 in series, that pair in parallel with C3. Always three parts.
+* Series-parallel (C1 + bank): C1 in series with a parallel bank C2 … Cn, three to six parts. The bank is one capacitor `Cb = C2 + … + Cn`, so `Ceq = C1·Cb / (C1 + Cb)` and C1 and the bank share the source by charge.
+
+The results list `Xc`, `Z`, the current, the reactive power, and the voltage across and current through every part. The worksheets use two to four capacitors. They ask for the equivalent and the reactance at one frequency, the voltage sharing (the branch currents for Parallel), the last capacitor value that gives a target equivalent, and a grid of octaves or decades. To allow more than six capacitors, raise `MAX_CAPS` in `src/model/capnet.rs` and add the matching `cap_series_N.json`, `cap_parallel_N.json` and `cap_bank_N.json` layouts.
+
+### Inductor networks
+
+The Inds calculator and worksheet have the same four wirings and the same Add and Remove buttons, with the rules the other way round (two to six inductors for Series and Parallel, three to six for the bank; the pair + L3 network is always three).
+
+* Series: `Leq = Σ Li`; the source divides in proportion to inductance, `Vi = V × Li / Leq`.
+* Parallel: `1/Leq = Σ 1/Li`; every part sees the whole voltage and the branch currents add.
+* Series-parallel (pair + L3): L1 and L2 in series, that pair in parallel with L3.
+* Series-parallel (L1 + bank): L1 in series with a parallel bank L2 … Ln: `Leq = L1 + Lb` with `1/Lb = 1/L2 + … + 1/Ln`; L1 and the bank divide the source in proportion to inductance.
+
+The worksheets use two to four inductors and ask the same questions as the capacitor ones. To allow more than six, raise `MAX_INDS` in `src/model/indnet.rs` and add the matching `ind_series_N.json`, `ind_parallel_N.json` and `ind_bank_N.json` layouts.
+
 ## QSPICE integration
 
 Each calculator page (RC, RL, LCR, AC+DC) has a **QSPICE** box with two buttons, **AC sweep** and **Waveform**. They build a SPICE netlist from the values currently typed on the page and run it in QSPICE, with QSPICE's own waveform viewer opening beside the app.
@@ -143,8 +165,8 @@ Where things are:
  * Built in Calculator?
 * __AC module__:
   * Transformers
-  * Capacitive Reactance -- Parallel & Series (single capacitor: done, see XC)
-  * Inductive Reactance -- Parallel & Series (single inductor: done, see XL)
+  * Capacitive Reactance -- Parallel & Series (done: see Capacitor networks)
+  * Inductive Reactance -- Parallel & Series (done: see Inductor networks)
    * With or without winding resistance
   * Power supplies
    * Types of rectification
