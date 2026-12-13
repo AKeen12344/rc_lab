@@ -59,8 +59,8 @@ impl Circuit for XlPage {
         input.operating_point(hz)
     }
 
-    fn model(input: InductorInput) -> Model {
-        Model::Xl(input)
+    fn model(input: InductorInput) -> Option<Model> {
+        Some(Model::Xl(input))
     }
 
     fn netlist(input: &InductorInput, plan: &Plan) -> String {

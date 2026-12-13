@@ -1,0 +1,286 @@
+{
+  "width": 460,
+  "height": 360,
+  "stroke": 2,
+  "pin_inset": 0,
+  "components": [
+    {
+      "id": "vin",
+      "file": "ac-voltage-source.svg",
+      "at": [
+        50,
+        158
+      ]
+    },
+    {
+      "id": "xf",
+      "file": "transformer.svg",
+      "at": [
+        160,
+        158
+      ],
+      "texts": [
+        {
+          "at": [
+            0,
+            -44
+          ],
+          "text": "Np:Ns = {ratio} : 1",
+          "anchor": "middle",
+          "role": "accent"
+        }
+      ]
+    },
+    {
+      "id": "d1",
+      "file": "diode.svg",
+      "at": [
+        255,
+        140
+      ],
+      "texts": [
+        {
+          "at": [
+            0,
+            -22
+          ],
+          "text": "D1",
+          "anchor": "middle"
+        },
+        {
+          "at": [
+            0,
+            30
+          ],
+          "text": "Vf = {diode} V",
+          "anchor": "middle",
+          "role": "accent"
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "file": "capacitor.svg",
+      "at": [
+        345,
+        200
+      ],
+      "rotate": 90,
+      "texts": [
+        {
+          "at": [
+            20,
+            -2
+          ],
+          "text": "C1",
+          "anchor": "start"
+        },
+        {
+          "at": [
+            20,
+            16
+          ],
+          "text": "{filter}F",
+          "anchor": "start",
+          "role": "accent"
+        }
+      ]
+    },
+    {
+      "id": "rl",
+      "file": "resistor.svg",
+      "at": [
+        405,
+        200
+      ],
+      "rotate": 90,
+      "texts": [
+        {
+          "at": [
+            14,
+            -2
+          ],
+          "text": "RL",
+          "anchor": "start"
+        },
+        {
+          "at": [
+            14,
+            16
+          ],
+          "text": "{load}Ω",
+          "anchor": "start",
+          "role": "accent"
+        }
+      ]
+    },
+    {
+      "id": "gnd",
+      "file": "ground.svg",
+      "at": [
+        275,
+        252
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "vin.right",
+      "to": [
+        95,
+        158
+      ]
+    },
+    {
+      "from": [
+        95,
+        158
+      ],
+      "to": [
+        120,
+        140
+      ],
+      "via": [
+        [
+          95,
+          140
+        ]
+      ]
+    },
+    {
+      "from": [
+        95,
+        158
+      ],
+      "to": [
+        120,
+        176
+      ],
+      "via": [
+        [
+          95,
+          176
+        ]
+      ]
+    },
+    {
+      "from": [
+        200,
+        140
+      ],
+      "to": "d1.left"
+    },
+    {
+      "from": "d1.right",
+      "to": [
+        405,
+        140
+      ]
+    },
+    {
+      "from": [
+        345,
+        140
+      ],
+      "to": "c1.left"
+    },
+    {
+      "from": [
+        405,
+        140
+      ],
+      "to": "rl.left"
+    },
+    {
+      "from": [
+        200,
+        176
+      ],
+      "to": [
+        200,
+        232
+      ]
+    },
+    {
+      "from": [
+        200,
+        232
+      ],
+      "to": [
+        405,
+        232
+      ]
+    },
+    {
+      "from": "c1.right",
+      "to": [
+        345,
+        232
+      ]
+    },
+    {
+      "from": "rl.right",
+      "to": [
+        405,
+        232
+      ]
+    },
+    {
+      "from": [
+        275,
+        232
+      ],
+      "to": "gnd.top"
+    }
+  ],
+  "junctions": [
+    [
+      345,
+      140
+    ],
+    [
+      345,
+      232
+    ],
+    [
+      275,
+      232
+    ]
+  ],
+  "texts": [
+    {
+      "at": [
+        50,
+        120
+      ],
+      "text": "Vin"
+    },
+    {
+      "at": [
+        20,
+        334
+      ],
+      "text": "Vin = {voltage} {voltage_kind}",
+      "anchor": "start",
+      "role": "dim"
+    },
+    {
+      "at": [
+        20,
+        352
+      ],
+      "text": "f = {frequency}Hz",
+      "anchor": "start",
+      "role": "dim"
+    },
+    {
+      "at": [
+        230,
+        40
+      ],
+      "text": "Half wave: one diode passes the positive half-cycles",
+      "anchor": "middle",
+      "role": "dim"
+    }
+  ]
+}

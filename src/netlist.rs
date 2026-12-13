@@ -10,6 +10,7 @@ use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput, XlcrInput};
 use crate::model::rl::{RlInput, RlOutput};
+use crate::model::supply::{PowerSupply, Rectifier};
 use crate::model::transformer::{TransformerMode, TransformerNetwork};
 use std::f64::consts::SQRT_2;
 
@@ -319,6 +320,57 @@ pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
     parts.push(format!("R4 {junction} 0 {}", n(i.r4_ohm)));
     parts.push(format!("C2 {junction} 0 {}", n(i.c2_f)));
     deck("AC-coupled bias network", plan, i.ac_rms, parts)
+}
+
+/// A transformer-fed rectifier, with the filter capacitor and the load on `Vout`. Only the
+/// transient is meaningful: with diodes in it the circuit is nonlinear, so the AC deck is built
+/// (so every page has one) but the page does not offer it.
+///
+/// The transformer is the coupled inductors of [`transformer`] (k = 1, Ls = Lp / ratio²). Here
+/// the primary is made large enough that its magnetizing reactance at the mains frequency is a
+/// hundred times the load as the primary sees it, so it draws almost no current of its own. The
+/// diode model's saturation current is set so it drops `diode_drop_v` at the peak load current;
+/// at the larger pulses of a filtered supply a real diode drops somewhat more.
+pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
+    let i = &net.input;
+    let reflected_ohm = i.load_ohm * i.ratio * i.ratio;
+    let lp = (100.0 * reflected_ohm / (2.0 * std::f64::consts::PI * i.frequency_hz)).max(1.0);
+    let ls = lp / (i.ratio * i.ratio);
+    let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
+    match net.rectifier {
+        Rectifier::HalfWave => parts.extend([
+            format!("L2 S1 0 {}", n(ls)),
+            "K1 L1 L2 1".to_string(),
+            "D1 S1 Vout DX".to_string(),
+        ]),
+        Rectifier::CenterTap => parts.extend([
+            // The tap is grounded: each half swings either side of ground, 180° apart.
+            format!("L2 S1 0 {}", n(ls / 2.0)),
+            format!("L3 0 S2 {}", n(ls / 2.0)),
+            "K1 L1 L2 L3 1".to_string(),
+            "D1 S1 Vout DX".to_string(),
+            "D2 S2 Vout DX".to_string(),
+        ]),
+        Rectifier::Bridge => parts.extend([
+            // The secondary floats; the diodes tie both ends to the output and to ground.
+            format!("L2 S1 S2 {}", n(ls)),
+            "K1 L1 L2 1".to_string(),
+            "D1 S1 Vout DX".to_string(),
+            "D2 S2 Vout DX".to_string(),
+            "D3 0 S1 DX".to_string(),
+            "D4 0 S2 DX".to_string(),
+        ]),
+    }
+    parts.push(format!("RL Vout 0 {}", n(i.load_ohm)));
+    if i.filter_f > 0.0 {
+        parts.push(format!("C1 Vout 0 {}", n(i.filter_f)));
+    }
+    // Is for a drop of Vf at the peak load current: Id = Is (e^(Vf/Vt) - 1), Vt = 25.85 mV. A
+    // drop of 0 is not a diode, so a small one stands in.
+    let peak_load_a = (net.peak_out() / i.load_ohm).max(1e-6);
+    let is = peak_load_a / ((i.diode_drop_v.max(0.05) / 0.02585).exp() - 1.0);
+    parts.push(format!(".model DX D(Is={} N=1)", n(is)));
+    deck("Power supply", plan, i.primary_rms, parts)
 }
 
 #[cfg(test)]
@@ -673,6 +725,75 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_supply_netlists_wire_each_rectifier_and_only_add_a_capacitor_when_there_is_one() {
+        use crate::model::supply::SupplyInput;
+        let deck_of = |rectifier, filter_f: f64| {
+            supply(
+                &PowerSupply {
+                    input: SupplyInput {
+                        filter_f,
+                        ..SupplyInput::default()
+                    },
+                    rectifier,
+                },
+                &plan(Analysis::Transient),
+            )
+        };
+        let half = deck_of(Rectifier::HalfWave, 1.0e-3);
+        assert!(
+            half.contains("K1 L1 L2 1") && half.contains("D1 S1 Vout DX"),
+            "{half}"
+        );
+        assert!(!half.contains("D2"), "{half}");
+        assert!(half.contains("C1 Vout 0 1e-3"), "{half}");
+        assert!(
+            half.contains(".plot v(Vout)") && half.contains(".tran"),
+            "{half}"
+        );
+
+        // A center tap couples three coils and takes one diode from each half.
+        let tapped = deck_of(Rectifier::CenterTap, 1.0e-3);
+        assert!(tapped.contains("K1 L1 L2 L3 1"), "{tapped}");
+        assert!(tapped.contains("D1 S1 Vout DX") && tapped.contains("D2 S2 Vout DX"));
+        assert!(!tapped.contains("D3"), "{tapped}");
+
+        // The bridge has four, two to the output and two to ground.
+        let bridge = deck_of(Rectifier::Bridge, 1.0e-3);
+        for d in ["D1 S1 Vout DX", "D2 S2 Vout DX", "D3 0 S1 DX", "D4 0 S2 DX"] {
+            assert!(bridge.contains(d), "{d}: {bridge}");
+        }
+        assert!(bridge.contains("L2 S1 S2"), "{bridge}");
+
+        // No filter, no capacitor (a 0 F capacitor is not a part), and the diode model is there.
+        let bare = deck_of(Rectifier::Bridge, 0.0);
+        assert!(!bare.contains("C1 "), "{bare}");
+        assert!(bare.contains(".model DX D(Is="), "{bare}");
+        assert!(bare.contains("RL Vout 0 2.2e2"), "{bare}");
+    }
+
+    #[test]
+    fn the_supply_primary_is_big_enough_not_to_load_the_mains() {
+        use crate::model::supply::SupplyInput;
+        let input = SupplyInput::default(); // 220 Ω load, 10:1, 60 Hz
+        let net = PowerSupply {
+            input,
+            rectifier: Rectifier::HalfWave,
+        };
+        let deck = supply(&net, &plan(Analysis::Transient));
+        let lp: f64 = deck
+            .lines()
+            .find_map(|l| l.strip_prefix("L1 N01 0 "))
+            .and_then(|v| v.parse().ok())
+            .expect("a primary inductance");
+        let reflected = input.load_ohm * input.ratio * input.ratio;
+        let magnetizing = 2.0 * std::f64::consts::PI * input.frequency_hz * lp;
+        assert!(
+            magnetizing >= 99.0 * reflected,
+            "{magnetizing} vs {reflected}"
+        );
     }
 
     #[test]

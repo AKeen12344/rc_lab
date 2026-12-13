@@ -59,8 +59,8 @@ impl Circuit for XcPage {
         input.operating_point(hz)
     }
 
-    fn model(input: CapacitorInput) -> Model {
-        Model::Xc(input)
+    fn model(input: CapacitorInput) -> Option<Model> {
+        Some(Model::Xc(input))
     }
 
     fn netlist(input: &CapacitorInput, plan: &Plan) -> String {

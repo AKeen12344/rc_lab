@@ -1,6 +1,7 @@
-//! Interactive plots drawn on an Iced canvas (vector graphics, so they stay sharp): the Bode
-//! plot in `bode` and the impedance plane in `plane`. This module holds what they share: the
-//! theme colors, the plot margins, the events and view state the app owns, and the drag state.
+//! Plots drawn on an Iced canvas (vector graphics, so they stay sharp): the Bode plot in
+//! `bode`, the impedance plane in `plane` (both interactive) and the plain voltage-against-time
+//! waveforms in `wave`. This module holds what they share: the theme colors, the plot margins,
+//! the events and view state the app owns, and the drag state.
 use iced::{
     alignment,
     widget::canvas::{Frame, Text},
@@ -62,10 +63,12 @@ mod bode;
 mod model;
 mod plane;
 mod ticks;
+mod wave;
 
 pub use bode::BodePlot;
 pub use model::Model;
 pub use plane::PlanePlot;
+pub use wave::{TraceRole, Wave, WavePlot, WaveTrace};
 
 // ---------------------------------------------------------------------------
 // Events and persistent view state (owned by the app)

@@ -8,8 +8,8 @@ use crate::netlist::Analysis;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
     caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
-    rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, worksheet_page,
-    xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
+    rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage, transformer_page::TransformerPage,
+    worksheet_page, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
 };
 use crate::practice::{self, Generator};
 use iced::{Element, Theme};
@@ -126,6 +126,7 @@ calculators! {
     Caps => caps: CapsPage, "CAPS", "Series / parallel capacitors";
     Inds => inds: IndsPage, "INDS", "Series / parallel inductors";
     Xfmr => xfmr: TransformerPage, "XFMR", "Centre-tapped transformer";
+    Supply => supply: SupplyPage, "SUPPLY", "Rectifier power supplies";
 }
 
 /// Which practice worksheet.
@@ -140,6 +141,7 @@ pub enum WorksheetId {
     Caps,
     Inds,
     Xfmr,
+    Supply,
 }
 
 impl WorksheetId {
@@ -153,6 +155,7 @@ impl WorksheetId {
         Self::Caps,
         Self::Inds,
         Self::Xfmr,
+        Self::Supply,
     ];
 
     pub fn label(self) -> &'static str {
@@ -174,6 +177,7 @@ impl WorksheetId {
             Self::Caps => practice::caps_problem::generate,
             Self::Inds => practice::inds_problem::generate,
             Self::Xfmr => practice::transformer_problem::generate,
+            Self::Supply => practice::supply_problem::generate,
         }
     }
 
@@ -194,6 +198,7 @@ impl From<WorksheetId> for CalcId {
             WorksheetId::Caps => CalcId::Caps,
             WorksheetId::Inds => CalcId::Inds,
             WorksheetId::Xfmr => CalcId::Xfmr,
+            WorksheetId::Supply => CalcId::Supply,
         }
     }
 }

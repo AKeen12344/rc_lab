@@ -73,8 +73,8 @@ impl Circuit for LcrPage {
         input.operating_point(hz)
     }
 
-    fn model(input: LcrInput) -> Model {
-        Model::Lcr(input)
+    fn model(input: LcrInput) -> Option<Model> {
+        Some(Model::Lcr(input))
     }
 
     fn netlist(input: &LcrInput, plan: &Plan) -> String {

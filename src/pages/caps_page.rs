@@ -137,8 +137,8 @@ impl Circuit for CapsPage {
         input.operating_point(hz)
     }
 
-    fn model(input: CapacitorNetwork) -> Model {
-        Model::CapCombo(input)
+    fn model(input: CapacitorNetwork) -> Option<Model> {
+        Some(Model::CapCombo(input))
     }
 
     fn netlist(input: &CapacitorNetwork, plan: &Plan) -> String {
