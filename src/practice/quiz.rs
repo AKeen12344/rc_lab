@@ -642,12 +642,12 @@ mod tests {
     fn answers_and_tolerances_read_naturally() {
         assert_eq!(Question::ohms("R", 4700.0).answer_text(), "4.7 kΩ");
         assert_eq!(Question::hz("f", 1591.5).answer_text(), "1.591 kHz");
-        assert_eq!(Question::phase_deg(-45.0).answer_text(), "-45 °");
-        assert_eq!(Question::phase_deg(0.5).answer_text(), "0.5 °");
+        assert_eq!(Question::phase_deg(-45.0).answer_text(), "-45°");
+        assert_eq!(Question::phase_deg(0.5).answer_text(), "0.5°");
         assert_eq!(Question::gain_db(-3.01).answer_text(), "-3.01 dB");
         assert_eq!(Question::ratio("Q", 12.5).answer_text(), "12.5");
-        assert_eq!(Question::ohms("R", 4700.0).tolerance_text(), "within 3%");
-        assert_eq!(Question::phase_deg(1.0).tolerance_text(), "within 1°");
-        assert_eq!(Question::db("g", 1.0).tolerance_text(), "within 0.2 dB");
+        assert_eq!(Question::ohms("R", 4700.0).tolerance_text(), "±3%");
+        assert_eq!(Question::phase_deg(1.0).tolerance_text(), "±1°");
+        assert_eq!(Question::db("g", 1.0).tolerance_text(), "±0.2 dB");
     }
 }

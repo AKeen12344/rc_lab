@@ -815,6 +815,15 @@ fn legend<'a>() -> Element<'a, Msg> {
     .into()
 }
 
+/// The line under each box, the same whether it was right or not: "Correct answer is 4.7 kΩ ±3%".
+fn answer_line(q: &crate::practice::Question) -> String {
+    format!(
+        "Correct answer is {} {}",
+        q.answer_text(),
+        q.tolerance_text()
+    )
+}
+
 /// One box's feedback: what you typed, whether it was right, and what the answer is.
 fn feedback_box<'a>(
     q: &crate::practice::Question,
@@ -826,13 +835,6 @@ fn feedback_box<'a>(
         Verdict::Incorrect => (FAIL, ERROR_RED),
         Verdict::Invalid => ("Not a number", AMBER),
         Verdict::Blank => ("Blank", AMBER),
-    };
-    let yours = if typed.trim().is_empty() {
-        "nothing".to_string()
-    } else {
-        format!("{} {}", typed.trim(), q.unit)
-            .trim_end()
-            .to_string()
     };
     // The box itself, locked, with the same colored border the practice page uses.
     let shown = text_input("", typed)
@@ -849,16 +851,7 @@ fn feedback_box<'a>(
         ]
         .spacing(6)
         .align_y(Alignment::Center),
-        text(match verdict {
-            Verdict::Correct => format!("You answered {yours}. The answer is {}.", q.answer_text()),
-            _ => format!(
-                "You answered {yours}. The right answer is {} ({}).",
-                q.answer_text(),
-                q.tolerance_text()
-            ),
-        })
-        .size(12)
-        .color(color),
+        text(answer_line(q)).size(12).color(color),
     ]
     .spacing(3)
     .into()
@@ -1164,10 +1157,19 @@ mod tests {
     #[test]
     fn each_box_is_shown_with_its_right_answer() {
         // The feedback names the answer in the same words as the practice pages.
-        let q = crate::practice::Question::ohms("Xc", 4700.0);
+        use crate::practice::Question;
+        let q = Question::ohms("Xc", 4700.0);
         let _ = feedback_box(&q, "5k", Verdict::Incorrect);
         let _ = feedback_box(&q, "", Verdict::Blank);
-        assert_eq!(q.answer_text(), "4.7 kΩ");
+        assert_eq!(answer_line(&q), "Correct answer is 4.7 kΩ ±3%");
+        assert_eq!(
+            answer_line(&Question::phase_deg(-45.0)),
+            "Correct answer is -45° ±1°"
+        );
+        assert_eq!(
+            answer_line(&Question::db("gain", -3.0)),
+            "Correct answer is -3 dB ±0.2 dB"
+        );
     }
 
     #[test]
