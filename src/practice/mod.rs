@@ -377,24 +377,25 @@ impl Question {
                 if text.contains('.') {
                     text = text.trim_end_matches('0').trim_end_matches('.').to_string();
                 }
-                if self.unit.is_empty() {
-                    text
-                } else {
-                    format!("{text} {}", self.unit)
+                match self.unit {
+                    "" => text,
+                    // These sit against the number: 45°, 12.5%.
+                    "°" | "%" => format!("{text}{}", self.unit),
+                    unit => format!("{text} {unit}"),
                 }
             }
             unit => si(self.answer, unit),
         }
     }
 
-    /// How close a typed answer has to be, for the feedback line: "within 3%".
+    /// How close a typed answer has to be, for the feedback line: "±3%".
     pub fn tolerance_text(&self) -> String {
         match self.tolerance {
-            Tolerance::Relative(p) => format!("within {}%", round_sig(p * 100.0, 3)),
-            Tolerance::Absolute(a) => format!("within {} {}", round_sig(a, 3), self.unit)
+            Tolerance::Relative(p) => format!("±{}%", round_sig(p * 100.0, 3)),
+            Tolerance::Absolute(a) => format!("±{} {}", round_sig(a, 3), self.unit)
                 .trim_end()
                 .to_string(),
-            Tolerance::Angle(a) => format!("within {}°", round_sig(a, 3)),
+            Tolerance::Angle(a) => format!("±{}°", round_sig(a, 3)),
         }
     }
 
