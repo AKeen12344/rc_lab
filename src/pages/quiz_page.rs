@@ -6,8 +6,9 @@
 //! calculators cannot be used to look answers up; they unlock when the quiz is finished or
 //! abandoned. What a question is, and how it is graded, lives in `practice/quiz.rs`.
 use super::worksheet_page::{unit_width, verdict_style, AMBER, FAIL, GREEN, PASS};
+use crate::practice::quiz::Score;
 use crate::practice::quiz::{
-    format_duration, Item, Kind, Quiz, DEFAULT_QUESTIONS, MAX_QUESTIONS, MIN_QUESTIONS,
+    format_duration, Item, Kind, Outcome, Quiz, DEFAULT_QUESTIONS, MAX_QUESTIONS, MIN_QUESTIONS,
 };
 use crate::practice::{Rng, Verdict};
 use crate::registry::WorksheetId;
@@ -15,10 +16,10 @@ use crate::schematic::Schematic;
 use crate::ui::{page_shell, schematic_view, side_panel, ERROR_RED, LABEL_WIDTH};
 use iced::{
     widget::{button, checkbox, column, container, row, scrollable, text, text_input, Space},
-    Alignment, Color, Element, Fill, Length, Theme,
+    Alignment, Border, Color, Element, Fill, Length, Theme,
 };
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const BREADCRUMB: &str = "RC FILTER LAB / QUIZ";
 /// Question numbers per row in the strip of jump buttons.
@@ -393,11 +394,57 @@ fn givens<'a>(item: &'a Item) -> iced::widget::Column<'a, Msg> {
     given
 }
 
+/// How one numbered button looks.
+type TileStyle = Box<dyn Fn(&Theme, button::Status) -> button::Style>;
+
+/// Colors of the review buttons: what a question's outcome looks like.
+const YELLOW: Color = Color::from_rgb(0.95, 0.80, 0.20);
+const RED: Color = Color::from_rgb(0.90, 0.30, 0.28);
+const GREY: Color = Color::from_rgb(0.55, 0.55, 0.58);
+
+fn outcome_color(outcome: Outcome) -> Color {
+    match outcome {
+        Outcome::AllRight => GREEN,
+        Outcome::Partly => YELLOW,
+        Outcome::NoneRight => RED,
+        Outcome::Unanswered => GREY,
+    }
+}
+
+/// A review button filled with its question's outcome color. The one being looked at gets
+/// a heavy outline, since the fill is already spoken for.
+fn outcome_tile(outcome: Outcome, selected: bool) -> TileStyle {
+    let fill = outcome_color(outcome);
+    Box::new(move |theme, status| {
+        let lit = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let fill = if lit {
+            Color {
+                r: (fill.r + 0.12).min(1.0),
+                g: (fill.g + 0.12).min(1.0),
+                b: (fill.b + 0.12).min(1.0),
+                a: fill.a,
+            }
+        } else {
+            fill
+        };
+        button::Style {
+            background: Some(fill.into()),
+            text_color: Color::from_rgb(0.08, 0.08, 0.08),
+            border: Border {
+                color: theme.palette().text,
+                width: if selected { 2.5 } else { 0.0 },
+                radius: 4.0.into(),
+            },
+            ..button::Style::default()
+        }
+    })
+}
+
 /// Buttons 1..n that jump to a question, styled by `style(i)`.
 fn number_strip<'a>(
     count: usize,
     on_press: impl Fn(usize) -> Msg,
-    style: impl Fn(usize) -> fn(&Theme, button::Status) -> button::Style,
+    style: impl Fn(usize) -> TileStyle,
 ) -> Element<'a, Msg> {
     let mut strip = column![].spacing(4);
     for chunk in (0..count).collect::<Vec<_>>().chunks(NUMBERS_PER_ROW) {
@@ -425,10 +472,12 @@ fn running_view<'a>(
     let n = quiz.items.len();
 
     let answered = |i: usize| quiz.items[i].blanks() == 0;
-    let strip = number_strip(n, Msg::Goto, |i| match (i == current, answered(i)) {
-        (true, _) => button::primary,
-        (false, true) => button::success,
-        (false, false) => button::secondary,
+    let strip = number_strip(n, Msg::Goto, |i| -> TileStyle {
+        match (i == current, answered(i)) {
+            (true, _) => Box::new(button::primary),
+            (false, true) => Box::new(button::success),
+            (false, false) => Box::new(button::secondary),
+        }
     });
 
     // Hiding the timer only hides it: the time is still being kept.
@@ -600,40 +649,21 @@ fn results_view<'a>(
 
     if score.by_kind.len() > 1 {
         side = side.push(text("BY TYPE").size(17));
-        for k in &score.by_kind {
-            side = side.push(
-                text(format!(
-                    "{}: {} of {} ({:.0}%)",
-                    k.label,
-                    k.correct,
-                    k.total,
-                    100.0 * k.correct as f64 / k.total.max(1) as f64
-                ))
-                .size(13),
-            );
-        }
+        side = side.push(type_table(&score));
     }
 
     side = side.push(text("REVIEW").size(17));
-    let status = |i: usize| {
-        let v = quiz.items[i].verdicts();
-        let right = v.iter().filter(|x| **x == Verdict::Correct).count();
-        (right, v.len())
-    };
     side = side.push(number_strip(quiz.items.len(), Msg::Review, |i| {
-        let (right, total) = status(i);
-        match (i == shown, right == total, right == 0) {
-            (true, _, _) => button::primary,
-            (false, true, _) => button::success,
-            (false, false, true) => button::danger,
-            (false, false, false) => button::secondary,
-        }
+        outcome_tile(quiz.items[i].outcome(), i == shown)
     }));
-    side = side.push(
-        text("Green: all right · Red: none right · Grey: partly right")
-            .size(11)
-            .style(text::secondary),
-    );
+    side = side.push(legend());
+
+    // The time on this question and the average, above everything about the question.
+    side = side.push(time_table(
+        quiz.time_on(shown, state.now),
+        average,
+        shown + 1,
+    ));
 
     let item = &quiz.items[shown];
     side = side.push(givens(item));
@@ -653,15 +683,6 @@ fn results_view<'a>(
                 .style(text::secondary),
         );
     }
-    // This question's time, next to the average over all of them.
-    side = side.push(
-        text(format!(
-            "Time on this question {} · average {}",
-            format_duration(quiz.time_on(shown, state.now)),
-            format_duration(average)
-        ))
-        .size(13),
-    );
     let verdicts = item.verdicts();
     for (i, q) in item.sheet.questions.iter().enumerate() {
         side = side.push(feedback_box(q, &item.answers[i], verdicts[i]));
@@ -684,6 +705,121 @@ fn results_view<'a>(
         drawing(state, item, theme),
         side_panel(side),
     )
+}
+
+/// A thin line between table rows.
+fn rule<'a>() -> Element<'a, Msg> {
+    container(Space::new().height(1))
+        .width(Fill)
+        .style(|theme: &Theme| container::Style {
+            background: Some(theme.extended_palette().background.strong.color.into()),
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// One table row: a label that takes the spare width, then right-aligned cells.
+fn table_row<'a>(label: String, cells: [String; 3], size: u32, bold: bool) -> Element<'a, Msg> {
+    let font = if bold {
+        iced::Font {
+            weight: iced::font::Weight::Bold,
+            ..iced::Font::DEFAULT
+        }
+    } else {
+        iced::Font::DEFAULT
+    };
+    let cell = |t: String, width: f32| {
+        container(text(t).size(size).font(font))
+            .width(Length::Fixed(width))
+            .align_right(Length::Fixed(width))
+    };
+    let [a, b, c] = cells;
+    row![
+        text(label).size(size).font(font).width(Fill),
+        cell(a, 48.0),
+        cell(b, 48.0),
+        cell(c, 56.0),
+    ]
+    .spacing(6)
+    .into()
+}
+
+/// The score for each type of question, as a table with a total at the foot.
+fn type_table<'a>(score: &Score) -> Element<'a, Msg> {
+    let pct =
+        |right: usize, total: usize| format!("{:.0}%", 100.0 * right as f64 / total.max(1) as f64);
+    let mut table = column![
+        table_row(
+            "Type".into(),
+            ["Right".into(), "Boxes".into(), "Score".into()],
+            12,
+            true
+        ),
+        rule(),
+    ]
+    .spacing(4);
+    for k in &score.by_kind {
+        table = table.push(table_row(
+            k.label.to_string(),
+            [
+                k.correct.to_string(),
+                k.total.to_string(),
+                pct(k.correct, k.total),
+            ],
+            13,
+            false,
+        ));
+    }
+    table = table.push(rule());
+    table = table.push(table_row(
+        "All".into(),
+        [
+            score.correct.to_string(),
+            score.total.to_string(),
+            pct(score.correct, score.total),
+        ],
+        13,
+        true,
+    ));
+    table.into()
+}
+
+/// Time on the question being reviewed, next to the average over all of them.
+fn time_table<'a>(this: Duration, average: Duration, number: usize) -> Element<'a, Msg> {
+    column![
+        row![
+            text(format!("Time on question {number}"))
+                .size(13)
+                .width(Fill),
+            text(format_duration(this)).size(13),
+        ],
+        row![
+            text("Average per question").size(13).width(Fill),
+            text(format_duration(average)).size(13),
+        ],
+    ]
+    .spacing(4)
+    .into()
+}
+
+/// What each color of review button means.
+fn legend<'a>() -> Element<'a, Msg> {
+    let entry = |outcome: Outcome, label: &'static str| {
+        row![
+            text("■").size(14).color(outcome_color(outcome)),
+            text(label).size(11).style(text::secondary),
+        ]
+        .spacing(3)
+        .align_y(Alignment::Center)
+    };
+    row![
+        entry(Outcome::AllRight, "all right"),
+        entry(Outcome::Partly, "partly"),
+        entry(Outcome::NoneRight, "none right"),
+        entry(Outcome::Unanswered, "unanswered"),
+    ]
+    .spacing(10)
+    .into()
 }
 
 /// One box's feedback: what you typed, whether it was right, and what the answer is.

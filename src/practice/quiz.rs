@@ -32,7 +32,36 @@ pub struct Item {
     pub answers: Vec<String>,
 }
 
+/// How a question went, for the review buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Every box right.
+    AllRight,
+    /// Some boxes right, some not.
+    Partly,
+    /// Something was answered, and none of it was right.
+    NoneRight,
+    /// Every box was left blank.
+    Unanswered,
+}
+
 impl Item {
+    /// A question left completely blank is `Unanswered`, whatever else is true of it; after
+    /// that it is all, some or none of the boxes right.
+    pub fn outcome(&self) -> Outcome {
+        let verdicts = self.verdicts();
+        let right = verdicts.iter().filter(|v| **v == Verdict::Correct).count();
+        if self.blanks() == self.answers.len() {
+            Outcome::Unanswered
+        } else if right == verdicts.len() {
+            Outcome::AllRight
+        } else if right == 0 {
+            Outcome::NoneRight
+        } else {
+            Outcome::Partly
+        }
+    }
+
     pub fn verdicts(&self) -> Vec<Verdict> {
         self.sheet
             .questions
@@ -513,6 +542,38 @@ mod tests {
 
     fn secs(n: u64) -> Duration {
         Duration::from_secs(n)
+    }
+
+    /// A question with `n` boxes, answered by `typed(box)`: `Some(right)` fills in the right
+    /// answer (`true`) or a wrong one, and `None` leaves it blank.
+    fn outcome_of(typed: &[Option<bool>]) -> Outcome {
+        let mut item = quiz(1, 3).items.remove(0);
+        // As many boxes as asked for, each with the first question's answer.
+        let first = item.sheet.questions[0];
+        item.sheet.questions = vec![first; typed.len()];
+        let right = first.answer;
+        item.answers = typed
+            .iter()
+            .map(|t| match t {
+                Some(true) => format!("{right}"),
+                Some(false) => format!("{}", right * 100.0 + 1.0),
+                None => String::new(),
+            })
+            .collect();
+        item.outcome()
+    }
+
+    #[test]
+    fn each_question_is_all_right_partly_right_none_right_or_unanswered() {
+        assert_eq!(outcome_of(&[Some(true), Some(true)]), Outcome::AllRight);
+        assert_eq!(outcome_of(&[Some(true), Some(false)]), Outcome::Partly);
+        assert_eq!(outcome_of(&[Some(true), None]), Outcome::Partly);
+        assert_eq!(outcome_of(&[Some(false), Some(false)]), Outcome::NoneRight);
+        // Something typed and wrong, with the rest blank, is wrong rather than unanswered.
+        assert_eq!(outcome_of(&[Some(false), None]), Outcome::NoneRight);
+        assert_eq!(outcome_of(&[None, None]), Outcome::Unanswered);
+        assert_eq!(outcome_of(&[None]), Outcome::Unanswered);
+        assert_eq!(outcome_of(&[Some(true)]), Outcome::AllRight);
     }
 
     #[test]
