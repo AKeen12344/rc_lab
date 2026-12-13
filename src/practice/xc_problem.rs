@@ -84,6 +84,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("frequency", format_prefixed(f0)),
                 ("voltage", format_prefixed(input.voltage_rms)),
                 ("capacitance", format_prefixed(input.capacitance_f)),
+                ("esr", format_prefixed(input.esr_ohm)),
                 ("voltage_kind", "RMS".into()),
             ],
         },

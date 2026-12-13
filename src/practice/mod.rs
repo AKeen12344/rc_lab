@@ -570,6 +570,24 @@ mod tests {
     }
 
     #[test]
+    fn every_drawing_gets_a_value_for_each_placeholder_it_shows() {
+        // A placeholder with no value is drawn as its own name, "{esr}", instead of a number.
+        for (name, ws) in sheets() {
+            let schematic = crate::schematic::Schematic::load(ws.drawing.file)
+                .unwrap_or_else(|e| panic!("{name}: {}: {e}", ws.drawing.file));
+            let given: std::collections::BTreeSet<&str> =
+                ws.drawing.values.iter().map(|(k, _)| *k).collect();
+            for p in schematic.placeholders() {
+                assert!(
+                    given.contains(p.as_str()),
+                    "{name}: {} shows {{{p}}} but the worksheet gives no value for it",
+                    ws.drawing.file
+                );
+            }
+        }
+    }
+
+    #[test]
     fn questions_appear_in_asking_order_exactly_once() {
         for (name, ws) in sheets() {
             let mut seen = Vec::new();
