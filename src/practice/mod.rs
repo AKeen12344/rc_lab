@@ -13,6 +13,7 @@ pub mod csv;
 pub mod inds_problem;
 pub mod lcr_problem;
 pub mod problem_set;
+pub mod quiz;
 pub mod rc_problem;
 pub mod rl_problem;
 pub mod transformer_problem;
@@ -356,6 +357,44 @@ impl Question {
         match self.tolerance {
             Tolerance::Relative(p) => (p * self.answer.abs()).max(1e-9),
             Tolerance::Absolute(a) | Tolerance::Angle(a) => a,
+        }
+    }
+
+    /// The right answer as a person would write it: "4.7 kΩ", "-45 °", "12.3 dB". Units that
+    /// have no SI prefix in practice (angles, decibels, percent, plain ratios) are written
+    /// plain, so a phase of 0.5° never reads as "500 m°".
+    pub fn answer_text(&self) -> String {
+        match self.unit {
+            "°" | "dB" | "%" | "" => {
+                let v = self.answer;
+                let magnitude = if v == 0.0 {
+                    0
+                } else {
+                    v.abs().log10().floor() as i32
+                };
+                let decimals = (3 - magnitude).clamp(0, 9) as usize;
+                let mut text = format!("{v:.decimals$}");
+                if text.contains('.') {
+                    text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+                }
+                if self.unit.is_empty() {
+                    text
+                } else {
+                    format!("{text} {}", self.unit)
+                }
+            }
+            unit => si(self.answer, unit),
+        }
+    }
+
+    /// How close a typed answer has to be, for the feedback line: "within 3%".
+    pub fn tolerance_text(&self) -> String {
+        match self.tolerance {
+            Tolerance::Relative(p) => format!("within {}%", round_sig(p * 100.0, 3)),
+            Tolerance::Absolute(a) => format!("within {} {}", round_sig(a, 3), self.unit)
+                .trim_end()
+                .to_string(),
+            Tolerance::Angle(a) => format!("within {}°", round_sig(a, 3)),
         }
     }
 

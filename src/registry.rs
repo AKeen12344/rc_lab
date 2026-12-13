@@ -163,7 +163,7 @@ impl WorksheetId {
         CalcId::from(self).blurb()
     }
 
-    fn generator(self) -> Generator {
+    pub(crate) fn generator(self) -> Generator {
         match self {
             Self::Rc => practice::rc_problem::generate,
             Self::Rl => practice::rl_problem::generate,

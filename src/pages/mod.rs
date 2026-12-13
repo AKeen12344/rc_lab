@@ -9,6 +9,7 @@ pub mod guide_page;
 pub mod home_page;
 pub mod inds_page;
 pub mod lcr_page;
+pub mod quiz_page;
 pub mod rc_page;
 pub mod rl_page;
 pub mod set_page;
