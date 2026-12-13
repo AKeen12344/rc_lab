@@ -134,6 +134,13 @@ left as drawn, so it does not change between light and dark themes.
 `fill` attribute is filled solid.** Give outlines `fill="none"` (or `fill:none` in the CSS).
 * `<style>` blocks are fine. Each part's CSS is scoped to that part, so
 `circle { fill: none }` cannot leak onto wires or onto other parts.
+* **Parts can share artwork.** A component may stamp another component file with
+`<use href="circle.svg" x="48" y="32"/>`: the named file's drawing is inlined with its
+center at (`x`, `y`), before theming and style scoping, so shared fragments follow the
+theme like any other artwork. The round meters and sources all stamp `circle.svg` plus one
+`symbol-*.svg` glyph this way. Includes may nest; a circular include is an error. Because
+the inlining happens in the assembler, an included fragment does not show when the file is
+opened on its own in a browser or Inkscape.
 * Put text in the layout JSON, not in the SVG, so it follows the theme and can hold
 placeholders.
 * Saved from Inkscape? That works. Inkscape's extra `sodipodi:` and `inkscape:` data is carried
