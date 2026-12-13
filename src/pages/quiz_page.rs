@@ -676,13 +676,6 @@ fn results_view<'a>(
         ))
         .size(17),
     );
-    if let Some(hint) = item.hint() {
-        side = side.push(
-            text(format!("How to work it out: {hint}"))
-                .size(12)
-                .style(text::secondary),
-        );
-    }
     let verdicts = item.verdicts();
     for (i, q) in item.sheet.questions.iter().enumerate() {
         side = side.push(feedback_box(q, &item.answers[i], verdicts[i]));

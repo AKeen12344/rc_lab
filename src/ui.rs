@@ -10,7 +10,7 @@ use iced::{
         button, canvas::Canvas, center, column, container, mouse_area, opaque, pick_list, row,
         scrollable, stack, svg, text, text_input, Column, Space,
     },
-    Background, Color, Element, Fill, Length, Theme,
+    Background, Color, Element, Fill, Length, Padding, Theme,
 };
 
 pub const ERROR_RED: iced::Color = iced::Color::from_rgb(1.0, 0.35, 0.3);
@@ -117,7 +117,15 @@ pub fn plot_panel<M: Clone + 'static>(
     .into()
 }
 
+/// Room kept at the right of the panel's content for the scrollbar, which is drawn over the
+/// content and would otherwise cover whatever is at the edge: numbers, clocks, text.
+const SCROLLBAR_ROOM: f32 = 16.0;
+
 pub fn side_panel<'a, M: 'a>(content: Column<'a, M>) -> Element<'a, M> {
+    let content = container(content).width(Fill).padding(Padding {
+        right: SCROLLBAR_ROOM,
+        ..Padding::ZERO
+    });
     container(scrollable(content).height(Fill))
         .width(Length::Fixed(380.0))
         .height(Fill)

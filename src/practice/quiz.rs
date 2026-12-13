@@ -80,11 +80,6 @@ impl Item {
     pub fn title(&self) -> &str {
         self.sheet.sections.first().map_or("", |s| s.title.as_str())
     }
-
-    /// The section's hint: the method, which is the feedback on a wrong answer.
-    pub fn hint(&self) -> Option<&str> {
-        self.sheet.sections.first().and_then(|s| s.hint.as_deref())
-    }
 }
 
 /// `sheet` with only section `n` kept, its questions renumbered from zero. Everything else
@@ -97,7 +92,8 @@ fn single_section(sheet: &Worksheet, n: usize) -> Worksheet {
     Worksheet {
         sections: vec![Section {
             title: section.title.clone(),
-            hint: section.hint.clone(),
+            // A quiz gives no hints on how to work a question out.
+            hint: None,
             body: Body::Rows((0..old.len()).collect()),
         }],
         questions: old.iter().map(|&i| sheet.questions[i]).collect(),
@@ -561,6 +557,19 @@ mod tests {
             })
             .collect();
         item.outcome()
+    }
+
+    #[test]
+    fn a_question_carries_no_hint_on_how_to_work_it_out() {
+        for seed in 0..20 {
+            for item in quiz(20, seed).items {
+                assert!(
+                    item.sheet.sections.iter().all(|s| s.hint.is_none()),
+                    "{}",
+                    item.label
+                );
+            }
+        }
     }
 
     #[test]
