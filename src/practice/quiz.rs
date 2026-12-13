@@ -92,6 +92,10 @@ pub struct Quiz {
     pub items: Vec<Item>,
     started: Instant,
     ended: Option<Instant>,
+    /// Time already spent on each question, from visits that are over.
+    spent: Vec<Duration>,
+    /// The question on screen and when it came up; `None` once the quiz is finished.
+    viewing: Option<(usize, Instant)>,
 }
 
 impl Quiz {
@@ -133,9 +137,12 @@ impl Quiz {
             .collect::<Result<Vec<_>, String>>()?;
 
         Ok(Self {
+            spent: vec![Duration::ZERO; items.len()],
             items,
             started: now,
             ended: None,
+            // The first question is on screen from the start.
+            viewing: Some((0, now)),
         })
     }
 
@@ -144,9 +151,43 @@ impl Quiz {
         self.ended.is_some()
     }
 
-    /// Stop the clock. A second call changes nothing, so the time is the first finish's.
+    /// Move to question `index`: the time since the last move goes to the question that was
+    /// on screen. Going to the question already shown just banks its time so far. Ignored once
+    /// the quiz is finished, and an index past the end goes to the last question.
+    pub fn visit(&mut self, index: usize, now: Instant) {
+        let Some((shown, since)) = self.viewing else {
+            return;
+        };
+        self.spent[shown] += now.saturating_duration_since(since);
+        self.viewing = Some((index.min(self.items.len() - 1), now));
+    }
+
+    /// Stop the clock, and bank the time on the question that was on screen. A second call
+    /// changes nothing, so the times are the first finish's.
     pub fn finish(&mut self, now: Instant) {
-        self.ended.get_or_insert(now);
+        if self.ended.is_some() {
+            return;
+        }
+        if let Some((shown, since)) = self.viewing.take() {
+            self.spent[shown] += now.saturating_duration_since(since);
+        }
+        self.ended = Some(now);
+    }
+
+    /// Time spent on question `index` so far, over all the times it was on screen. It keeps
+    /// growing while the question is shown, and stops at the finish.
+    pub fn time_on(&self, index: usize, now: Instant) -> Duration {
+        let live = match self.viewing {
+            Some((shown, since)) if shown == index => now.saturating_duration_since(since),
+            _ => Duration::ZERO,
+        };
+        self.spent.get(index).copied().unwrap_or_default() + live
+    }
+
+    /// The mean of the times spent on each question.
+    pub fn average_time(&self, now: Instant) -> Duration {
+        let total: Duration = (0..self.items.len()).map(|i| self.time_on(i, now)).sum();
+        total / self.items.len().max(1) as u32
     }
 
     /// Time on the clock: running until the quiz is finished, then frozen.
@@ -468,6 +509,52 @@ mod tests {
         // Finishing again does not move it.
         q.finish(t0 + Duration::from_secs(200));
         assert_eq!(q.elapsed(t0 + Duration::from_secs(500)).as_secs(), 90);
+    }
+
+    fn secs(n: u64) -> Duration {
+        Duration::from_secs(n)
+    }
+
+    #[test]
+    fn time_is_kept_for_each_question_and_adds_up_to_the_total() {
+        let t0 = Instant::now();
+        let mut q = Quiz::new(&kinds(), 3, &mut Rng::from_seed(1), t0).unwrap();
+        // Question 1 for 10 s, question 2 for 20 s, back to question 1 for 5 s, then 3 for 15 s.
+        assert_eq!(q.time_on(0, t0 + secs(4)), secs(4), "grows while on screen");
+        assert_eq!(q.time_on(1, t0 + secs(4)), secs(0));
+        q.visit(1, t0 + secs(10));
+        q.visit(0, t0 + secs(30));
+        q.visit(2, t0 + secs(35));
+        q.finish(t0 + secs(50));
+        let now = t0 + secs(999);
+        assert_eq!(q.time_on(0, now), secs(15), "both visits to question 1");
+        assert_eq!(q.time_on(1, now), secs(20));
+        assert_eq!(q.time_on(2, now), secs(15));
+        let sum: Duration = (0..3).map(|i| q.time_on(i, now)).sum();
+        assert_eq!(sum, q.elapsed(now), "nothing is lost between questions");
+        assert_eq!(q.average_time(now), secs(50) / 3);
+    }
+
+    #[test]
+    fn question_times_stop_at_the_finish_and_later_moves_do_nothing() {
+        let t0 = Instant::now();
+        let mut q = Quiz::new(&kinds(), 2, &mut Rng::from_seed(2), t0).unwrap();
+        q.finish(t0 + secs(8));
+        q.visit(1, t0 + secs(20));
+        q.finish(t0 + secs(30));
+        assert_eq!(q.time_on(0, t0 + secs(100)), secs(8));
+        assert_eq!(q.time_on(1, t0 + secs(100)), secs(0));
+    }
+
+    #[test]
+    fn staying_on_a_question_and_going_past_the_end_are_handled() {
+        let t0 = Instant::now();
+        let mut q = Quiz::new(&kinds(), 2, &mut Rng::from_seed(3), t0).unwrap();
+        q.visit(0, t0 + secs(5)); // the same question: its time so far is banked
+        q.visit(99, t0 + secs(9)); // past the end is the last question
+        assert_eq!(q.time_on(0, t0 + secs(9)), secs(9));
+        assert_eq!(q.time_on(1, t0 + secs(12)), secs(3));
+        assert_eq!(q.time_on(7, t0 + secs(12)), secs(0), "no such question");
     }
 
     #[test]
