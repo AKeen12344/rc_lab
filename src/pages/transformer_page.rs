@@ -82,8 +82,8 @@ impl Circuit for TransformerPage {
         input.operating_point(hz)
     }
 
-    fn model(input: TransformerNetwork) -> Model {
-        Model::Transformer(input)
+    fn model(input: TransformerNetwork) -> Option<Model> {
+        Some(Model::Transformer(input))
     }
 
     fn netlist(input: &TransformerNetwork, plan: &Plan) -> String {

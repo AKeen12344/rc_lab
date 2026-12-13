@@ -2,7 +2,7 @@
 //! circuit and nothing about the application's own `M` type: every widget is generic
 //! over the message `M` its caller wants back.
 use crate::model::units::VoltageKind;
-use crate::plot::{BodePlot, Model, PlanePlot, PlotEvent, PlotView};
+use crate::plot::{BodePlot, Model, PlanePlot, PlotEvent, PlotView, Wave, WavePlot};
 use crate::practice::si;
 use crate::schematic::Schematic;
 use iced::{
@@ -106,6 +106,28 @@ pub fn plot_panel<M: Clone + 'static>(
             .spacing(10)
             .align_y(iced::Alignment::Center),
             canvas,
+        ]
+        .spacing(8)
+        .width(Fill)
+        .height(Fill),
+    )
+    .padding(12)
+    .width(Fill)
+    .height(Fill)
+    .into()
+}
+
+/// The panel that hosts a waveform plot: a title and the picture, with nothing to zoom or pan.
+pub fn wave_panel<M: 'static>(wave: Option<Wave>) -> Element<'static, M> {
+    container(
+        column![
+            text("WAVEFORMS").size(18),
+            Canvas::new(WavePlot {
+                wave,
+                message: std::marker::PhantomData::<M>,
+            })
+            .width(Fill)
+            .height(Fill),
         ]
         .spacing(8)
         .width(Fill)

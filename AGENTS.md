@@ -31,8 +31,8 @@ cargo run --release                         # the app
 
 | Path | What lives there |
 | --- | --- |
-| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, ...). `units.rs` parses and formats SI prefixes and voltage kinds. |
-| `src/plot/` | The canvas plots. `bode.rs` is the Bode magnitude and phase plot, `plane.rs` the impedance plane. `mod.rs` holds what they share. `model.rs` is the `Model` enum (`Copy`) that says what to draw. |
+| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, `supply`, ...). `units.rs` parses and formats SI prefixes and voltage kinds. |
+| `src/plot/` | The canvas plots. `bode.rs` is the Bode magnitude and phase plot, `plane.rs` the impedance plane, `wave.rs` a static voltage-against-time plot. `mod.rs` holds what they share. `model.rs` is the `Model` enum (`Copy`) that says what to draw. |
 | `src/pages/` | Screens. `calc_page.rs` is the generic calculator page; every `*_page.rs` calculator only describes its fields and results. `worksheet_page.rs` shows practice worksheets. `quiz_page.rs` is the quiz (setup, answering, results); while one is being answered, `App::calculate_locked` makes `main.rs` refuse navigation to the Calculate pages. |
 | `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). `quiz.rs` is the quiz engine: it cuts one row section out of generated worksheets, then scores and times them. |
 | `src/registry.rs` | The one list of calculators and worksheets. |
@@ -65,6 +65,9 @@ cargo run --release                         # the app
    `result_lines`. The field table drives the inputs, the schematic placeholders and the
    defaults.
 3. Add a `Model` variant in `src/plot/model.rs` and a netlist in `src/netlist.rs`.
+   A page with no Bode curve returns `None` from `model` and can set `WAVEFORM = true` and
+   `waveform` to plot time-domain traces instead (`supply_page.rs`), and `AC_SWEEP = false` to
+   hide the AC sweep button when the sweep means nothing.
 4. Add a schematic layout in `assets/schematics/` and list the page in `calculators!` in
    `src/registry.rs`. `main.rs` does not change.
 

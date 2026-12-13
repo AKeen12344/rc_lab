@@ -16,6 +16,7 @@ pub mod problem_set;
 pub mod quiz;
 pub mod rc_problem;
 pub mod rl_problem;
+pub mod supply_problem;
 pub mod transformer_problem;
 pub mod xc_problem;
 pub mod xl_problem;
@@ -586,7 +587,7 @@ pub fn si(value: f64, unit: &str) -> String {
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 9] = [
+    pub const GENERATORS: [(&str, Generator); 10] = [
         ("rc", rc_problem::generate),
         ("rl", rl_problem::generate),
         ("lcr", lcr_problem::generate),
@@ -596,6 +597,7 @@ mod tests {
         ("caps", caps_problem::generate),
         ("inds", inds_problem::generate),
         ("xfmr", transformer_problem::generate),
+        ("supply", supply_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {

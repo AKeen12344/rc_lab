@@ -137,8 +137,8 @@ impl Circuit for IndsPage {
         input.operating_point(hz)
     }
 
-    fn model(input: InductorNetwork) -> Model {
-        Model::IndCombo(input)
+    fn model(input: InductorNetwork) -> Option<Model> {
+        Some(Model::IndCombo(input))
     }
 
     fn netlist(input: &InductorNetwork, plan: &Plan) -> String {

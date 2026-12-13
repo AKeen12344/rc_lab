@@ -64,8 +64,8 @@ impl Circuit for RcPage {
         input.operating_point(hz)
     }
 
-    fn model(input: FilterInput) -> Model {
-        Model::Rc(input)
+    fn model(input: FilterInput) -> Option<Model> {
+        Some(Model::Rc(input))
     }
 
     fn netlist(input: &FilterInput, plan: &Plan) -> String {

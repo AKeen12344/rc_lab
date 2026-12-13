@@ -14,11 +14,11 @@
 //! are all derived from it.
 use crate::model::units::{convert_text, format_prefixed, parse_scaled, parse_si, VoltageKind};
 use crate::netlist::{Analysis, Plan};
-use crate::plot::{Model, PlotEvent, PlotView};
+use crate::plot::{Model, PlotEvent, PlotView, Wave};
 use crate::schematic::Schematic;
 use crate::ui::{
     inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel, voltage_row,
-    ERROR_RED, LABEL_WIDTH,
+    wave_panel, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
     widget::{button, column, container, pick_list, row, text, Column},
@@ -214,7 +214,17 @@ pub trait Circuit: Sized + 'static {
     fn build(fields: &Fields, output: Self::Output) -> Self::Input;
     fn validate(input: &Self::Input) -> Result<(), String>;
     fn operating_point(input: &Self::Input, frequency_hz: f64) -> Result<Self::Op, String>;
-    fn model(input: Self::Input) -> Model;
+    /// The curve the Bode plot or impedance plane draws, or `None` for a page that has none.
+    fn model(input: Self::Input) -> Option<Model>;
+    /// A page whose answer is a waveform over time instead of a response over frequency draws
+    /// it in place of the plot: it sets this, and gives the waveform for each valid input.
+    const WAVEFORM: bool = false;
+    fn waveform(_input: &Self::Input) -> Option<Wave> {
+        None
+    }
+    /// Whether the circuit has a meaningful frequency sweep. A rectifier does not: its diodes
+    /// make it nonlinear, so only the waveform in QSPICE is offered.
+    const AC_SWEEP: bool = true;
     /// The SPICE netlist for this circuit, to run in QSPICE.
     fn netlist(input: &Self::Input, plan: &Plan) -> String;
 
@@ -401,7 +411,10 @@ impl<C: Circuit> CalcState<C> {
                 .clone()
                 .unwrap_or_else(|| "The inputs are not valid.".into())
         })?;
-        let sweep_hz = C::model(input).sweep_hz(frequency_hz);
+        // Only the AC sweep uses this, so a page without a curve gets a placeholder span.
+        let sweep_hz = C::model(input).map_or((frequency_hz / 10.0, frequency_hz * 10.0), |m| {
+            m.sweep_hz(frequency_hz)
+        });
         Ok(C::netlist(
             &input,
             &Plan {
@@ -515,22 +528,26 @@ pub fn view<'a, C: Circuit>(
     refine_step: u8,
     sim: SimUi<'a>,
 ) -> Element<'a, CalcMsg<C::Output>> {
-    // Plot
-    let model = state.parsed.map(|(input, _)| C::model(input));
-    let canvas = plot_canvas(
-        model,
-        state.parsed.map(|(_, f)| f),
-        state.plot_ui,
-        refine_step,
-        CalcMsg::Plot,
-    );
-    let plot = plot_panel(
-        canvas,
-        model.map_or("BODE RESPONSE", |m| m.panel_title()),
-        state.plot_ui,
-        refine_step,
-        CalcMsg::Plot(PlotEvent::View(None)),
-    );
+    // Plot: the response over frequency, or for a rectifier the waveforms over time.
+    let plot = if C::WAVEFORM {
+        wave_panel(state.parsed.and_then(|(input, _)| C::waveform(&input)))
+    } else {
+        let model = state.parsed.and_then(|(input, _)| C::model(input));
+        let canvas = plot_canvas(
+            model,
+            state.parsed.map(|(_, f)| f),
+            state.plot_ui,
+            refine_step,
+            CalcMsg::Plot,
+        );
+        plot_panel(
+            canvas,
+            model.map_or("BODE RESPONSE", |m| m.panel_title()),
+            state.plot_ui,
+            refine_step,
+            CalcMsg::Plot(PlotEvent::View(None)),
+        )
+    };
 
     // Schematic, filled from the same table as the inputs below.
     let shown: Vec<String> = C::FIELDS
@@ -600,6 +617,9 @@ pub fn view<'a, C: Circuit>(
             .style(button::secondary)
             .on_press_maybe(sim.available.then_some(CalcMsg::Simulate(analysis)))
     };
+    let ac_sweep = button("AC sweep")
+        .style(button::secondary)
+        .on_press_maybe((sim.available && C::AC_SWEEP).then_some(CalcMsg::Simulate(Analysis::Ac)));
     let status = if sim.status.is_empty() && !sim.available {
         "QSPICE needs Windows and an install (the Q button, top right)."
     } else {
@@ -607,11 +627,7 @@ pub fn view<'a, C: Circuit>(
     };
     let qspice = column![
         text("QSPICE").size(13),
-        row![
-            run("AC sweep", Analysis::Ac),
-            run("Waveform", Analysis::Transient)
-        ]
-        .spacing(8),
+        row![ac_sweep, run("Waveform", Analysis::Transient)].spacing(8),
         text(status).size(12).style(text::secondary),
     ]
     .spacing(6);
@@ -636,8 +652,8 @@ mod tests {
     use super::*;
     use crate::pages::{
         caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
-        rc_page::RcPage, rl_page::RlPage, transformer_page::TransformerPage, xc_page::XcPage,
-        xl_page::XlPage, xlcr_page::XlcrPage,
+        rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
+        transformer_page::TransformerPage, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -698,6 +714,7 @@ mod tests {
         healthy::<XlPage>();
         healthy::<XlcrPage>();
         healthy::<CapsPage>();
+        healthy::<SupplyPage>();
         healthy::<IndsPage>();
         healthy::<TransformerPage>();
     }

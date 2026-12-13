@@ -63,8 +63,8 @@ impl Circuit for XlcrPage {
         input.operating_point(hz)
     }
 
-    fn model(input: XlcrInput) -> Model {
-        Model::Xlcr(input)
+    fn model(input: XlcrInput) -> Option<Model> {
+        Some(Model::Xlcr(input))
     }
 
     fn netlist(input: &XlcrInput, plan: &Plan) -> String {

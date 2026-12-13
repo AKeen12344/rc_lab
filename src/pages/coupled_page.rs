@@ -92,8 +92,8 @@ impl Circuit for CoupledPage {
         input.operating_point(hz)
     }
 
-    fn model(input: CoupledInput) -> Model {
-        Model::Coupled(input)
+    fn model(input: CoupledInput) -> Option<Model> {
+        Some(Model::Coupled(input))
     }
 
     fn netlist(input: &CoupledInput, plan: &Plan) -> String {

@@ -8,5 +8,6 @@ pub mod lcr;
 pub mod rc;
 pub mod reactance;
 pub mod rl;
+pub mod supply;
 pub mod transformer;
 pub mod units;

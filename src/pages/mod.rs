@@ -13,6 +13,7 @@ pub mod quiz_page;
 pub mod rc_page;
 pub mod rl_page;
 pub mod set_page;
+pub mod supply_page;
 pub mod transformer_page;
 pub mod worksheet_page;
 pub mod xc_page;

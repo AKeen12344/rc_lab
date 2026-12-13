@@ -67,8 +67,8 @@ impl Circuit for RlPage {
         input.operating_point(hz)
     }
 
-    fn model(input: RlInput) -> Model {
-        Model::Rl(input)
+    fn model(input: RlInput) -> Option<Model> {
+        Some(Model::Rl(input))
     }
 
     fn netlist(input: &RlInput, plan: &Plan) -> String {
