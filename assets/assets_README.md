@@ -84,7 +84,10 @@ a drawing shows a `{name}` its page does not supply, so a stray placeholder cann
 the screen; `schematic_tool -- check` runs the same rule per drawing, and
 `schematic_tool -- render ... --value name=text` tries names without an app.
 
-The source symbols show one `{source}` placeholder, and the page fills it two ways. On
+The source symbols show one `{source}` placeholder, and the page fills it two ways. The
+text record is right-aligned beside the symbol (alignment 11), so the label keeps its
+place whatever its width — the two on-screen lines and the longer rolled line both end at
+the same spot. On
 screen it reads like a person wrote it: the voltage with its volt and the kind's suffix
 (`1V` for RMS — a bare V is RMS — `1Vpk`, `1Vpp`, `1Vavg`), and the frequency with Hz on
 a line of its own. The sine shape is the symbol in the middle, so the text leaves the
