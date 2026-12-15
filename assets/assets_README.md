@@ -33,15 +33,54 @@ RC_LAB_SCHEMATICS=/somewhere/else cargo run --release
 
 ## Text and placeholders
 
-Text in a drawing may hold `{placeholders}`: `{name}` is replaced at render time with what
-is currently on the page — the number as typed, in the input box's own unit, cut to 14
-characters (longer text ends in `…`). An empty box shows `?`. The page does not add units,
-so write them in the drawing (`{resistance} Ω`).
+Any text record of a drawing may hold `{placeholders}`, which the page fills in before the
+drawing is drawn. They work in the schematic's own text records and in the attribute texts
+of placed symbols alike, so a resistor's value can read `R = {resistance} Ω` and the title
+block `RC lowpass — fc = {frequency} Hz`.
+
+### What a placeholder looks like
+
+- A placeholder is `{` immediately followed by a name immediately followed by `}`, as in
+  `{resistance}`. Several may share one text record: `R = {resistance}, C = {capacitance}`.
+- The name is any non-empty text with no spaces and no braces. Letters, digits, `_` and `-`
+  all work: `{resistance}`, `{load}`, `{voltage_kind}`.
+- The name must match exactly — `{resistance}` does not fill `{Resistance}` or
+  `{resistance_2}`. The same name may appear in many places; every copy gets the value.
+- An unmatched `{`, an empty `{}`, or a nested `{a{b}` is not a placeholder: the text is
+  drawn as written. A name whose page supplies no value is also drawn as written — and the
+  `check` tool reports it, see below.
+
+### What the page puts in
+
+The value is what the matching input box holds, as typed and in the box's own unit — the
+page never adds units, so write them in the drawing (`{resistance} Ω`). Calculator pages
+rewrite a parsed number in engineering notation, so typing `1500` draws `1.5k` and `.001`
+draws `1m`. An empty box shows `?`. Text longer than 14 characters is cut to 14 and ends
+in `…`, so an over-eager paste cannot blow out the drawing.
 
 Which names a drawing may use depends on its page's input table (`Circuit::FIELDS` in
-`src/pages/`), plus `voltage_kind`, which is `RMS`, `Peak` or the like, to follow the
-voltage box. A test loads every drawing and fails if a drawing shows a `{name}` its page
-does not supply, so a stray placeholder cannot reach the screen.
+`src/pages/`). The keys in use:
+
+| Key | Page | Meaning |
+| --- | --- | --- |
+| `frequency` | most calculators | the frequency box |
+| `voltage` | most calculators | the input voltage box |
+| `resistance` | RC, RL, XC, LCR, XLCR | the resistor box |
+| `capacitance` | RC, XC, LCR, XLCR | the capacitor box |
+| `inductance` | RL, XL, LCR, XLCR | the inductor box |
+| `winding` | coupled, transformer | the winding count box |
+| `ratio` | coupled, transformer | the turns-ratio box |
+| `load` | LCR, XLCR | the load resistor box |
+| `vdc` | supply | the DC output box |
+| `esr` | supply | the capacitor ESR box |
+| `diode` | supply | the diode drop box |
+| `voltage_kind` | most calculators | `RMS`, `Peak`, …, following the voltage box |
+
+Quiz and worksheet pages fill whatever key–value pairs the problem sheet lists, so a
+drawing there may use any name its sheet defines. A test loads every drawing and fails if
+a drawing shows a `{name}` its page does not supply, so a stray placeholder cannot reach
+the screen; `schematic_tool -- check` runs the same rule per drawing, and
+`schematic_tool -- render ... --value name=text` tries names without an app.
 
 ## Themes
 
