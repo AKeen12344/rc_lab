@@ -4,7 +4,7 @@
 //! capacitor that gives a target ripple. The numbers are the textbook estimates of
 //! `model::supply`, which the calculator page uses too.
 use super::*;
-use crate::model::supply::{PowerSupply, Rectifier, SupplyInput};
+use crate::model::supply::{DiodeKind, PowerSupply, Rectifier, SupplyInput};
 use crate::model::units::format_prefixed;
 use crate::pages::calc_page::Circuit;
 use crate::pages::supply_page::SupplyPage;
@@ -15,8 +15,15 @@ const MAINS: [(f64, f64); 3] = [(120.0, 60.0), (230.0, 50.0), (240.0, 50.0)];
 /// Whole-winding turns ratios for step-down transformers.
 const RATIOS: [f64; 8] = [4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0];
 
-/// Forward drops: a Schottky diode, and silicon at two currents.
-const DIODE_DROPS: [f64; 3] = [0.3, 0.6, 0.7];
+/// The forward drops of the supply page's diode types.
+const DIODE_DROPS: [f64; 3] = [0.7, 0.3, 0.2];
+
+/// The type a drawn drop stands for, for the drawing's {diode_type}.
+fn diode_type(drop_v: f64) -> &'static str {
+    DiodeKind::from_drop(drop_v)
+        .map(DiodeKind::short)
+        .unwrap_or("Si")
+}
 
 /// Ripple targets for the design question, in volts peak to peak.
 const RIPPLE_TARGETS: [f64; 6] = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
@@ -123,6 +130,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage", format_prefixed(input.primary_rms)),
                 ("ratio", format_prefixed(input.ratio)),
                 ("diode", format_prefixed(input.diode_drop_v)),
+                ("diode_type", diode_type(input.diode_drop_v).into()),
                 ("load", format_prefixed(input.load_ohm)),
                 ("filter", format_prefixed(input.filter_f)),
                 ("voltage_kind", "RMS".into()),

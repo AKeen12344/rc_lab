@@ -74,6 +74,7 @@ Which names a drawing may use depends on its page's input table (`Circuit::FIELD
 | `vdc` | supply | the DC output box |
 | `esr` | supply | the capacitor ESR box |
 | `diode` | supply | the diode drop box |
+| `diode_type` | supply | the diode dropdown: `Si`, `Ge` or `Schottky` |
 | `voltage_kind` | most calculators | `RMS`, `Peak`, …, following the voltage box |
 
 Quiz and worksheet pages fill whatever key–value pairs the problem sheet lists, so a

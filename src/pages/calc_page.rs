@@ -12,13 +12,16 @@
 //! The field table (`Circuit::FIELDS`) is the single source of truth for a page's inputs: the
 //! widgets, the schematic placeholders, the defaults and "does editing this change the curve?"
 //! are all derived from it.
-use crate::model::units::{convert_text, format_prefixed, parse_scaled, parse_si, VoltageKind};
+use crate::model::supply::DiodeKind;
+use crate::model::units::{
+    convert_text, format_prefixed, format_value, parse_scaled, parse_si, VoltageKind,
+};
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView, Wave};
 use crate::schematic::Schematic;
 use crate::ui::{
-    inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel, voltage_row,
-    wave_panel, ERROR_RED, LABEL_WIDTH,
+    diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
+    voltage_row, wave_panel, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
     widget::{button, column, container, pick_list, row, text, Column},
@@ -37,6 +40,8 @@ pub enum FieldKind {
     Frequency,
     /// Source amplitude; shown with the RMS / peak / p-p / average picker.
     Voltage,
+    /// A diode type; shown as a dropdown of [`DiodeKind`], whose drop fills the box.
+    Diode,
     Plain,
 }
 
@@ -95,6 +100,14 @@ impl FieldSpec {
             kind: FieldKind::Voltage,
             affects_curve: false,
             ..Self::new("voltage", name, "Voltage (V)", default_rms)
+        }
+    }
+
+    /// The box holds the drop in volts; the row shows a dropdown that fills it.
+    pub const fn diode(name: &'static str, default_drop: fn() -> f64) -> Self {
+        Self {
+            kind: FieldKind::Diode,
+            ..Self::new("diode", name, "Diode", default_drop)
         }
     }
 
@@ -393,6 +406,15 @@ impl<C: Circuit> CalcState<C> {
         self.refresh();
     }
 
+    /// The page's diode type, if it has a diode field and its box holds a known drop.
+    pub fn diode_kind(&self) -> Option<DiodeKind> {
+        let (i, _) = C::FIELDS
+            .iter()
+            .enumerate()
+            .find(|(_, f)| f.kind == FieldKind::Diode)?;
+        diode_kind_of(&self.texts[i])
+    }
+
     pub fn set_voltage_kind(&mut self, kind: VoltageKind) {
         for (spec, text) in C::FIELDS.iter().zip(self.texts.iter_mut()) {
             if spec.kind == FieldKind::Voltage {
@@ -492,6 +514,11 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
     }
 }
 
+/// The diode type a field box holds, read back from its drop.
+fn diode_kind_of(text: &str) -> Option<DiodeKind> {
+    parse_si(text).and_then(|p| DiodeKind::from_drop(p.value))
+}
+
 fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::Output>> {
     row![
         container(text("Output").size(12)).width(Length::Fixed(LABEL_WIDTH)),
@@ -561,6 +588,9 @@ pub fn view<'a, C: Circuit>(
         .map(|(spec, text)| (spec.key, text.as_str()))
         .collect();
     values.push(("voltage_kind", state.voltage_kind.short()));
+    if let Some(kind) = state.diode_kind() {
+        values.push(("diode_type", kind.short()));
+    }
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -587,6 +617,10 @@ pub fn view<'a, C: Circuit>(
             FieldKind::Voltage => {
                 voltage_row(value, state.voltage_kind, on_change, CalcMsg::VoltageKind)
             }
+            FieldKind::Diode => diode_row(
+                diode_kind_of(value).unwrap_or(DiodeKind::Silicon),
+                move |k| on_change(format_value(k.drop())),
+            ),
             _ => inline_field(spec.label, value, on_change),
         });
     }
@@ -696,7 +730,9 @@ mod tests {
                     C::FIELDS.iter().take(used).map(|f| f.key).collect();
                 for name in schematic.placeholders() {
                     assert!(
-                        name == "voltage_kind" || in_use.contains(name.as_str()),
+                        name == "voltage_kind"
+                            || name == "diode_type"
+                            || in_use.contains(name.as_str()),
                         "{file} uses {{{name}}}, which the page does not supply \
                          for {output} with {parts} parts"
                     );
@@ -904,6 +940,20 @@ mod tests {
         assert!((s.parsed.unwrap().0.inductance_h - 0.5).abs() < 1e-15);
         s.update(CalcMsg::Field(1, "500m".into())); // 500 mV RMS
         assert!((s.parsed.unwrap().0.voltage_rms - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_diode_dropdown_reads_the_field_box_back() {
+        assert_eq!(diode_kind_of("0.7"), Some(DiodeKind::Silicon));
+        // The box may hold the drop in engineering notation, as the defaults do.
+        assert_eq!(diode_kind_of("700m"), Some(DiodeKind::Silicon));
+        assert_eq!(diode_kind_of("0.3"), Some(DiodeKind::Germanium));
+        assert_eq!(diode_kind_of("0.2"), Some(DiodeKind::Schottky));
+        assert_eq!(diode_kind_of("0.5"), None);
+        assert_eq!(diode_kind_of("junk"), None);
+        // Picking a type writes its drop, so the model sees the same number.
+        assert_eq!(DiodeKind::Schottky.drop(), 0.2);
+        assert_eq!(format_value(DiodeKind::Germanium.drop()), "0.3");
     }
 
     #[test]

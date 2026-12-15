@@ -32,9 +32,7 @@ impl Circuit for SupplyPage {
         FieldSpec::new("ratio", "Turns ratio", "Turns ratio Np:Ns", || {
             SupplyInput::default().ratio
         }),
-        FieldSpec::new("diode", "Diode drop", "Diode drop (V)", || {
-            SupplyInput::default().diode_drop_v
-        }),
+        FieldSpec::diode("Diode drop", || SupplyInput::default().diode_drop_v),
         FieldSpec::new("load", "Load", "Load (Ω)", || {
             SupplyInput::default().load_ohm
         }),
