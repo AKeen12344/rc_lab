@@ -38,8 +38,8 @@ impl Circuit for RcPage {
 
     fn schematic_file(output: RcOutput) -> &'static str {
         match output {
-            RcOutput::HighPass => "rc_highpass.json",
-            RcOutput::LowPass => "rc_lowpass.json",
+            RcOutput::HighPass => "rc_highpass.qsch",
+            RcOutput::LowPass => "rc_lowpass.qsch",
         }
     }
 

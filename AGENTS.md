@@ -19,13 +19,13 @@ Run these before every commit. CI runs the same four and fails on any warning
 cargo fmt --all -- --check                  # max_width = 100 (rustfmt.toml)
 cargo clippy --all-targets -- -D warnings   # Ubuntu and Windows in CI
 cargo test --all-targets                    # Ubuntu, Windows and macOS in CI
-cargo run --bin schematic_tool -- check     # every schematic layout must load
+cargo run --bin schematic_tool -- check     # every schematic drawing must load
 cargo run --release                         # the app
 ```
 
-`cargo fmt --all` fixes formatting. The schematic tool is also a live editor
-(`cargo run --bin schematic_tool`) and renders a layout to SVG:
-`schematic_tool render FILE.json --theme Light --value c1=1u -o out.svg`.
+`cargo fmt --all` fixes formatting. The schematic tool renders a drawing to SVG or PNG:
+`schematic_tool render FILE.qsch --theme Light --value c1=1u -o out.svg`. The `qsch-view`
+binary opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 
 ## Layout
 
@@ -37,7 +37,8 @@ cargo run --release                         # the app
 | `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). `quiz.rs` is the quiz engine: it cuts one row section out of generated worksheets, then scores and times them. |
 | `src/registry.rs` | The one list of calculators and worksheets. |
 | `src/netlist.rs` | SPICE decks for QSPICE, plus a tiny test-only solver (R, C, L and V only). |
-| `src/schematic/` | Assembles drawings from `assets/schematics/*.json` and `assets/components/*.svg`. Compiled into the binary. |
+| `src/schematic/` | Loads the QSpice drawings (`assets/schematics/*.qsch`) and renders them with the page's values and theme. |
+| `src/qsch/` | The QSpice file reader and renderer: parse, scene, SVG/PNG export, the embedded font, and the iced viewer component. |
 | `assets/` | Layouts and component artwork. See `assets/assets_README.md`. |
 
 ## Conventions
@@ -68,7 +69,7 @@ cargo run --release                         # the app
    A page with no Bode curve returns `None` from `model` and can set `WAVEFORM = true` and
    `waveform` to plot time-domain traces instead (`supply_page.rs`), and `AC_SWEEP = false` to
    hide the AC sweep button when the sweep means nothing.
-4. Add a schematic layout in `assets/schematics/` and list the page in `calculators!` in
+4. Add a QSpice drawing in `assets/schematics/` and list the page in `calculators!` in
    `src/registry.rs`. `main.rs` does not change.
 
 ### Add a practice worksheet
@@ -87,8 +88,8 @@ optional `Circuit` hooks: `part_limits` (min, max, start; shows the Add and Remo
 buttons), `used_fields` (how many input boxes are shown) and `schematic_for` (the drawing
 for a part count). Hidden boxes keep their text but are not parsed.
 
-Raising the maximum means adding layouts: `cap_series_N.json`, `cap_parallel_N.json` and
-`cap_bank_N.json` (and the `ind_` equivalents) for every count, or the `healthy` test in
+Raising the maximum means adding drawings: `cap_series_N.qsch`, `cap_parallel_N.qsch` and
+`cap_bank_N.qsch` (and the `ind_` equivalents) for every count, or the `healthy` test in
 `calc_page.rs` fails. Two of the four wirings have a fixed size on purpose: pair + C3 is
 always three parts.
 

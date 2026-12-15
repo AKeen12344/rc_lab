@@ -19,25 +19,25 @@ const START_HZ: f64 = 1000.0;
 
 /// One drawing per part count, 2 to [`MAX_CAPS`]. Index 0 is for two parts.
 const SERIES_DRAWINGS: [&str; 5] = [
-    "cap_series_2.json",
-    "cap_series_3.json",
-    "cap_series_4.json",
-    "cap_series_5.json",
-    "cap_series_6.json",
+    "cap_series_2.qsch",
+    "cap_series_3.qsch",
+    "cap_series_4.qsch",
+    "cap_series_5.qsch",
+    "cap_series_6.qsch",
 ];
 const PARALLEL_DRAWINGS: [&str; 5] = [
-    "cap_parallel_2.json",
-    "cap_parallel_3.json",
-    "cap_parallel_4.json",
-    "cap_parallel_5.json",
-    "cap_parallel_6.json",
+    "cap_parallel_2.qsch",
+    "cap_parallel_3.qsch",
+    "cap_parallel_4.qsch",
+    "cap_parallel_5.qsch",
+    "cap_parallel_6.qsch",
 ];
 /// C1 and a bank of at least two, so three parts to [`MAX_CAPS`]. Index 0 is for three parts.
 const BANK_DRAWINGS: [&str; 4] = [
-    "cap_bank_3.json",
-    "cap_bank_4.json",
-    "cap_bank_5.json",
-    "cap_bank_6.json",
+    "cap_bank_3.qsch",
+    "cap_bank_4.qsch",
+    "cap_bank_5.qsch",
+    "cap_bank_6.qsch",
 ];
 
 impl Circuit for CapsPage {
@@ -96,7 +96,7 @@ impl Circuit for CapsPage {
         match output {
             CapTopology::Series => SERIES_DRAWINGS[n - 2],
             CapTopology::Parallel => PARALLEL_DRAWINGS[n - 2],
-            CapTopology::SeriesPair => "cap_series_parallel.json",
+            CapTopology::SeriesPair => "cap_series_parallel.qsch",
             CapTopology::SeriesBank => BANK_DRAWINGS[n - 3],
         }
     }
