@@ -96,8 +96,19 @@ cargo run --bin schematic_tool -- check               # load every drawing
 cargo run --bin schematic_tool -- check rc_lowpass.qsch lcr_bandpass.qsch
 cargo run --bin schematic_tool -- render rc_lowpass.qsch --theme "Nord" -o out.svg
 cargo run --bin schematic_tool -- render rc_lowpass.qsch -o out.png --dpi 300 --value resistance=10k
+cargo run --bin schematic_tool -- reapply             # put the {placeholders} back
 ```
 
 `check` loads each drawing the way the program does and prints every problem it finds; the
 exit code is 1 if any drawing fails, so it can run before a commit. `render` writes one
 drawing to SVG or PNG, with sample values from `--value name=text` (repeatable).
+
+`reapply` puts the `{placeholders}` back after a QSpice re-export, which writes the files
+out with `<val>` and the source defaults and so wipes them. It reads `placeholders.txt`
+next to the drawings (`RC_LAB_SCHEMATICS`, else `assets/schematics`), where each drawing
+lists rules of the form `locator | text`: the record whose line contains the locator gets
+its quoted text replaced. A locator must match exactly one record and hold no quote, so
+the manifest uses the record's position and size (`text (-670,100) 1 75`) — which a
+re-export keeps — and never the text being replaced, which is what makes the rules work
+twice in a row. After editing a drawing in QSpice, export it into the drawings folder and
+run `reapply`; if you moved or resized the record a rule points at, update its locator.

@@ -134,6 +134,17 @@ fn texts(doc: &Document) -> Vec<&String> {
     out
 }
 
+/// The `{names}` the drawing in `bytes` asks the page to fill in, for files not yet
+/// loaded as a [`Schematic`].
+pub fn placeholders_in(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
+    let doc = crate::qsch::parse::parse(bytes).map_err(|e| e.to_string())?;
+    let mut found = BTreeSet::new();
+    for text in texts(&doc) {
+        scan_placeholders(text, &mut found);
+    }
+    Ok(found)
+}
+
 fn scan_placeholders(text: &str, found: &mut BTreeSet<String>) {
     let mut rest = text;
     while let Some(open) = rest.find('{') {
