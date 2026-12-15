@@ -22,4 +22,6 @@ rl_lowpass.qsch
   text (-400,-600) 1 7 | SINE {voltage} {frequency}
 supply_half.qsch
   text (50,-150) 1 7 | {load}
+  text (200,0) 1 45 | {diode}
+  text (-500,-908) 1 13 | Turns={ratio} 1
   text (180,-150) 1 7 | SIN 0 {voltage}*sqrt(2) {frequency}
