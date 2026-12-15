@@ -96,7 +96,8 @@ always three parts.
 ### Schematics
 
 Layouts are JSON placing component SVGs and wiring them by pin name. Text can hold
-`{placeholders}` filled from the page's field keys plus `voltage_kind`. `Schematic::load`
+`{placeholders}` filled from the page's field keys plus page-supplied extras (`voltage_kind`,
+`diode_type`, `source` — see `assets/assets_README.md`). `Schematic::load`
 finds a file by name. `RC_LAB_SCHEMATICS` and `RC_LAB_COMPONENTS` point the program at real
 folders while editing, instead of the compiled-in copy. After any change, run
 `schematic_tool check` and look at a render: a passing check does not mean the drawing is

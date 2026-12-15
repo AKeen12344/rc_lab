@@ -21,7 +21,7 @@ pub mod transformer_problem;
 pub mod xc_problem;
 pub mod xl_problem;
 
-use crate::model::units::{engineering_parts, parse_si};
+use crate::model::units::{engineering_parts, format_prefixed, parse_si};
 use std::f64::consts::PI;
 use std::ops::RangeInclusive;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -581,6 +581,13 @@ impl Worksheet {
 pub fn si(value: f64, unit: &str) -> String {
     let (mantissa, prefix) = engineering_parts(value, 3);
     format!("{mantissa} {prefix}{unit}")
+}
+
+/// What a worksheet's drawing shows for its source: the RMS voltage with its volt, and
+/// the frequency with Hz on a line of its own. The sine shape is the symbol in the
+/// middle, so the text leaves the waveform out.
+pub fn source_value(voltage_rms: f64, frequency: &str) -> String {
+    format!("{}V\n{frequency} Hz", format_prefixed(voltage_rms))
 }
 
 #[cfg(test)]

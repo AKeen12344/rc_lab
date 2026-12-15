@@ -128,6 +128,13 @@ pub fn sheet(s: &Setup) -> Worksheet {
             values: vec![
                 ("frequency", format_prefixed(input.frequency_hz)),
                 ("voltage", format_prefixed(input.primary_rms)),
+                (
+                    "source",
+                    crate::practice::source_value(
+                        input.primary_rms,
+                        &format_prefixed(input.frequency_hz),
+                    ),
+                ),
                 ("ratio", format_prefixed(input.ratio)),
                 ("diode", format_prefixed(input.diode_drop_v)),
                 ("diode_type", diode_type(input.diode_drop_v).into()),

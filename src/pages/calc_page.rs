@@ -429,27 +429,57 @@ impl<C: Circuit> CalcState<C> {
     }
 
     /// What a rolled .qsch fills the placeholders with: the values as QSPICE reads them.
-    /// The voltage field becomes the peak amplitude SINE's Vamp takes, whatever unit the
-    /// box shows; the kind itself rides along only in the drawn picture, so it rolls in
-    /// as nothing.
+    /// The source rolls in as a whole SINE line — QSPICE takes the DC offset and the peak
+    /// amplitude positionally, and the drawn label shows neither — so the voltage is read
+    /// back, converted to the peak Vamp takes, and the frequency rides along with it.
     pub fn roll_values(&self) -> Vec<(String, String)> {
         let used = self.used_fields();
-        let mut out = Vec::with_capacity(C::FIELDS.len() + 1);
-        for (spec, text) in C::FIELDS.iter().zip(&self.texts).take(used) {
-            let value = if spec.kind == FieldKind::Voltage {
-                parse_si(text)
-                    .map(|p| format_value(self.voltage_kind.to_rms(p.value) * SQRT_2))
-                    .unwrap_or_else(|| text.clone())
-            } else {
-                schematic_text(spec, text)
-            };
-            out.push((spec.key.to_owned(), value));
-        }
-        out.push(("voltage_kind".into(), String::new()));
+        let mut out: Vec<(String, String)> = C::FIELDS
+            .iter()
+            .zip(&self.texts)
+            .take(used)
+            .map(|(spec, text)| (spec.key.to_owned(), schematic_text(spec, text)))
+            .collect();
+        out.push(("source".into(), self.roll_source()));
         if let Some(kind) = self.diode_kind() {
             out.push(("diode_type".into(), kind.short().into()));
         }
         out
+    }
+
+    /// The label the drawing shows for the source: the voltage as `<v>V` with the kind's
+    /// suffix (`1V`, `1Vpk`, `1Vpp`, `1Vavg`), and the frequency with Hz on a line of its
+    /// own. The sine shape is the symbol in the middle, so the text leaves the waveform
+    /// out, and the DC offset is zero here, so it is left out as well.
+    pub fn source_text(&self) -> String {
+        let (voltage, frequency) = self.source_display();
+        format!("{voltage}V{}\n{frequency} Hz", self.voltage_kind.unit())
+    }
+
+    /// The source line a rolled .qsch carries. `SIN` is QSPICE's short name for SINE, and
+    /// its `Voffset Vamp Freq` fields are positional, so the zero offset has to come back
+    /// even though the drawing never shows it.
+    fn roll_source(&self) -> String {
+        let (voltage, frequency) = self.source_display();
+        let amp = parse_si(&voltage)
+            .map(|p| format_value(self.voltage_kind.to_rms(p.value) * SQRT_2))
+            .unwrap_or(voltage);
+        format!("SIN 0 {amp} {frequency}")
+    }
+
+    /// The voltage and frequency fields' display text, in that order. Every circuit has
+    /// exactly one of each (the healthy test pins this down).
+    fn source_display(&self) -> (String, String) {
+        let mut voltage = String::new();
+        let mut frequency = String::new();
+        for (spec, text) in C::FIELDS.iter().zip(&self.texts) {
+            match spec.kind {
+                FieldKind::Voltage => voltage = schematic_text(spec, text),
+                FieldKind::Frequency => frequency = schematic_text(spec, text),
+                _ => {}
+            }
+        }
+        (voltage, frequency)
     }
 
     /// The page's drawing rolled into a .qsch with the inputs filled in, ready to open
@@ -640,6 +670,8 @@ pub fn view<'a, C: Circuit>(
     if let Some(kind) = state.diode_kind() {
         values.push(("diode_type", kind.short()));
     }
+    let source = state.source_text();
+    values.push(("source", source.as_str()));
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -784,6 +816,7 @@ mod tests {
                     assert!(
                         name == "voltage_kind"
                             || name == "diode_type"
+                            || name == "source"
                             || in_use.contains(name.as_str()),
                         "{file} uses {{{name}}}, which the page does not supply \
                          for {output} with {parts} parts"
@@ -1037,5 +1070,23 @@ mod tests {
         s.set_voltage_kind(VoltageKind::Peak);
         assert_eq!(s.texts[1], "1.414214");
         assert!((s.parsed.unwrap().0.voltage_rms - before).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_source_label_is_human_and_the_rolled_one_is_qspices() {
+        let mut s = CalcState::<RcPage>::new();
+        // A bare V reads as RMS; the frequency takes a line of its own.
+        assert_eq!(s.source_text(), "1V\n1k Hz");
+        let rolled = |s: &CalcState<RcPage>| {
+            s.roll_values()
+                .iter()
+                .find(|(k, _)| k == "source")
+                .map(|(_, v)| v.as_str())
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(rolled(&s), "SIN 0 1.414214 1k");
+        s.set_voltage_kind(VoltageKind::Peak);
+        assert_eq!(s.source_text(), "1.414214Vpk\n1k Hz");
     }
 }

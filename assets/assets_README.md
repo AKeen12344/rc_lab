@@ -75,7 +75,8 @@ Which names a drawing may use depends on its page's input table (`Circuit::FIELD
 | `esr` | supply | the capacitor ESR box |
 | `diode` | supply | the diode drop box |
 | `diode_type` | supply | the diode dropdown: `Si`, `Ge` or `Schottky` |
-| `voltage_kind` | most calculators | `RMS`, `Peak`, …, following the voltage box |
+| `source` | RC, RL, supply | the whole source label: human on screen, a `SIN 0 <Vamp> <Freq>` line when rolled |
+| `voltage_kind` | most calculators | `RMS`, `Peak`, …, following the voltage box (no drawing uses it now that `{source}` carries the unit) |
 
 Quiz and worksheet pages fill whatever key–value pairs the problem sheet lists, so a
 drawing there may use any name its sheet defines. A test loads every drawing and fails if
@@ -83,13 +84,16 @@ a drawing shows a `{name}` its page does not supply, so a stray placeholder cann
 the screen; `schematic_tool -- check` runs the same rule per drawing, and
 `schematic_tool -- render ... --value name=text` tries names without an app.
 
-The source symbols show the voltage as `{voltage} {voltage_kind}`, so the drawing says
-which unit the number is in (`SIN 0 5 RMS 1k`). QSPICE itself takes only the peak
-amplitude, so the app's **Roll .qsch** button fills the same placeholders differently: the
-voltage goes in as the peak in volts whatever the box's unit, and `{voltage_kind}` is
-dropped, leaving `SIN 0 7.07 1k` — a file QSPICE can open as is. Rolling substitutes on
-the raw bytes and re-parses the result, so a rolled file is the drawing QSpice wrote, not
-a rebuild.
+The source symbols show one `{source}` placeholder, and the page fills it two ways. On
+screen it reads like a person wrote it: the voltage with its volt and the kind's suffix
+(`1V` for RMS — a bare V is RMS — `1Vpk`, `1Vpp`, `1Vavg`), and the frequency with Hz on
+a line of its own. The sine shape is the symbol in the middle, so the text leaves the
+waveform out, and the DC offset is zero, so it is left out too. QSPICE itself takes the
+whole `SIN Voffset Vamp Freq` line positionally and the peak amplitude only, so the
+app's **Roll .qsch** button fills the same placeholder with what QSPICE reads: `SIN 0
+7.071068 1k`, the voltage back as the peak in volts whatever the box's unit. Rolling
+substitutes on the raw bytes and re-parses the result, so a rolled file is the drawing
+QSpice wrote, not a rebuild.
 
 ## Themes
 

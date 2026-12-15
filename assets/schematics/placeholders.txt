@@ -11,17 +11,17 @@
 rc_highpass.qsch
   text (-670,100) 1 75 | {capacitance}
   text (-300,50) 1 45 | {resistance}
-  text (-1300,-100) 1 7 | SINE 0 {voltage} {voltage_kind} {frequency}
+  text (-1300,-100) 1 7 | {source}
 rc_lowpass.qsch
   text (370,-200) 1 109 | {capacitance}
   text (150,-150) 1 7 | {resistance}
-  text (-1550,-150) 1 7 | SIN 0 {voltage} {voltage_kind} {frequency}
+  text (-1550,-150) 1 7 | {source}
 rl_lowpass.qsch
   text (100,-150) 1 7 | {resistance}
   text (-80,0) 1 109 | {inductance}
-  text (-400,-600) 1 7 | SINE 0 {voltage} {voltage_kind} {frequency}
+  text (-400,-600) 1 7 | {source}
 supply_half.qsch
   text (50,-150) 1 7 | {load}
   text (200,0) 1 45 | {diode_type}
   text (-500,-908) 1 13 | Turns={ratio} 1
-  text (180,-150) 1 7 | SIN 0 {voltage} {voltage_kind} {frequency}
+  text (180,-150) 1 7 | {source}
