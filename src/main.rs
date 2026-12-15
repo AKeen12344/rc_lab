@@ -59,6 +59,8 @@ pub enum Message {
     Tick(Instant),
     Theme(Theme),
     QspiceClicked,
+    /// The rolled .qsch was saved to this path, or the reason it was not.
+    Rolled(Result<Option<String>, String>),
     /// The input guide window on the calculator pages.
     GuideOpen,
     GuideClose,
@@ -137,6 +139,27 @@ impl App {
         }
     }
 
+    /// Rolls the page's drawing into a .qsch and asks where to save it. Cancelling saves
+    /// nothing and says nothing.
+    async fn roll_qsch(
+        rolled: Result<(&'static str, Vec<u8>), String>,
+    ) -> Result<Option<String>, String> {
+        let (name, bytes) = rolled?;
+        let stem = name.strip_suffix(".qsch").unwrap_or(name);
+        let Some(handle) = rfd::AsyncFileDialog::new()
+            .set_title("Save the rolled QSPICE schematic")
+            .set_file_name(format!("{stem}.qsch"))
+            .add_filter("QSPICE schematic (*.qsch)", &["qsch"])
+            .save_file()
+            .await
+        else {
+            return Ok(None);
+        };
+        let path = handle.path().to_path_buf();
+        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(Some(path.display().to_string()))
+    }
+
     /// Whether the QSPICE buttons can work, and what to say under them.
     fn sim_ui(&self) -> SimUi<'_> {
         let status = match (&self.sim, self.sim_note.is_empty()) {
@@ -191,6 +214,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             // The curve moved, so the plot should re-sharpen.
             Effect::CurveChanged => app.restart_refine(),
             Effect::Simulate(netlist) => app.simulate(netlist),
+            Effect::Roll(rolled) => return Task::perform(App::roll_qsch(rolled), Message::Rolled),
             Effect::Back => update_back_to_menu(app),
             Effect::OpenGuide => app.guide_open = true,
             Effect::VoltageKind(kind) => {
@@ -226,6 +250,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
         }
         Message::Theme(t) => app.theme = t,
+        Message::Rolled(result) => match result {
+            Ok(Some(path)) => app.sim_note = format!("wrote {path}"),
+            Ok(None) => app.sim_note.clear(),
+            Err(e) => app.sim_note = e,
+        },
         Message::QspiceClicked => {
             app.qspice = qspice::detect(); // re-check, in case it was just installed
             if app.qspice.is_none() {

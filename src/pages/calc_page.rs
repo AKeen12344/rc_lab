@@ -28,6 +28,7 @@ use iced::{
     Alignment, Element, Fill, Length, Theme,
 };
 use std::collections::HashMap;
+use std::f64::consts::SQRT_2;
 use std::fmt;
 
 // ---------------------------------------------------------------------------
@@ -265,6 +266,9 @@ pub enum CalcMsg<O> {
     Plot(PlotEvent),
     /// Run this page's circuit in QSPICE. The app handles it; the page ignores it.
     Simulate(Analysis),
+    /// Roll the page's drawing into a .qsch with the inputs filled in. The app handles
+    /// it; the page ignores it.
+    RollQsch,
     /// The voltage unit picker changed. The app applies it to every calculator.
     VoltageKind(VoltageKind),
     /// Navigation requests, for whoever hosts the page to act on.
@@ -361,6 +365,7 @@ impl<C: Circuit> CalcState<C> {
             CalcMsg::Output(_) | CalcMsg::AddPart | CalcMsg::RemovePart => true,
             CalcMsg::Plot(_)
             | CalcMsg::Simulate(_)
+            | CalcMsg::RollQsch
             | CalcMsg::VoltageKind(_)
             | CalcMsg::Back
             | CalcMsg::OpenGuide => false,
@@ -386,8 +391,11 @@ impl<C: Circuit> CalcState<C> {
             CalcMsg::RemovePart => self.resize(-1),
             CalcMsg::Plot(e) => self.plot_ui.apply(e),
             // Handled by the host, which owns navigation and the shared voltage unit.
-            CalcMsg::Simulate(_) | CalcMsg::VoltageKind(_) | CalcMsg::Back | CalcMsg::OpenGuide => {
-            }
+            CalcMsg::Simulate(_)
+            | CalcMsg::RollQsch
+            | CalcMsg::VoltageKind(_)
+            | CalcMsg::Back
+            | CalcMsg::OpenGuide => {}
         }
         if changes {
             self.plot_ui.view = None; // recenter on the new curve
@@ -413,6 +421,47 @@ impl<C: Circuit> CalcState<C> {
             .enumerate()
             .find(|(_, f)| f.kind == FieldKind::Diode)?;
         diode_kind_of(&self.texts[i])
+    }
+
+    /// The file the page is showing right now.
+    fn current_drawing(&self) -> &'static str {
+        C::schematic_for(self.output, self.parts_now())
+    }
+
+    /// What a rolled .qsch fills the placeholders with: the values as QSPICE reads them.
+    /// The voltage field becomes the peak amplitude SINE's Vamp takes, whatever unit the
+    /// box shows; the kind itself rides along only in the drawn picture, so it rolls in
+    /// as nothing.
+    pub fn roll_values(&self) -> Vec<(String, String)> {
+        let used = self.used_fields();
+        let mut out = Vec::with_capacity(C::FIELDS.len() + 1);
+        for (spec, text) in C::FIELDS.iter().zip(&self.texts).take(used) {
+            let value = if spec.kind == FieldKind::Voltage {
+                parse_si(text)
+                    .map(|p| format_value(self.voltage_kind.to_rms(p.value) * SQRT_2))
+                    .unwrap_or_else(|| text.clone())
+            } else {
+                schematic_text(spec, text)
+            };
+            out.push((spec.key.to_owned(), value));
+        }
+        out.push(("voltage_kind".into(), String::new()));
+        if let Some(kind) = self.diode_kind() {
+            out.push(("diode_type".into(), kind.short().into()));
+        }
+        out
+    }
+
+    /// The page's drawing rolled into a .qsch with the inputs filled in, ready to open
+    /// in QSPICE.
+    pub fn roll(&self) -> Result<(&'static str, Vec<u8>), String> {
+        let file = self.current_drawing();
+        let rolled = self.roll_values();
+        let refs: Vec<(&str, &str)> = rolled
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        crate::schematic::roll(file, &refs).map(|bytes| (file, bytes))
     }
 
     pub fn set_voltage_kind(&mut self, kind: VoltageKind) {
@@ -659,9 +708,12 @@ pub fn view<'a, C: Circuit>(
     } else {
         sim.status
     };
+    let roll = button("Roll .qsch")
+        .style(button::secondary)
+        .on_press(CalcMsg::RollQsch);
     let qspice = column![
         text("QSPICE").size(13),
-        row![ac_sweep, run("Waveform", Analysis::Transient)].spacing(8),
+        row![ac_sweep, run("Waveform", Analysis::Transient), roll].spacing(8),
         text(status).size(12).style(text::secondary),
     ]
     .spacing(6);
@@ -738,6 +790,16 @@ mod tests {
                     );
                 }
             }
+        }
+        // Rolling the drawing with these inputs gives a file that still parses and has
+        // nothing left to fill in — the voltage rolls in as the peak amplitude Vamp takes.
+        if let Ok((_, bytes)) = s.roll() {
+            let left = crate::schematic::placeholders_in(&bytes).unwrap();
+            assert!(
+                left.is_empty(),
+                "{} rolls with {left:?} unfilled",
+                s.current_drawing()
+            );
         }
         // And every file that is loaded is the drawing of something.
         assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());

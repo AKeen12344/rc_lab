@@ -145,6 +145,39 @@ pub fn placeholders_in(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
     Ok(found)
 }
 
+/// The drawing `name` with its `{placeholders}` replaced by `values`: a file QSpice can
+/// open, rolled from what the page holds. The substitution happens on the raw bytes, so
+/// every record survives exactly as QSpice wrote it, and values go in as given — no
+/// shortening, and an empty value removes its placeholder. The result is re-parsed, so a
+/// roll either produces a file the app can read again or names the problem.
+pub fn roll(name: &str, values: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let bytes = read(name)?;
+    roll_bytes(&bytes, values).map_err(|e| format!("{name}: {e}"))
+}
+
+fn roll_bytes(bytes: &[u8], values: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let mut out = bytes.to_vec();
+    for (key, value) in values {
+        out = replace_all(&out, format!("{{{key}}}").as_bytes(), value.as_bytes());
+    }
+    crate::qsch::parse::parse(&out)
+        .map(|_| out)
+        .map_err(|e| e.to_string())
+}
+
+/// Every `from` in `bytes` becomes `to`, scanning forward so replacements never rescan.
+fn replace_all(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while let Some(i) = rest.windows(from.len()).position(|w| w == from) {
+        out.extend_from_slice(&rest[..i]);
+        out.extend_from_slice(to);
+        rest = &rest[i + from.len()..];
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
 fn scan_placeholders(text: &str, found: &mut BTreeSet<String>) {
     let mut rest = text;
     while let Some(open) = rest.find('{') {
@@ -243,6 +276,33 @@ mod tests {
     use crate::qsch::geom::IPt;
     use crate::qsch::model::Schematic as ModelSchematic;
     use crate::qsch::model::{Component, Links, Symbol};
+
+    /// A one-text drawing as it sits on disk, braces and all.
+    fn one_text_file(text: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xFF, 0xD8, 0xFF, 0xDB];
+        out.extend_from_slice(b"\xABschematic\n");
+        out.extend_from_slice(b"  \xABtext (0,0) 1 7 0 0x1000000 -1 -1 \"");
+        out.extend_from_slice(text);
+        out.extend_from_slice(b"\"\xBB\n\xBB\n");
+        out
+    }
+
+    #[test]
+    fn roll_fills_placeholders_and_stays_readable() {
+        let file = one_text_file(b"R = {r}, kind {voltage_kind}");
+        let rolled = roll_bytes(&file, &[("r", "1.5k"), ("voltage_kind", "")]).unwrap();
+        assert!(rolled.windows(9).any(|w| w == b"R = 1.5k,"));
+        assert!(rolled.windows(4).any(|w| w == b"kind"));
+        assert!(placeholders_in(&rolled).unwrap().is_empty());
+    }
+
+    #[test]
+    fn replace_all_replaces_every_copy_and_keeps_the_rest() {
+        assert_eq!(replace_all(b"a{r}b{r}c", b"{r}", b"x"), b"axbxc");
+        assert_eq!(replace_all(b"no braces", b"{r}", b"x"), b"no braces");
+        assert_eq!(replace_all(b"{r}{r}", b"{r}", b""), b"");
+        assert_eq!(replace_all(b"\xAB{r}\xBB", b"{r}", b"1k"), b"\xAB1k\xBB");
+    }
 
     fn doc_with_texts(labels: &[&str]) -> Document {
         let symbol_texts = labels.iter().map(|&t| Text {

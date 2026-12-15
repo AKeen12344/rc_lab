@@ -83,6 +83,14 @@ a drawing shows a `{name}` its page does not supply, so a stray placeholder cann
 the screen; `schematic_tool -- check` runs the same rule per drawing, and
 `schematic_tool -- render ... --value name=text` tries names without an app.
 
+The source symbols show the voltage as `{voltage} {voltage_kind}`, so the drawing says
+which unit the number is in (`SIN 0 5 RMS 1k`). QSPICE itself takes only the peak
+amplitude, so the app's **Roll .qsch** button fills the same placeholders differently: the
+voltage goes in as the peak in volts whatever the box's unit, and `{voltage_kind}` is
+dropped, leaving `SIN 0 7.07 1k` — a file QSPICE can open as is. Rolling substitutes on
+the raw bytes and re-parses the result, so a rolled file is the drawing QSpice wrote, not
+a rebuild.
+
 ## Themes
 
 Colors with a fixed meaning in QSpice (tap errors, block fills) are drawn as the format
