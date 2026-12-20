@@ -254,7 +254,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
         format!("C1 to C{}", n - 1)
     };
     ws.rows(
-        format!("TARGET Ceq = {}, keeping {kept}", si(s.target_f, "F")),
+        format!(
+            "TARGET Ceq = {}: find C{n} (with {kept} as shown)",
+            si(s.target_f, "F")
+        ),
         Some(target_hint),
         [Question::farads(TARGET_LABELS[n - 1], last)],
     );

@@ -255,7 +255,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
         format!("L1 to L{}", n - 1)
     };
     ws.rows(
-        format!("TARGET Leq = {}, keeping {kept}", si(s.target_h, "H")),
+        format!(
+            "TARGET Leq = {}: find L{n} (with {kept} as shown)",
+            si(s.target_h, "H")
+        ),
         Some(target_hint),
         [Question::henries(TARGET_LABELS[n - 1], last)],
     );
