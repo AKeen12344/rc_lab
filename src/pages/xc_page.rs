@@ -36,7 +36,7 @@ impl Circuit for XcPage {
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "xc.json"
+        "xc.qsch"
     }
 
     fn subtitle(_: Fixed) -> &'static str {

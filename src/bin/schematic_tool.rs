@@ -1,484 +1,444 @@
-//! Live editor, checker and SVG exporter for the schematic layouts.
+//! Checker and exporter for the QSpice drawings.
 //!
-//! It calls the same assembler the program uses (`rc_filter_lab::schematic`), so what you see
-//! here is exactly what the program draws.
+//! It calls the same loader the program uses (`rc_filter_lab::schematic`), so what this
+//! reports is exactly what the program draws.
 //!
-//!     cargo run --bin schematic_tool                       # live editor in your browser
-//!     cargo run --bin schematic_tool -- serve rc_lowpass.json
-//!     cargo run --bin schematic_tool -- check              # validate every layout
-//!     cargo run --bin schematic_tool -- render rc_lowpass.json --theme Dark -o out.svg
+//!     cargo run --bin schematic_tool -- check               # load every drawing
+//!     cargo run --bin schematic_tool -- check rc_lowpass.qsch
+//!     cargo run --bin schematic_tool -- render rc_lowpass.qsch --theme Dark -o out.svg
+//!     cargo run --bin schematic_tool -- render rc_lowpass.qsch -o out.png --dpi 300
+//!     cargo run --bin schematic_tool -- reapply             # re-inject {placeholders}
 //!
-//! Options before the command: `--schematics DIR`, `--components DIR` (default: the
-//! `assets/` folders of the source tree; `RC_LAB_SCHEMATICS` / `RC_LAB_COMPONENTS` also work).
+//! `--theme NAME` picks any of the app's 22 themes (default Dark). `--value name=value`
+//! fills one `{name}` placeholder (repeatable). `RC_LAB_SCHEMATICS` points the loader at a
+//! real folder instead of the compiled-in drawings.
 use iced::Theme;
-use rc_filter_lab::schematic::{theme_colors, Assets, Report, Schematic};
-use serde_json::{json, Value};
-use std::{
-    io::{Read, Write},
-    net::{TcpListener, TcpStream},
-    path::PathBuf,
-    process::ExitCode,
-    thread,
-};
+use rc_filter_lab::qsch::{raster, svg, ExportOptions};
+use rc_filter_lab::schematic::{names, placeholders_in, Schematic};
+use std::path::PathBuf;
+use std::process::ExitCode;
 
-const EDITOR_PAGE: &str = include_str!("schematic_editor.html");
+const USAGE: &str = "\
+schematic_tool - check and export the QSpice drawings
 
-/// Sample values so the preview has something to show. Preview data only: which names the
-/// program really supplies is checked by the application's tests against its field tables.
-const SAMPLES: &[(&str, &str)] = &[
-    // In the form the program supplies them: engineering notation.
-    ("frequency", "1k"),
-    ("voltage", "1"),
-    ("voltage_kind", "RMS"),
-    ("resistance", "100"),
-    ("capacitance", "100n"),
-    ("inductance", "10m"),
-    ("winding", "5"),
-    ("vdc", "10"),
-    ("r1", "50"),
-    ("r2", "119"),
-    ("r3", "324"),
-    ("r4", "465"),
-    ("r5", "274"),
-    ("c1", "4.7µ"),
-    ("c2", "22.6n"),
-    ("c3", "1µ"),
-    ("l1", "1m"),
-    ("l2", "2.2m"),
-    ("l3", "4.7m"),
-    ("ratio", "2"),
-    ("load", "8"),
-];
+USAGE:
+    schematic_tool check [FILE]...
+    schematic_tool render FILE [-o OUT] [--theme NAME] [--value NAME=VALUE]... [--dpi N]
+                               [--transparent] [--margin UNITS]
+    schematic_tool reapply [FILE]...
+
+With no FILE, `check` loads every drawing shipped in assets/schematics. `render` writes an
+SVG or PNG (by the extension of OUT, default out.svg). `reapply` re-injects the
+{placeholders} a QSpice re-export wiped: it follows placeholders.txt in the drawings folder
+(RC_LAB_SCHEMATICS, else assets/schematics), where each drawing lists rules of the form
+
+    <record locator> | <text>
+
+The record whose line contains the locator gets its quoted text replaced. Locators must
+match exactly one record and hold no quote, so position-based locators like
+`text (-670,100) 1 75` keep working after the text they replaced has changed.
+";
 
 fn theme_named(name: &str) -> Option<Theme> {
     Theme::ALL.iter().find(|t| t.to_string() == name).cloned()
 }
 
-fn default_theme() -> Theme {
-    Theme::Dark
-}
-
-fn process(assets: &Assets, text: &str) -> (Option<Schematic>, Report) {
-    Schematic::diagnose(text, |n| assets.component(n))
-}
-
 fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
-        Ok(code) => code,
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
-            ExitCode::from(2)
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
         }
     }
 }
 
-fn run(mut args: Vec<String>) -> Result<ExitCode, String> {
-    let (mut schematics, mut components) = (None, None);
-    while let Some(first) = args.first() {
-        let slot = match first.as_str() {
-            "--schematics" => &mut schematics,
-            "--components" => &mut components,
-            _ => break,
-        };
-        if args.len() < 2 {
-            return Err(format!("{first} needs a folder"));
-        }
-        *slot = Some(PathBuf::from(args.remove(1)));
-        args.remove(0);
-    }
-    let assets = Assets::source_tree().with_dirs(schematics, components);
-
-    let cmd = if args.is_empty() {
-        "serve".to_string()
-    } else {
-        args.remove(0)
+fn run() -> Result<(), String> {
+    let mut it = std::env::args().skip(1);
+    let Some(command) = it.next() else {
+        print!("{USAGE}");
+        return Ok(());
     };
-    match cmd.as_str() {
-        "serve" => serve(&assets, args),
-        "check" => Ok(check(&assets, args)),
-        "render" => render(&assets, args),
+    match command.as_str() {
+        "check" => check(it.collect()),
+        "render" => render(it.collect()),
+        "reapply" => reapply(it.collect()),
         "-h" | "--help" | "help" => {
-            println!("{}", HELP);
-            Ok(ExitCode::SUCCESS)
+            print!("{USAGE}");
+            Ok(())
         }
-        other => Err(format!("unknown command '{other}'\n\n{HELP}")),
+        other => Err(format!(
+            "unknown command '{other}' (try check, render or reapply)"
+        )),
     }
 }
 
-const HELP: &str = "usage: schematic_tool [--schematics DIR] [--components DIR] [COMMAND]
-
-  serve [FILE] [--port N] [--no-browser]   live editor and preview (the default)
-  check [FILE...]                          validate layouts; exit code 1 on errors
-  render FILE [--theme NAME] [--value NAME=VALUE]... [--overlay] [-o OUT]";
-
-// ---------------------------------------------------------------------------
-// check / render
-// ---------------------------------------------------------------------------
-
-fn check(assets: &Assets, files: Vec<String>) -> ExitCode {
-    let names = if files.is_empty() {
-        assets.layout_names()
-    } else {
-        files
-    };
-    if names.is_empty() {
-        println!("No layouts found in {}", assets.locations().0);
-        return ExitCode::FAILURE;
+/// Loads each drawing the way the program does. The exit code is 1 if any drawing cannot
+/// be loaded; warnings and placeholders are reported for the ones that do.
+fn check(files: Vec<String>) -> Result<(), String> {
+    let targets = if files.is_empty() { names() } else { files };
+    if targets.is_empty() {
+        println!("no drawings found in assets/schematics");
+        return Ok(());
     }
-    let mut bad = 0;
-    for name in &names {
-        let report = match assets.layout(name) {
-            Ok(text) => process(assets, &text).1,
-            Err(e) => Report {
-                errors: vec![e],
-                warnings: vec![],
-            },
-        };
-        let failed = !report.errors.is_empty();
-        println!("{} {name}", if failed { "✗" } else { "✓" });
-        for e in &report.errors {
-            println!("    error:   {e}");
+    let mut failed = 0;
+    for name in &targets {
+        match Schematic::load(name) {
+            Ok(s) => {
+                println!("✓ {name}");
+                for p in s.placeholders() {
+                    println!("  placeholder {{{p}}}");
+                }
+            }
+            Err(e) => {
+                failed += 1;
+                println!("✗ {e}");
+            }
         }
-        for w in &report.warnings {
-            println!("    warning: {w}");
-        }
-        bad += usize::from(failed);
     }
-    println!("\n{} of {} layouts OK", names.len() - bad, names.len());
-    if bad > 0 {
-        ExitCode::FAILURE
+    println!(
+        "{} of {} drawings OK",
+        targets.len() - failed,
+        targets.len()
+    );
+    if failed > 0 {
+        Err(format!("{failed} drawing(s) failed to load"))
     } else {
-        ExitCode::SUCCESS
+        Ok(())
     }
 }
 
-fn render(assets: &Assets, mut args: Vec<String>) -> Result<ExitCode, String> {
-    if args.is_empty() {
-        return Err("render needs a layout file name".into());
-    }
-    let file = args.remove(0);
-    let mut theme = default_theme();
-    let mut overlay = false;
-    let mut output = None;
-    let mut values: Vec<(String, String)> = SAMPLES
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
+fn render(args: Vec<String>) -> Result<(), String> {
     let mut it = args.into_iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--overlay" => overlay = true,
+    let file = it.next().ok_or("render needs a drawing file")?;
+    let mut out = "out.svg".to_owned();
+    let mut theme = Theme::Dark;
+    let mut values: Vec<(String, String)> = Vec::new();
+    let mut opts = ExportOptions::default();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "-o" | "--out" => out = it.next().ok_or("-o needs a file name")?,
             "--theme" => {
                 let n = it.next().ok_or("--theme needs a name")?;
                 theme = theme_named(&n).ok_or_else(|| format!("unknown theme '{n}'"))?;
             }
             "--value" => {
                 let kv = it.next().ok_or("--value needs name=value")?;
-                let (k, v) = kv
-                    .split_once('=')
-                    .ok_or_else(|| format!("--value expects name=value, got '{kv}'"))?;
-                values.push((k.to_string(), v.to_string()));
+                let (k, v) = kv.split_once('=').ok_or("--value needs name=value")?;
+                values.push((k.to_owned(), v.to_owned()));
             }
-            "-o" | "--output" => output = Some(it.next().ok_or("-o needs a path")?),
-            other => return Err(format!("unknown option '{other}'")),
+            "--dpi" => {
+                let v: f64 = it
+                    .next()
+                    .ok_or("--dpi needs a number")?
+                    .parse()
+                    .map_err(|_| "--dpi needs a number")?;
+                if !(v > 0.0 && v.is_finite()) {
+                    return Err("--dpi must be a positive number".into());
+                }
+                opts.dpi = v;
+            }
+            "--margin" => {
+                let v: f64 = it
+                    .next()
+                    .ok_or("--margin needs a number")?
+                    .parse()
+                    .map_err(|_| "--margin needs a number")?;
+                if !(v >= 0.0 && v.is_finite()) {
+                    return Err("--margin must not be negative".into());
+                }
+                opts.margin = v;
+            }
+            "--transparent" => opts.transparent = true,
+            s => return Err(format!("unknown option {s}")),
         }
     }
-    let text = assets.layout(&file)?;
-    let (schematic, report) = process(assets, &text);
-    for w in &report.warnings {
-        eprintln!("warning: {w}");
-    }
-    let Some(schematic) = schematic else {
-        for e in &report.errors {
-            eprintln!("error: {e}");
-        }
-        return Ok(ExitCode::FAILURE);
-    };
-    values.reverse(); // the assembler uses the first match, so overrides go first
-    let pairs = value_pairs(&values);
-    let svg = schematic.render_with(&theme, &pairs, overlay);
-    match output {
-        Some(path) => {
-            std::fs::write(&path, svg).map_err(|e| format!("cannot write {path}: {e}"))?;
-            println!("wrote {path}");
-        }
-        None => println!("{svg}"),
-    }
-    Ok(ExitCode::SUCCESS)
-}
 
-fn value_pairs(values: &[(String, String)]) -> Vec<(&str, &str)> {
-    values
+    let schematic = Schematic::load(&file)?;
+    let values: Vec<(&str, &str)> = values
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect()
+        .collect();
+    let scene = schematic.scene(&theme, &values);
+    let data: Vec<u8> = match out.rsplit('.').next().unwrap_or_default() {
+        "png" => raster::to_png(&scene, &opts).map_err(|e| e.to_string())?,
+        "svg" => svg::to_svg(&scene, &opts).into_bytes(),
+        _ => return Err("the output file must end in .svg or .png".into()),
+    };
+    std::fs::write(&out, &data).map_err(|e| format!("{out}: {e}"))?;
+    println!("wrote {out}");
+    Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Live editor: a tiny single-purpose HTTP server on localhost
-// ---------------------------------------------------------------------------
+/// One `placeholders.txt` rule: the record whose line holds `locator` gets its quoted
+/// text replaced by `text`.
+#[derive(Debug)]
+struct Rule {
+    file: String,
+    locator: String,
+    text: String,
+}
 
-fn serve(assets: &Assets, mut args: Vec<String>) -> Result<ExitCode, String> {
-    let (mut port, mut open_browser, mut file) = (8765u16, true, None);
-    while !args.is_empty() {
-        let a = args.remove(0);
-        match a.as_str() {
-            "--port" => {
-                port = args
-                    .first()
-                    .and_then(|p| p.parse().ok())
-                    .ok_or("--port needs a number")?;
-                args.remove(0);
+/// The folder the drawings are edited in: `RC_LAB_SCHEMATICS`, else the repo's own.
+fn drawings_folder() -> PathBuf {
+    std::env::var_os("RC_LAB_SCHEMATICS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("assets/schematics"))
+}
+
+/// Re-injects the `{placeholders}` a QSpice re-export wiped, following the
+/// `placeholders.txt` manifest next to the drawings.
+fn reapply(files: Vec<String>) -> Result<(), String> {
+    let folder = drawings_folder();
+    let manifest_path = folder.join("placeholders.txt");
+    let manifest = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let rules = parse_manifest(&manifest)?;
+    let wanted: Vec<&Rule> = if files.is_empty() {
+        rules.iter().collect()
+    } else {
+        for f in &files {
+            if !rules.iter().any(|r| &r.file == f) {
+                return Err(format!("placeholders.txt has no rules for {f}"));
             }
-            "--no-browser" => open_browser = false,
-            _ if !a.starts_with('-') => file = Some(a),
-            other => return Err(format!("unknown option '{other}'")),
         }
-    }
-    let listener = (port..port.saturating_add(20))
-        .find_map(|p| TcpListener::bind(("127.0.0.1", p)).ok())
-        .ok_or("No free port found.")?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let url = format!(
-        "http://127.0.0.1:{port}/{}",
-        file.map(|f| format!("#{f}")).unwrap_or_default()
-    );
-    let (s, c) = assets.locations();
-    println!("Schematics: {s}\nComponents: {c}\nOpen {url}  (Ctrl+C to stop)");
-    if open_browser {
-        let _ = open::that(&url);
-    }
-    for stream in listener.incoming().flatten() {
-        let assets = assets.clone();
-        thread::spawn(move || {
-            let _ = handle(stream, &assets);
-        });
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-struct Request {
-    method: String,
-    path: String,
-    query: String,
-    body: Vec<u8>,
-}
-
-fn read_request(stream: &mut TcpStream) -> Option<Request> {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 4096];
-    let head_end = loop {
-        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i;
-        }
-        let n = stream.read(&mut chunk).ok()?;
-        if n == 0 || buf.len() > 1 << 20 {
-            return None;
-        }
-        buf.extend_from_slice(&chunk[..n]);
+        rules
+            .iter()
+            .filter(|r| files.iter().any(|f| f == &r.file))
+            .collect()
     };
-    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
-    let mut lines = head.lines();
-    let mut first = lines.next()?.split_whitespace();
-    let method = first.next()?.to_string();
-    let target = first.next()?;
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let length = lines
-        .filter_map(|l| l.split_once(':'))
-        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, v)| v.trim().parse::<usize>().ok())
-        .unwrap_or(0);
-    let mut body = buf[head_end + 4..].to_vec();
-    while body.len() < length && body.len() < 8 << 20 {
-        let n = stream.read(&mut chunk).ok()?;
-        if n == 0 {
-            break;
+    let mut order: Vec<String> = Vec::new();
+    for r in &wanted {
+        if !order.contains(&r.file) {
+            order.push(r.file.clone());
         }
-        body.extend_from_slice(&chunk[..n]);
     }
-    Some(Request {
-        method,
-        path: path.to_string(),
-        query: query.to_string(),
-        body,
-    })
+    let mut failed = 0;
+    for file in &order {
+        let rules: Vec<&Rule> = wanted.iter().filter(|r| &r.file == file).copied().collect();
+        if let Err(e) = apply_rules(&folder, file, &rules) {
+            failed += 1;
+            println!("✗ {e}");
+        }
+    }
+    if failed > 0 {
+        Err(format!("{failed} drawing(s) failed to reapply"))
+    } else {
+        Ok(())
+    }
 }
 
-fn respond(stream: &mut TcpStream, status: u16, ctype: &str, body: &[u8]) -> std::io::Result<()> {
-    let reason = match status {
-        200 => "OK",
-        400 => "Bad Request",
-        404 => "Not Found",
-        _ => "Error",
-    };
-    write!(
-        stream,
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
-    )?;
-    stream.write_all(body)
-}
-
-fn send_json(stream: &mut TcpStream, status: u16, v: Value) -> std::io::Result<()> {
-    respond(stream, status, "application/json", v.to_string().as_bytes())
-}
-
-/// A layout file name that cannot escape the folder.
-fn name_ok(name: &str) -> bool {
-    name.ends_with(".json")
-        && name.len() > 5
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
-}
-
-fn mtime_secs(assets: &Assets, name: &str) -> f64 {
-    assets
-        .layout_mtime(name)
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0.0, |d| d.as_secs_f64())
-}
-
-fn query_param(query: &str, key: &str) -> String {
-    query
-        .split('&')
-        .filter_map(|kv| kv.split_once('='))
-        .find(|(k, _)| *k == key)
-        .map(|(_, v)| {
-            v.replace("%2E", ".")
-                .replace("%5F", "_")
-                .replace("%2D", "-")
-        })
-        .unwrap_or_default()
-}
-
-fn handle(mut stream: TcpStream, assets: &Assets) -> std::io::Result<()> {
-    let Some(req) = read_request(&mut stream) else {
-        return Ok(());
-    };
-    match (req.method.as_str(), req.path.as_str()) {
-        ("GET", "/") => respond(&mut stream, 200, "text/html", EDITOR_PAGE.as_bytes()),
-        ("GET", "/api/info") => {
-            let themes: serde_json::Map<String, Value> = Theme::ALL
-                .iter()
-                .map(|t| {
-                    let (text, bg) = theme_colors(t);
-                    (t.to_string(), json!({ "text": text, "bg": bg }))
-                })
-                .collect();
-            let components: Vec<Value> = assets
-                .component_names()
-                .into_iter()
-                .map(|(name, folder)| {
-                    match assets
-                        .component(&name)
-                        .and_then(|src| Schematic::component_size(&src))
-                    {
-                        Ok((w, h)) => {
-                            json!({ "name": name, "folder": folder, "size": format!("{w} × {h}") })
-                        }
-                        Err(e) => json!({ "name": name, "folder": folder, "error": e }),
-                    }
-                })
-                .collect();
-            let (s, c) = assets.locations();
-            let samples: serde_json::Map<String, Value> = SAMPLES
-                .iter()
-                .map(|(k, v)| (k.to_string(), json!(v)))
-                .collect();
-            send_json(
-                &mut stream,
-                200,
-                json!({
-                    "layouts": assets.layout_names(),
-                    "components": components,
-                    "themes": themes,
-                    "defaultTheme": default_theme().to_string(),
-                    "schematicsDir": s,
-                    "componentsDir": c,
-                    "families": { "": samples },
-                    "stamp": assets.stamp(),
-                }),
+/// Applies `rules` to one drawing on disk and reports the placeholders it now shows.
+fn apply_rules(folder: &std::path::Path, file: &str, rules: &[&Rule]) -> Result<(), String> {
+    let path = folder.join(file);
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut lines: Vec<Vec<u8>> = bytes
+        .split_inclusive(|&b| b == b'\n')
+        .map(<[u8]>::to_vec)
+        .collect();
+    for rule in rules {
+        let loc = rule.locator.as_bytes();
+        let hits: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.windows(loc.len()).any(|w| w == loc))
+            .map(|(i, _)| i)
+            .collect();
+        let i = match hits[..] {
+            [i] => i,
+            [] => return Err(format!("{file}: no record matches '{}'", rule.locator)),
+            _ => {
+                return Err(format!(
+                    "{file}: '{}' matches {} records, it must match one",
+                    rule.locator,
+                    hits.len()
+                ))
+            }
+        };
+        let line = &mut lines[i];
+        let open = line.iter().position(|&b| b == b'"').ok_or_else(|| {
+            format!(
+                "{file}: the record matching '{}' has no quoted text",
+                rule.locator
             )
+        })?;
+        let close = line
+            .iter()
+            .rposition(|&b| b == b'"')
+            .filter(|&c| c > open)
+            .ok_or_else(|| {
+                format!(
+                    "{file}: the record matching '{}' has no quoted text",
+                    rule.locator
+                )
+            })?;
+        let mut next = line[..=open].to_vec();
+        next.extend_from_slice(rule.text.as_bytes());
+        next.extend_from_slice(&line[close..]);
+        *line = next;
+    }
+    let out: Vec<u8> = lines.concat();
+    if out != bytes {
+        std::fs::write(&path, &out).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("✓ {file}: {} placeholder(s) written", rules.len());
+    } else {
+        println!("✓ {file}: already up to date");
+    }
+    for p in placeholders_in(&out)? {
+        println!("  placeholder {{{p}}}");
+    }
+    Ok(())
+}
+
+/// Reads the manifest: non-indented lines name drawings, indented lines are
+/// `locator | text` rules for the drawing named above them; `#` starts a comment.
+fn parse_manifest(text: &str) -> Result<Vec<Rule>, String> {
+    let mut rules: Vec<Rule> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for (n, raw) in text.lines().enumerate() {
+        let line = raw.trim_end();
+        let err = |m: &str| format!("placeholders.txt line {}: {m}", n + 1);
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
         }
-        ("GET", "/api/file") => {
-            let name = query_param(&req.query, "name");
-            match name_ok(&name).then(|| assets.layout(&name)) {
-                Some(Ok(text)) => send_json(
-                    &mut stream,
-                    200,
-                    json!({ "text": text, "mtime": mtime_secs(assets, &name) }),
-                ),
-                _ => send_json(&mut stream, 404, json!({ "error": "no such layout" })),
+        if line.starts_with(char::is_whitespace) {
+            let file = seen
+                .last()
+                .ok_or_else(|| err("an indented rule must follow a drawing name"))?;
+            let (locator, text) = line
+                .trim()
+                .split_once('|')
+                .ok_or_else(|| err("a rule needs `locator | text`"))?;
+            let locator = locator.trim();
+            let text = text.trim();
+            if locator.is_empty() {
+                return Err(err("the locator is empty"));
             }
-        }
-        ("GET", "/api/stamp") => send_json(&mut stream, 200, json!({ "stamp": assets.stamp() })),
-        ("POST", "/api/render") => {
-            let Ok(data) = serde_json::from_slice::<Value>(&req.body) else {
-                return send_json(&mut stream, 400, json!({ "error": "bad request" }));
-            };
-            let text = data["text"].as_str().unwrap_or("");
-            let theme = data["theme"]
-                .as_str()
-                .and_then(theme_named)
-                .unwrap_or_else(default_theme);
-            let (schematic, report) = process(assets, text);
-            let mut result = json!({
-                "errors": report.errors,
-                "warnings": report.warnings,
-                "svg": null,
-                "placeholders": [],
+            if locator.contains('"') {
+                return Err(err("the locator must not contain a quote"));
+            }
+            if text.is_empty() {
+                return Err(err("the text is empty"));
+            }
+            rules.push(Rule {
+                file: file.clone(),
+                locator: locator.to_owned(),
+                text: text.to_owned(),
             });
-            if let Some(s) = schematic {
-                let mut values: Vec<(String, String)> = SAMPLES
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect();
-                if let Some(map) = data["values"].as_object() {
-                    for (k, v) in map {
-                        let v = v
-                            .as_str()
-                            .map(str::to_string)
-                            .unwrap_or_else(|| v.to_string());
-                        values.push((k.clone(), v));
-                    }
-                }
-                // The assembler uses the first match, so overrides go first.
-                values.reverse();
-                result["placeholders"] = json!(s.placeholders());
-                result["svg"] = json!(s.render_with(
-                    &theme,
-                    &value_pairs(&values),
-                    data["overlay"].as_bool().unwrap_or(false)
-                ));
+        } else {
+            let name = line.trim();
+            if !(name.ends_with(".qsch") || name.ends_with(".qsym")) {
+                return Err(err("a drawing name must end in .qsch or .qsym"));
             }
-            send_json(&mut stream, 200, result)
+            if seen.iter().any(|f| f == name) {
+                return Err(err("the drawing is listed twice"));
+            }
+            seen.push(name.to_owned());
         }
-        ("POST", "/api/save") => {
-            let Ok(data) = serde_json::from_slice::<Value>(&req.body) else {
-                return send_json(&mut stream, 400, json!({ "error": "bad request" }));
-            };
-            let name = data["name"].as_str().unwrap_or("");
-            let text = data["text"].as_str().unwrap_or("");
-            if !name_ok(name) {
-                return send_json(&mut stream, 400, json!({ "error": "bad file name" }));
-            }
-            if let Err(e) = serde_json::from_str::<Value>(text) {
-                return send_json(
-                    &mut stream,
-                    400,
-                    json!({ "error": format!("not saved: invalid JSON ({e})") }),
-                );
-            }
-            match assets.save_layout(name, text) {
-                Ok(()) => send_json(
-                    &mut stream,
-                    200,
-                    json!({ "ok": true, "mtime": mtime_secs(assets, name) }),
-                ),
-                Err(e) => send_json(&mut stream, 400, json!({ "error": e })),
-            }
-        }
-        _ => respond(&mut stream, 404, "text/plain", b"not found"),
+    }
+    if rules.is_empty() {
+        return Err("placeholders.txt has no rules".into());
+    }
+    Ok(rules)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(locator: &str, text: &str) -> Vec<u8> {
+        let mut line = vec![0xAB];
+        line.extend_from_slice(locator.as_bytes());
+        line.extend_from_slice(format!(" \"{text}\"").as_bytes());
+        line.push(0xBB);
+        line.push(b'\n');
+        line
+    }
+
+    #[test]
+    fn manifest_rules_follow_their_drawing() {
+        let rules = parse_manifest(
+            "# a comment\n\
+             a.qsch\n  text (1,2) 1 7 | {r}\n\
+             b.qsym\n  # another comment\n  text (3,4) 1 7 | V{n}\n",
+        )
+        .unwrap();
+        assert_eq!(rules.len(), 2);
+        assert_eq!(
+            (rules[0].file.as_str(), rules[0].text.as_str()),
+            ("a.qsch", "{r}")
+        );
+        assert_eq!(rules[1].file.as_str(), "b.qsym");
+    }
+
+    #[test]
+    fn manifest_problems_are_line_numbered() {
+        assert!(parse_manifest("  text (1,2) | {r}\n")
+            .unwrap_err()
+            .contains("line 1"));
+        assert!(parse_manifest("a.qsch\n  no pipe here\n")
+            .unwrap_err()
+            .contains("line 2"));
+        assert!(parse_manifest("a.qsch\n  text \"x\" | {r}\n")
+            .unwrap_err()
+            .contains("quote"));
+        assert!(parse_manifest("a.txt\n").unwrap_err().contains(".qsch"));
+        assert!(parse_manifest("a.qsch\na.qsch\n")
+            .unwrap_err()
+            .contains("twice"));
+        assert!(parse_manifest("").unwrap_err().contains("no rules"));
+    }
+
+    #[test]
+    fn reapply_replaces_the_quoted_text_and_repeats_safely() {
+        let dir = std::env::temp_dir().join(format!("reapply-write-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes = [
+            record("text (1,2) 1 7", "<val>"),
+            record("text (3,4) 1 7", "V1"),
+        ]
+        .concat();
+        std::fs::write(dir.join("d.qsch"), &bytes).unwrap();
+        let rule = Rule {
+            file: "d.qsch".into(),
+            locator: "text (1,2) 1 7".into(),
+            text: "{r}".into(),
+        };
+        apply_rules(&dir, "d.qsch", &[&rule]).unwrap();
+        let once = std::fs::read(dir.join("d.qsch")).unwrap();
+        assert!(once.windows(5).any(|w| w == b"\"{r}\""));
+        apply_rules(&dir, "d.qsch", &[&rule]).unwrap();
+        let twice = std::fs::read(dir.join("d.qsch")).unwrap();
+        assert_eq!(once, twice);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reapply_rejects_ambiguous_and_missing_locators() {
+        let dir = std::env::temp_dir().join(format!("reapply-reject-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes = [
+            record("text (1,2) 1 7", "<val>"),
+            record("text (3,4) 1 7", "V1"),
+        ]
+        .concat();
+        std::fs::write(dir.join("d.qsch"), bytes).unwrap();
+        let broad = Rule {
+            file: "d.qsch".into(),
+            locator: "text".into(),
+            text: "{r}".into(),
+        };
+        assert!(apply_rules(&dir, "d.qsch", &[&broad])
+            .unwrap_err()
+            .contains("matches 2 records, it must match one"));
+        let missing = Rule {
+            file: "d.qsch".into(),
+            locator: "text (9,9)".into(),
+            text: "{r}".into(),
+        };
+        assert!(apply_rules(&dir, "d.qsch", &[&missing])
+            .unwrap_err()
+            .contains("no record matches"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -37,6 +37,53 @@ pub enum Rectifier {
     Bridge,
 }
 
+/// The diode types the supply page offers, with the textbook forward drop of each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiodeKind {
+    Silicon,
+    Germanium,
+    Schottky,
+}
+
+impl DiodeKind {
+    pub const ALL: [DiodeKind; 3] = [Self::Silicon, Self::Germanium, Self::Schottky];
+
+    /// Forward drop in volts, as the textbooks give it.
+    pub fn drop(self) -> f64 {
+        match self {
+            Self::Silicon => 0.7,
+            Self::Germanium => 0.3,
+            Self::Schottky => 0.2,
+        }
+    }
+
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Silicon => "Si",
+            Self::Germanium => "Ge",
+            Self::Schottky => "Schottky",
+        }
+    }
+
+    /// The kind whose drop is `drop`, for reading the field box back.
+    pub fn from_drop(drop: f64) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|k| (k.drop() - drop).abs() < 1e-9)
+    }
+}
+
+impl fmt::Display for DiodeKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Silicon => "Silicon",
+            Self::Germanium => "Germanium",
+            Self::Schottky => "Schottky",
+        })
+    }
+}
+
 impl Rectifier {
     pub const ALL: [Rectifier; 3] = [Self::HalfWave, Self::CenterTap, Self::Bridge];
 

@@ -43,10 +43,10 @@ impl Circuit for LcrPage {
 
     fn schematic_file(output: LcrOutput) -> &'static str {
         match output {
-            LcrOutput::BandPass => "lcr_bandpass.json",
-            LcrOutput::LowPass => "lcr_lowpass.json",
-            LcrOutput::HighPass => "lcr_highpass.json",
-            LcrOutput::BandStop => "lcr_bandstop.json",
+            LcrOutput::BandPass => "lcr_bandpass.qsch",
+            LcrOutput::LowPass => "lcr_lowpass.qsch",
+            LcrOutput::HighPass => "lcr_highpass.qsch",
+            LcrOutput::BandStop => "lcr_bandstop.qsch",
         }
     }
 

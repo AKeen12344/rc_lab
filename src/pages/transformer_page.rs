@@ -48,8 +48,8 @@ impl Circuit for TransformerPage {
 
     fn schematic_file(output: TransformerMode) -> &'static str {
         match output {
-            TransformerMode::CentreTap => "transformer.json",
-            TransformerMode::Simple => "transformer_simple.json",
+            TransformerMode::CentreTap => "transformer.qsch",
+            TransformerMode::Simple => "transformer_simple.qsch",
         }
     }
 

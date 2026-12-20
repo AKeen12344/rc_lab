@@ -19,25 +19,25 @@ const START_HZ: f64 = 1000.0;
 
 /// One drawing per part count, 2 to [`MAX_INDS`]. Index 0 is for two parts.
 const SERIES_DRAWINGS: [&str; 5] = [
-    "ind_series_2.json",
-    "ind_series_3.json",
-    "ind_series_4.json",
-    "ind_series_5.json",
-    "ind_series_6.json",
+    "ind_series_2.qsch",
+    "ind_series_3.qsch",
+    "ind_series_4.qsch",
+    "ind_series_5.qsch",
+    "ind_series_6.qsch",
 ];
 const PARALLEL_DRAWINGS: [&str; 5] = [
-    "ind_parallel_2.json",
-    "ind_parallel_3.json",
-    "ind_parallel_4.json",
-    "ind_parallel_5.json",
-    "ind_parallel_6.json",
+    "ind_parallel_2.qsch",
+    "ind_parallel_3.qsch",
+    "ind_parallel_4.qsch",
+    "ind_parallel_5.qsch",
+    "ind_parallel_6.qsch",
 ];
 /// L1 and a bank of at least two, so three parts to [`MAX_INDS`]. Index 0 is for three parts.
 const BANK_DRAWINGS: [&str; 4] = [
-    "ind_bank_3.json",
-    "ind_bank_4.json",
-    "ind_bank_5.json",
-    "ind_bank_6.json",
+    "ind_bank_3.qsch",
+    "ind_bank_4.qsch",
+    "ind_bank_5.qsch",
+    "ind_bank_6.qsch",
 ];
 
 impl Circuit for IndsPage {
@@ -96,7 +96,7 @@ impl Circuit for IndsPage {
         match output {
             IndTopology::Series => SERIES_DRAWINGS[n - 2],
             IndTopology::Parallel => PARALLEL_DRAWINGS[n - 2],
-            IndTopology::SeriesPair => "ind_series_parallel.json",
+            IndTopology::SeriesPair => "ind_series_parallel.qsch",
             IndTopology::SeriesBank => BANK_DRAWINGS[n - 3],
         }
     }

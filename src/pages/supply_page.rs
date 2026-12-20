@@ -32,9 +32,7 @@ impl Circuit for SupplyPage {
         FieldSpec::new("ratio", "Turns ratio", "Turns ratio Np:Ns", || {
             SupplyInput::default().ratio
         }),
-        FieldSpec::new("diode", "Diode drop", "Diode drop (V)", || {
-            SupplyInput::default().diode_drop_v
-        }),
+        FieldSpec::diode("Diode drop", || SupplyInput::default().diode_drop_v),
         FieldSpec::new("load", "Load", "Load (Ω)", || {
             SupplyInput::default().load_ohm
         }),
@@ -53,9 +51,9 @@ impl Circuit for SupplyPage {
 
     fn schematic_file(output: Rectifier) -> &'static str {
         match output {
-            Rectifier::HalfWave => "supply_half.json",
-            Rectifier::CenterTap => "supply_center_tap.json",
-            Rectifier::Bridge => "supply_bridge.json",
+            Rectifier::HalfWave => "supply_half.qsch",
+            Rectifier::CenterTap => "supply_center_tap.qsch",
+            Rectifier::Bridge => "supply_bridge.qsch",
         }
     }
 

@@ -70,6 +70,13 @@ pub fn sheet(s: &Setup) -> Worksheet {
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
                 ("voltage", format_prefixed(input.voltage_rms)),
+                (
+                    "source",
+                    crate::practice::source_value(
+                        input.voltage_rms,
+                        &format_prefixed(s.frequency_hz),
+                    ),
+                ),
                 ("resistance", format_prefixed(input.resistance_ohm)),
                 ("capacitance", format_prefixed(input.capacitance_f)),
                 ("voltage_kind", "RMS".into()),

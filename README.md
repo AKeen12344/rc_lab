@@ -37,7 +37,7 @@ serde_json 1.0.157
 rfd 0.18
 open 5
 
-The schematic drawings are assembled from the artwork and JSON layouts in `assets/`, which are compiled into the program. `cargo run --bin schematic_tool` is a live editor, checker and SVG exporter for those layouts (see [assets/assets_README.md](assets/assets_README.md)).
+The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compiled into the program and rendered by the `qsch` module. `cargo run --bin schematic_tool` checks them and exports SVG/PNG; `cargo run --bin qsch-view` opens one in a window (see [assets/assets_README.md](assets/assets_README.md)).
 
 ## Features
 
@@ -71,9 +71,10 @@ src/
   model/          Pure circuit maths: rc, rl, lcr, coupled, reactance, supply, colorcode, units
   plot/           Interactive plots: bode.rs, plane.rs, wave.rs (time domain), model.rs (what is evaluated), ticks.rs, shared bits in mod.rs
   registry.rs     The one list of circuits (calculators, worksheets, menu tiles)
-  schematic/      Builds schematic SVGs from component artwork and a JSON layout
-                  (assets, config, svg, geometry); one implementation, used by the app
-                  and by schematic_tool
+  schematic/      Loads the QSpice drawings and renders them with the page's values
+                  and theme; one implementation, used by the app and by schematic_tool
+  qsch/           QSpice `.qsch`/`.qsym` reader and renderer (parse, scene, SVG/PNG
+                  export, embedded font, iced viewer)
   netlist.rs      SPICE netlists built from the calculator values
   simulator/      QSPICE link: protocol session, and the Windows message window
   qspice.rs       Detects a local QSPICE install
@@ -81,10 +82,11 @@ src/
   pages/          One *_page.rs module per screen (calculators, practice, problem sets, home)
   practice/       Pure practice logic: *_problem.rs generators, grading, CSV (csv.rs,
                   problem_set/ for the problem set file format)
-  bin/            schematic_tool: live editor, checker and SVG export for the layouts
+  bin/            schematic_tool: drawing checker and SVG/PNG export; qsch-view: a
+                  QSpice file viewer and exporter
 assets/
   components/     Component SVG artwork, see components/README.md (compiled in)
-  schematics/     JSON schematic layouts (compiled in)
+  schematics/     QSpice .qsch drawings (compiled in)
   assets_README.md
 problem_sets.md   Problem set CSV format
 ```
@@ -118,7 +120,7 @@ The Caps calculator and worksheet handle four wirings. Series and Parallel take 
 * Series-parallel (pair + C3): C1 and C2 in series, that pair in parallel with C3. Always three parts.
 * Series-parallel (C1 + bank): C1 in series with a parallel bank C2 … Cn, three to six parts. The bank is one capacitor `Cb = C2 + … + Cn`, so `Ceq = C1·Cb / (C1 + Cb)` and C1 and the bank share the source by charge.
 
-The results list `Xc`, `Z`, the current, the reactive power, and the voltage across and current through every part. The worksheets use two to four capacitors. They ask for the equivalent and the reactance at one frequency, the voltage sharing (the branch currents for Parallel), the last capacitor value that gives a target equivalent, and a grid of octaves or decades. To allow more than six capacitors, raise `MAX_CAPS` in `src/model/capnet.rs` and add the matching `cap_series_N.json`, `cap_parallel_N.json` and `cap_bank_N.json` layouts.
+The results list `Xc`, `Z`, the current, the reactive power, and the voltage across and current through every part. The worksheets use two to four capacitors. They ask for the equivalent and the reactance at one frequency, the voltage sharing (the branch currents for Parallel), the last capacitor value that gives a target equivalent, and a grid of octaves or decades. To allow more than six capacitors, raise `MAX_CAPS` in `src/model/capnet.rs` and add the matching `cap_series_N.qsch`, `cap_parallel_N.qsch` and `cap_bank_N.qsch` drawings.
 
 ### Inductor networks
 
@@ -129,7 +131,7 @@ The Inds calculator and worksheet have the same four wirings and the same Add an
 * Series-parallel (pair + L3): L1 and L2 in series, that pair in parallel with L3.
 * Series-parallel (L1 + bank): L1 in series with a parallel bank L2 … Ln: `Leq = L1 + Lb` with `1/Lb = 1/L2 + … + 1/Ln`; L1 and the bank divide the source in proportion to inductance.
 
-The worksheets use two to four inductors and ask the same questions as the capacitor ones. To allow more than six, raise `MAX_INDS` in `src/model/indnet.rs` and add the matching `ind_series_N.json`, `ind_parallel_N.json` and `ind_bank_N.json` layouts.
+The worksheets use two to four inductors and ask the same questions as the capacitor ones. To allow more than six, raise `MAX_INDS` in `src/model/indnet.rs` and add the matching `ind_series_N.qsch`, `ind_parallel_N.qsch` and `ind_bank_N.qsch` drawings.
 
 ## QSPICE integration
 

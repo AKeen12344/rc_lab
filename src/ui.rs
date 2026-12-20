@@ -1,6 +1,7 @@
 //! Widgets and layout pieces shared by every page. Nothing in here knows about a particular
 //! circuit and nothing about the application's own `M` type: every widget is generic
 //! over the message `M` its caller wants back.
+use crate::model::supply::DiodeKind;
 use crate::model::units::VoltageKind;
 use crate::plot::{BodePlot, Model, PlanePlot, PlotEvent, PlotView, Wave, WavePlot};
 use crate::practice::si;
@@ -220,6 +221,23 @@ pub fn voltage_row<'a, M: Clone + 'a>(
             .text_size(13)
             .padding(6)
             .width(Length::Fixed(124.0)),
+    ]
+    .spacing(6)
+    .align_y(iced::Alignment::Center)
+    .into()
+}
+
+/// The diode type as a dropdown: picking a type fills the field with its drop.
+pub fn diode_row<'a, M: Clone + 'a>(
+    kind: DiodeKind,
+    on_kind: impl Fn(DiodeKind) -> M + 'a,
+) -> Element<'a, M> {
+    row![
+        container(text("Diode").size(12)).width(Length::Fixed(LABEL_WIDTH)),
+        pick_list(DiodeKind::ALL, Some(kind), on_kind)
+            .text_size(13)
+            .padding(6)
+            .width(Fill),
     ]
     .spacing(6)
     .align_y(iced::Alignment::Center)

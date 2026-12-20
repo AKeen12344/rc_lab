@@ -22,7 +22,7 @@ use std::f64::consts::PI;
 pub const REFERENCE_OHM: f64 = 1_000.0;
 
 /// Most inductors a network can hold. The schematics are drawn up to this many, so raising
-/// it means adding layouts (`ind_series_N.json`, `ind_parallel_N.json`, `ind_bank_N.json`).
+/// it means adding layouts (`ind_series_N.qsch`, `ind_parallel_N.qsch`, `ind_bank_N.qsch`).
 pub const MAX_INDS: usize = 6;
 
 /// Starting values of L1 … L6 in henries: 1 mH, 2.2 mH and 4.7 mH first, so the first three
