@@ -152,10 +152,10 @@ impl App {
 }
 
 fn main() -> iced::Result {
-    #[cfg(windows)]
-    if std::env::var_os("WGPU_BACKEND").is_none() {
-        unsafe { std::env::set_var("WGPU_BACKEND", "dx12") };
-    }
+    
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn")
+    ).init();
 
     iced::application(App::default, update, view)
         .title("RC Filter Lab")
