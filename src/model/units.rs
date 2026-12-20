@@ -24,6 +24,17 @@ impl VoltageKind {
         }
     }
 
+    /// The suffix after the volt value in a human-readable label: a bare `V` reads as
+    /// RMS, so only the other kinds carry a marker.
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Rms => "",
+            Self::Peak => "pk",
+            Self::PeakToPeak => "pp",
+            Self::Average => "avg",
+        }
+    }
+
     /// How large this representation is compared with the peak value.
     fn per_peak(self) -> f64 {
         match self {

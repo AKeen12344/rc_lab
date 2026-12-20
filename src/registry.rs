@@ -23,6 +23,8 @@ pub enum Effect {
     CurveChanged,
     /// Run this netlist (or report why there is none) in QSPICE.
     Simulate(Result<String, String>),
+    /// Save this drawing (or report why it could not be rolled) as a .qsch file.
+    Roll(Result<(&'static str, Vec<u8>), String>),
     Back,
     OpenGuide,
     VoltageKind(VoltageKind),
@@ -31,6 +33,7 @@ pub enum Effect {
 fn step<C: Circuit>(state: &mut CalcState<C>, msg: CalcMsg<C::Output>) -> Effect {
     match msg {
         CalcMsg::Simulate(analysis) => Effect::Simulate(state.netlist(analysis)),
+        CalcMsg::RollQsch => Effect::Roll(state.roll()),
         CalcMsg::Back => Effect::Back,
         CalcMsg::OpenGuide => Effect::OpenGuide,
         CalcMsg::VoltageKind(kind) => Effect::VoltageKind(kind),

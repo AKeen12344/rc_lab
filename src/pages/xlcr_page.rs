@@ -39,7 +39,7 @@ impl Circuit for XlcrPage {
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "xlcr.json"
+        "xlcr.qsch"
     }
 
     fn subtitle(_: Fixed) -> &'static str {

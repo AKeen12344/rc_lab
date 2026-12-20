@@ -1,0 +1,27 @@
+# The {placeholders} each drawing shows, re-applied by
+#
+#     cargo run --bin schematic_tool -- reapply
+#
+# A QSpice re-export writes the files back with `<val>` and the source
+# defaults, which wipes them; this manifest puts them back. Each drawing
+# lists rules of the form `locator | text`: the record whose line contains
+# the locator gets its quoted text replaced. A locator must match exactly
+# one record and hold no quote, so these use the record's position and
+# size, which a re-export keeps, and never the text being replaced.
+rc_highpass.qsch
+  text (-670,100) 1 75 | {capacitance}
+  text (-300,50) 1 45 | {resistance}
+  text (-190,-250) 1 11 | {source}
+rc_lowpass.qsch
+  text (370,-200) 1 109 | {capacitance}
+  text (150,-150) 1 7 | {resistance}
+  text (-190,-150) 1 11 | {source}
+rl_lowpass.qsch
+  text (100,-150) 1 7 | {resistance}
+  text (-80,0) 1 109 | {inductance}
+  text (-190,-250) 1 11 | {source}
+supply_half.qsch
+  text (50,-150) 1 7 | {load}
+  text (200,0) 1 45 | {diode_type}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (190,-150) 1 11 | {source}

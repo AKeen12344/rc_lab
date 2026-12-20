@@ -63,7 +63,7 @@ impl Circuit for CoupledPage {
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "coupled.json"
+        "coupled.qsch"
     }
 
     fn subtitle(_: Fixed) -> &'static str {

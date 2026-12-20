@@ -1,5 +1,5 @@
-//! Rebuild when the compiled-in schematic artwork changes.
+//! Rebuild when the compiled-in drawings or the embedded font change.
 fn main() {
     println!("cargo:rerun-if-changed=assets/schematics");
-    println!("cargo:rerun-if-changed=assets/components");
+    println!("cargo:rerun-if-changed=assets/DejaVuSans.ttf");
 }

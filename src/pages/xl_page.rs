@@ -36,7 +36,7 @@ impl Circuit for XlPage {
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "xl.json"
+        "xl.qsch"
     }
 
     fn subtitle(_: Fixed) -> &'static str {

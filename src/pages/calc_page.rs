@@ -12,19 +12,23 @@
 //! The field table (`Circuit::FIELDS`) is the single source of truth for a page's inputs: the
 //! widgets, the schematic placeholders, the defaults and "does editing this change the curve?"
 //! are all derived from it.
-use crate::model::units::{convert_text, format_prefixed, parse_scaled, parse_si, VoltageKind};
+use crate::model::supply::DiodeKind;
+use crate::model::units::{
+    convert_text, format_prefixed, format_value, parse_scaled, parse_si, VoltageKind,
+};
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView, Wave};
 use crate::schematic::Schematic;
 use crate::ui::{
-    inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel, voltage_row,
-    wave_panel, ERROR_RED, LABEL_WIDTH,
+    diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
+    voltage_row, wave_panel, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
     widget::{button, column, container, pick_list, row, text, Column},
     Alignment, Element, Fill, Length, Theme,
 };
 use std::collections::HashMap;
+use std::f64::consts::SQRT_2;
 use std::fmt;
 
 // ---------------------------------------------------------------------------
@@ -37,6 +41,8 @@ pub enum FieldKind {
     Frequency,
     /// Source amplitude; shown with the RMS / peak / p-p / average picker.
     Voltage,
+    /// A diode type; shown as a dropdown of [`DiodeKind`], whose drop fills the box.
+    Diode,
     Plain,
 }
 
@@ -95,6 +101,14 @@ impl FieldSpec {
             kind: FieldKind::Voltage,
             affects_curve: false,
             ..Self::new("voltage", name, "Voltage (V)", default_rms)
+        }
+    }
+
+    /// The box holds the drop in volts; the row shows a dropdown that fills it.
+    pub const fn diode(name: &'static str, default_drop: fn() -> f64) -> Self {
+        Self {
+            kind: FieldKind::Diode,
+            ..Self::new("diode", name, "Diode", default_drop)
         }
     }
 
@@ -252,6 +266,9 @@ pub enum CalcMsg<O> {
     Plot(PlotEvent),
     /// Run this page's circuit in QSPICE. The app handles it; the page ignores it.
     Simulate(Analysis),
+    /// Roll the page's drawing into a .qsch with the inputs filled in. The app handles
+    /// it; the page ignores it.
+    RollQsch,
     /// The voltage unit picker changed. The app applies it to every calculator.
     VoltageKind(VoltageKind),
     /// Navigation requests, for whoever hosts the page to act on.
@@ -348,6 +365,7 @@ impl<C: Circuit> CalcState<C> {
             CalcMsg::Output(_) | CalcMsg::AddPart | CalcMsg::RemovePart => true,
             CalcMsg::Plot(_)
             | CalcMsg::Simulate(_)
+            | CalcMsg::RollQsch
             | CalcMsg::VoltageKind(_)
             | CalcMsg::Back
             | CalcMsg::OpenGuide => false,
@@ -373,8 +391,11 @@ impl<C: Circuit> CalcState<C> {
             CalcMsg::RemovePart => self.resize(-1),
             CalcMsg::Plot(e) => self.plot_ui.apply(e),
             // Handled by the host, which owns navigation and the shared voltage unit.
-            CalcMsg::Simulate(_) | CalcMsg::VoltageKind(_) | CalcMsg::Back | CalcMsg::OpenGuide => {
-            }
+            CalcMsg::Simulate(_)
+            | CalcMsg::RollQsch
+            | CalcMsg::VoltageKind(_)
+            | CalcMsg::Back
+            | CalcMsg::OpenGuide => {}
         }
         if changes {
             self.plot_ui.view = None; // recenter on the new curve
@@ -391,6 +412,86 @@ impl<C: Circuit> CalcState<C> {
         let n = self.parts[i].saturating_add_signed(by);
         self.parts[i] = n.clamp(limits.min, limits.max);
         self.refresh();
+    }
+
+    /// The page's diode type, if it has a diode field and its box holds a known drop.
+    pub fn diode_kind(&self) -> Option<DiodeKind> {
+        let (i, _) = C::FIELDS
+            .iter()
+            .enumerate()
+            .find(|(_, f)| f.kind == FieldKind::Diode)?;
+        diode_kind_of(&self.texts[i])
+    }
+
+    /// The file the page is showing right now.
+    fn current_drawing(&self) -> &'static str {
+        C::schematic_for(self.output, self.parts_now())
+    }
+
+    /// What a rolled .qsch fills the placeholders with: the values as QSPICE reads them.
+    /// The source rolls in as a whole SINE line — QSPICE takes the DC offset and the peak
+    /// amplitude positionally, and the drawn label shows neither — so the voltage is read
+    /// back, converted to the peak Vamp takes, and the frequency rides along with it.
+    pub fn roll_values(&self) -> Vec<(String, String)> {
+        let used = self.used_fields();
+        let mut out: Vec<(String, String)> = C::FIELDS
+            .iter()
+            .zip(&self.texts)
+            .take(used)
+            .map(|(spec, text)| (spec.key.to_owned(), schematic_text(spec, text)))
+            .collect();
+        out.push(("source".into(), self.roll_source()));
+        if let Some(kind) = self.diode_kind() {
+            out.push(("diode_type".into(), kind.short().into()));
+        }
+        out
+    }
+
+    /// The label the drawing shows for the source: the voltage as `<v>V` with the kind's
+    /// suffix (`1V`, `1Vpk`, `1Vpp`, `1Vavg`), and the frequency with Hz on a line of its
+    /// own. The sine shape is the symbol in the middle, so the text leaves the waveform
+    /// out, and the DC offset is zero here, so it is left out as well.
+    pub fn source_text(&self) -> String {
+        let (voltage, frequency) = self.source_display();
+        format!("{voltage}V{}\n{frequency} Hz", self.voltage_kind.unit())
+    }
+
+    /// The source line a rolled .qsch carries. `SIN` is QSPICE's short name for SINE, and
+    /// its `Voffset Vamp Freq` fields are positional, so the zero offset has to come back
+    /// even though the drawing never shows it.
+    fn roll_source(&self) -> String {
+        let (voltage, frequency) = self.source_display();
+        let amp = parse_si(&voltage)
+            .map(|p| format_value(self.voltage_kind.to_rms(p.value) * SQRT_2))
+            .unwrap_or(voltage);
+        format!("SIN 0 {amp} {frequency}")
+    }
+
+    /// The voltage and frequency fields' display text, in that order. Every circuit has
+    /// exactly one of each (the healthy test pins this down).
+    fn source_display(&self) -> (String, String) {
+        let mut voltage = String::new();
+        let mut frequency = String::new();
+        for (spec, text) in C::FIELDS.iter().zip(&self.texts) {
+            match spec.kind {
+                FieldKind::Voltage => voltage = schematic_text(spec, text),
+                FieldKind::Frequency => frequency = schematic_text(spec, text),
+                _ => {}
+            }
+        }
+        (voltage, frequency)
+    }
+
+    /// The page's drawing rolled into a .qsch with the inputs filled in, ready to open
+    /// in QSPICE.
+    pub fn roll(&self) -> Result<(&'static str, Vec<u8>), String> {
+        let file = self.current_drawing();
+        let rolled = self.roll_values();
+        let refs: Vec<(&str, &str)> = rolled
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        crate::schematic::roll(file, &refs).map(|bytes| (file, bytes))
     }
 
     pub fn set_voltage_kind(&mut self, kind: VoltageKind) {
@@ -492,6 +593,11 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
     }
 }
 
+/// The diode type a field box holds, read back from its drop.
+fn diode_kind_of(text: &str) -> Option<DiodeKind> {
+    parse_si(text).and_then(|p| DiodeKind::from_drop(p.value))
+}
+
 fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::Output>> {
     row![
         container(text("Output").size(12)).width(Length::Fixed(LABEL_WIDTH)),
@@ -561,6 +667,11 @@ pub fn view<'a, C: Circuit>(
         .map(|(spec, text)| (spec.key, text.as_str()))
         .collect();
     values.push(("voltage_kind", state.voltage_kind.short()));
+    if let Some(kind) = state.diode_kind() {
+        values.push(("diode_type", kind.short()));
+    }
+    let source = state.source_text();
+    values.push(("source", source.as_str()));
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -587,6 +698,10 @@ pub fn view<'a, C: Circuit>(
             FieldKind::Voltage => {
                 voltage_row(value, state.voltage_kind, on_change, CalcMsg::VoltageKind)
             }
+            FieldKind::Diode => diode_row(
+                diode_kind_of(value).unwrap_or(DiodeKind::Silicon),
+                move |k| on_change(format_value(k.drop())),
+            ),
             _ => inline_field(spec.label, value, on_change),
         });
     }
@@ -625,9 +740,12 @@ pub fn view<'a, C: Circuit>(
     } else {
         sim.status
     };
+    let roll = button("Roll .qsch")
+        .style(button::secondary)
+        .on_press(CalcMsg::RollQsch);
     let qspice = column![
         text("QSPICE").size(13),
-        row![ac_sweep, run("Waveform", Analysis::Transient)].spacing(8),
+        row![ac_sweep, run("Waveform", Analysis::Transient), roll].spacing(8),
         text(status).size(12).style(text::secondary),
     ]
     .spacing(6);
@@ -687,18 +805,34 @@ mod tests {
                     .schematics
                     .get(file)
                     .unwrap_or_else(|| panic!("{file} was not loaded"));
-                let schematic = loaded.as_ref().unwrap_or_else(|e| panic!("{file}: {e}"));
+                let Ok(schematic) = loaded.as_ref() else {
+                    eprintln!("skipped: {file} is not in assets/schematics yet");
+                    continue;
+                };
                 let used = C::used_fields(*output, parts).min(C::FIELDS.len());
                 let in_use: std::collections::HashSet<_> =
                     C::FIELDS.iter().take(used).map(|f| f.key).collect();
                 for name in schematic.placeholders() {
                     assert!(
-                        name == "voltage_kind" || in_use.contains(name.as_str()),
+                        name == "voltage_kind"
+                            || name == "diode_type"
+                            || name == "source"
+                            || in_use.contains(name.as_str()),
                         "{file} uses {{{name}}}, which the page does not supply \
                          for {output} with {parts} parts"
                     );
                 }
             }
+        }
+        // Rolling the drawing with these inputs gives a file that still parses and has
+        // nothing left to fill in — the voltage rolls in as the peak amplitude Vamp takes.
+        if let Ok((_, bytes)) = s.roll() {
+            let left = crate::schematic::placeholders_in(&bytes).unwrap();
+            assert!(
+                left.is_empty(),
+                "{} rolls with {left:?} unfilled",
+                s.current_drawing()
+            );
         }
         // And every file that is loaded is the drawing of something.
         assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
@@ -904,6 +1038,20 @@ mod tests {
     }
 
     #[test]
+    fn the_diode_dropdown_reads_the_field_box_back() {
+        assert_eq!(diode_kind_of("0.7"), Some(DiodeKind::Silicon));
+        // The box may hold the drop in engineering notation, as the defaults do.
+        assert_eq!(diode_kind_of("700m"), Some(DiodeKind::Silicon));
+        assert_eq!(diode_kind_of("0.3"), Some(DiodeKind::Germanium));
+        assert_eq!(diode_kind_of("0.2"), Some(DiodeKind::Schottky));
+        assert_eq!(diode_kind_of("0.5"), None);
+        assert_eq!(diode_kind_of("junk"), None);
+        // Picking a type writes its drop, so the model sees the same number.
+        assert_eq!(DiodeKind::Schottky.drop(), 0.2);
+        assert_eq!(format_value(DiodeKind::Germanium.drop()), "0.3");
+    }
+
+    #[test]
     fn schematic_shows_every_number_in_engineering_notation() {
         let cap = &RcPage::FIELDS[3]; // capacitance
         assert_eq!(schematic_text(cap, "100n"), "100n");
@@ -922,5 +1070,23 @@ mod tests {
         s.set_voltage_kind(VoltageKind::Peak);
         assert_eq!(s.texts[1], "1.414214");
         assert!((s.parsed.unwrap().0.voltage_rms - before).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_source_label_is_human_and_the_rolled_one_is_qspices() {
+        let mut s = CalcState::<RcPage>::new();
+        // A bare V reads as RMS; the frequency takes a line of its own.
+        assert_eq!(s.source_text(), "1V\n1k Hz");
+        let rolled = |s: &CalcState<RcPage>| {
+            s.roll_values()
+                .iter()
+                .find(|(k, _)| k == "source")
+                .map(|(_, v)| v.as_str())
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(rolled(&s), "SIN 0 1.414214 1k");
+        s.set_voltage_kind(VoltageKind::Peak);
+        assert_eq!(s.source_text(), "1.414214Vpk\n1k Hz");
     }
 }

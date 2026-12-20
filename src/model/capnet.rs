@@ -21,7 +21,7 @@ use std::f64::consts::PI;
 pub const REFERENCE_OHM: f64 = 1_000.0;
 
 /// Most capacitors a network can hold. The schematics are drawn up to this many, so raising
-/// it means adding layouts (`cap_series_N.json`, `cap_parallel_N.json`, `cap_bank_N.json`).
+/// it means adding layouts (`cap_series_N.qsch`, `cap_parallel_N.qsch`, `cap_bank_N.qsch`).
 pub const MAX_CAPS: usize = 6;
 
 /// Starting values of C1 … C6 in farads: 1 µF, 2.2 µF and 4.7 µF first, so the first three
