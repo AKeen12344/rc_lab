@@ -1,6 +1,6 @@
 //! Power supply page: a transformer feeding a rectifier and a filter, each picked from its own
 //! dropdown: half wave, full wave with a center tap or full wave with a bridge, then no filter,
-//! a capacitor, an inductor, a Pi filter or a Zener regulator. The page gives the secondary and output voltages, the
+//! a capacitor, an inductor, a C-L-C or C-R-C Pi filter or a Zener regulator. The page gives the secondary and output voltages, the
 //! ripple, the diode ratings and the load current, and plots the secondary and output waveforms
 //! over two cycles instead of a Bode curve: a rectifier has no frequency response to speak of.
 //!
@@ -34,11 +34,11 @@ const fn kind(rectifier: Rectifier, filter: Filter) -> SupplyKind {
 }
 
 /// Every rectifier with every filter.
-const KINDS: [SupplyKind; 15] = {
-    let mut out = [kind(Rectifier::HalfWave, Filter::None); 15];
+const KINDS: [SupplyKind; 18] = {
+    let mut out = [kind(Rectifier::HalfWave, Filter::None); 18];
     let mut i = 0;
     while i < out.len() {
-        out[i] = kind(Rectifier::ALL[i / 5], Filter::ALL[i % 5]);
+        out[i] = kind(Rectifier::ALL[i / 6], Filter::ALL[i % 6]);
         i += 1;
     }
     out
@@ -105,8 +105,9 @@ impl Circuit for SupplyPage {
         match key {
             "filter" => output.filter.has_input_capacitor(),
             "inductance" => output.filter.has_inductor(),
-            "filter2" => output.filter == Filter::Pi,
-            "series" | "zener" => output.filter == Filter::Zener,
+            "filter2" => matches!(output.filter, Filter::Pi | Filter::PiRc),
+            "series" => matches!(output.filter, Filter::PiRc | Filter::Zener),
+            "zener" => output.filter == Filter::Zener,
             _ => true,
         }
     }
@@ -119,16 +120,19 @@ impl Circuit for SupplyPage {
             (R::HalfWave, F::Capacitor) => "supply_half_c.qsch",
             (R::HalfWave, F::Inductor) => "supply_half_l.qsch",
             (R::HalfWave, F::Pi) => "supply_half_pi.qsch",
+            (R::HalfWave, F::PiRc) => "supply_half_rc.qsch",
             (R::HalfWave, F::Zener) => "supply_half_zener.qsch",
             (R::CenterTap, F::None) => "supply_center_tap.qsch",
             (R::CenterTap, F::Capacitor) => "supply_center_tap_c.qsch",
             (R::CenterTap, F::Inductor) => "supply_center_tap_l.qsch",
             (R::CenterTap, F::Pi) => "supply_center_tap_pi.qsch",
+            (R::CenterTap, F::PiRc) => "supply_center_tap_rc.qsch",
             (R::CenterTap, F::Zener) => "supply_center_tap_zener.qsch",
             (R::Bridge, F::None) => "supply_bridge.qsch",
             (R::Bridge, F::Capacitor) => "supply_bridge_c.qsch",
             (R::Bridge, F::Inductor) => "supply_bridge_l.qsch",
             (R::Bridge, F::Pi) => "supply_bridge_pi.qsch",
+            (R::Bridge, F::PiRc) => "supply_bridge_rc.qsch",
             (R::Bridge, F::Zener) => "supply_bridge_zener.qsch",
         }
     }
@@ -251,6 +255,15 @@ impl Circuit for SupplyPage {
                     op.unfiltered_ripple_factor
                 ))),
         };
+        if let Some(drop) = op.series_drop_v {
+            lines = lines
+                .push(line(format!("Vdc on C1: {}", si(op.dc_out + drop, "V"))))
+                .push(line(format!("Drop across Rs: {}", si(drop, "V"))))
+                .push(line(format!(
+                    "P Rs (dc): {}",
+                    si(drop * op.load_current, "W")
+                )));
+        }
         if let Some(z) = op.regulator {
             lines = lines
                 .push(line(format!("Vdc on C1: {}", si(z.input_dc, "V"))))

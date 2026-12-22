@@ -1,5 +1,5 @@
 //! Power supply practice: a transformer feeding a half wave, center-tap or bridge rectifier
-//! and a capacitor, inductor, Pi or Zener filter. The transformer's secondary, the rectified
+//! and a capacitor, inductor, Pi (C-L-C or C-R-C) or Zener filter. The transformer's secondary, the rectified
 //! peak and average, what the filter leaves at the load, the diode and primary ratings, and
 //! for the capacitor and inductor the part that gives a target ripple. The numbers are the textbook estimates of
 //! `model::supply`, which the calculator page uses too.
@@ -71,6 +71,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
         Filter::Capacitor,
         Filter::Inductor,
         Filter::Pi,
+        Filter::PiRc,
         Filter::Zener,
     ]);
     // A few draws cannot take a Zener (a center tap on a small secondary), so draw again.
@@ -148,6 +149,14 @@ fn draw(rng: &mut Rng, filter: Filter) -> Option<PowerSupply> {
             let k = rng.log_uniform(8.0, 40.0);
             supply.input.inductance_h = standard_value(k / (w * w * c));
         }
+        Filter::PiRc => {
+            // Rs costs between a twentieth and a fifth of the load voltage.
+            let rs = standard_value(input.load_ohm * rng.log_uniform(0.05, 0.2));
+            let c = capacitor_for_droop(rng, &supply, input.load_ohm + rs);
+            supply.input.series_ohm = rs;
+            supply.input.filter_f = c;
+            supply.input.filter2_f = c;
+        }
         Filter::Zener => {
             let peak = supply.peak_out();
             let vz = rng.pick(&ZENERS);
@@ -200,6 +209,13 @@ fn givens(supply: &PowerSupply) -> Vec<String> {
     }
     match supply.filter {
         Filter::Pi => given.push(format!("C2 = {}", si(input.filter2_f, "F"))),
+        Filter::PiRc => {
+            given.push(format!(
+                "Series resistor Rs = {}",
+                si(input.series_ohm, "Ω")
+            ));
+            given.push(format!("C2 = {}", si(input.filter2_f, "F")));
+        }
         Filter::Zener => {
             given.push(format!(
                 "Series resistor Rs = {}",
@@ -342,6 +358,26 @@ fn filter_rows(ws: &mut Worksheet, op: &SupplyOperatingPoint) {
                 load,
             ],
         ),
+        Filter::PiRc => {
+            let drop = op.series_drop_v.unwrap_or(0.0);
+            ws.rows(
+                "WITH THE C-R-C PI FILTER",
+                Some(
+                    "Vr on C1 = Vp(out) / (fr × (Rs + R) × C1) and Vdc on C1 = Vp(out) − Vr / 2. \
+                     Vdc at the load is that × R / (R + Rs). The ripple at fr has amplitude \
+                     Vr / π, divided by |1 + Rs/R + jω × Rs × C2|. Vr out(rms) = amplitude / √2.",
+                ),
+                [
+                    Question::volts("Vr C1 pp", c1_ripple),
+                    Question::volts("Vdc on C1", op.dc_out + drop),
+                    dc,
+                    Question::volts("Vr out rms", ripple.rms),
+                    factor,
+                    load,
+                    Question::watts("P Rs", drop * op.load_current),
+                ],
+            );
+        }
         Filter::Zener => {
             let z = op.regulator.expect("a Zener supply has a regulator");
             ws.rows(
@@ -385,7 +421,7 @@ fn design_rows(ws: &mut Worksheet, s: &Setup) {
                 );
             }
         }
-        Filter::None | Filter::Pi | Filter::Zener => {}
+        Filter::None | Filter::Pi | Filter::PiRc | Filter::Zener => {}
     }
 }
 
@@ -454,7 +490,9 @@ mod tests {
             let ws = sheet(&s);
             let has = |label| ws.answer_of(label).is_some();
             assert_eq!(has("Vr pp"), s.supply.filter == Filter::Capacitor);
-            assert_eq!(has("Vr out rms"), s.supply.filter == Filter::Pi);
+            let pi = matches!(s.supply.filter, Filter::Pi | Filter::PiRc);
+            assert_eq!(has("Vr out rms"), pi);
+            assert_eq!(has("P Rs"), s.supply.filter == Filter::PiRc);
             assert_eq!(has("I Zener"), s.supply.filter == Filter::Zener);
             assert_eq!(has("Vr rms"), s.supply.filter == Filter::Inductor);
         }

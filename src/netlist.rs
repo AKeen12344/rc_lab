@@ -340,7 +340,7 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
     // With a filter the rectifier feeds `Rect`, and the filter leads on to `Vout`.
     let rect = match net.filter {
         Filter::None | Filter::Capacitor => "Vout",
-        Filter::Inductor | Filter::Pi | Filter::Zener => "Rect",
+        Filter::Inductor | Filter::Pi | Filter::PiRc | Filter::Zener => "Rect",
     };
     match net.rectifier {
         Rectifier::HalfWave => parts.extend([
@@ -376,6 +376,10 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
         Filter::Inductor => parts.push(format!("Lf Rect Vout {}", n(i.inductance_h))),
         Filter::Pi => parts.extend([
             format!("Lf Rect Vout {}", n(i.inductance_h)),
+            format!("C2 Vout 0 {}", n(i.filter2_f)),
+        ]),
+        Filter::PiRc => parts.extend([
+            format!("RS Rect Vout {}", n(i.series_ohm)),
             format!("C2 Vout 0 {}", n(i.filter2_f)),
         ]),
         // The Zener is a diode used backwards, breaking down at its own voltage.
@@ -798,6 +802,10 @@ mod tests {
         let pi = deck_of(Rectifier::HalfWave, Filter::Pi);
         for part in ["D1 S1 Rect DX", "C1 Rect 0", "Lf Rect Vout", "C2 Vout 0"] {
             assert!(pi.contains(part), "{part}: {pi}");
+        }
+        let crc = deck_of(Rectifier::Bridge, Filter::PiRc);
+        for part in ["C1 Rect 0", "RS Rect Vout 4.7e1", "C2 Vout 0"] {
+            assert!(crc.contains(part), "{part}: {crc}");
         }
         let zener = deck_of(Rectifier::CenterTap, Filter::Zener);
         for part in [
