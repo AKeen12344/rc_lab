@@ -224,9 +224,17 @@ pub trait Circuit: Sized + 'static {
         Self::schematic_file(output)
     }
     fn subtitle(output: Self::Output) -> &'static str;
-    /// Values a drawing needs that are worked out from the frequency, on top of the fields.
-    /// The names must be the same whether or not the frequency box parses.
-    fn timing_values(_frequency_hz: Option<f64>) -> Vec<(&'static str, String)> {
+    /// Values a drawing needs that are worked out from the fields, on top of the fields
+    /// themselves. The names must be the same whether or not the boxes parse.
+    fn derived_values(_value: &dyn Fn(&str) -> Option<f64>) -> Vec<(&'static str, String)> {
+        Vec::new()
+    }
+    /// Fields that follow from one another: after the box `changed` is edited, the new text
+    /// for the others. Nothing is returned while the edit does not make sense yet.
+    fn linked_fields(
+        _changed: &str,
+        _value: &dyn Fn(&str) -> Option<f64>,
+    ) -> Vec<(&'static str, String)> {
         Vec::new()
     }
 
@@ -386,6 +394,7 @@ impl<C: Circuit> CalcState<C> {
                 if let Some(slot) = self.texts.get_mut(i) {
                     *slot = v;
                 }
+                self.follow(i);
                 self.refresh();
             }
             CalcMsg::Output(o) => {
@@ -447,7 +456,7 @@ impl<C: Circuit> CalcState<C> {
             .collect();
         out.push(("source".into(), self.roll_source()));
         out.extend(
-            self.timing_values()
+            self.derived_values()
                 .into_iter()
                 .map(|(key, value)| (key.to_owned(), value)),
         );
@@ -477,9 +486,26 @@ impl<C: Circuit> CalcState<C> {
         format!("SIN 0 {amp} {frequency}")
     }
 
-    fn timing_values(&self) -> Vec<(&'static str, String)> {
-        let (_, frequency) = self.source_display();
-        C::timing_values(parse_si(&frequency).map(|p| p.value).filter(|hz| *hz > 0.0))
+    /// The number in the box for `key`, if it holds one.
+    fn number(&self, key: &str) -> Option<f64> {
+        let i = C::FIELDS.iter().position(|f| f.key == key)?;
+        parse_si(&self.texts[i]).map(|p| p.value)
+    }
+
+    fn derived_values(&self) -> Vec<(&'static str, String)> {
+        C::derived_values(&|key| self.number(key))
+    }
+
+    /// Rewrite the boxes that follow from the one just edited.
+    fn follow(&mut self, edited: usize) {
+        let Some(spec) = C::FIELDS.get(edited) else {
+            return;
+        };
+        for (key, text) in C::linked_fields(spec.key, &|key| self.number(key)) {
+            if let Some(i) = C::FIELDS.iter().position(|f| f.key == key) {
+                self.texts[i] = text;
+            }
+        }
     }
 
     /// The voltage and frequency fields' display text, in that order. Every circuit has one
@@ -687,8 +713,8 @@ pub fn view<'a, C: Circuit>(
     }
     let source = state.source_text();
     values.push(("source", source.as_str()));
-    let timing = state.timing_values();
-    values.extend(timing.iter().map(|(key, value)| (*key, value.as_str())));
+    let derived = state.derived_values();
+    values.extend(derived.iter().map(|(key, value)| (*key, value.as_str())));
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -835,7 +861,7 @@ mod tests {
                         name == "voltage_kind"
                             || name == "diode_type"
                             || name == "source"
-                            || C::timing_values(None).iter().any(|(k, _)| *k == name)
+                            || C::derived_values(&|_| None).iter().any(|(k, _)| *k == name)
                             || in_use.contains(name.as_str()),
                         "{file} uses {{{name}}}, which the page does not supply \
                          for {output} with {parts} parts"
@@ -855,6 +881,27 @@ mod tests {
         }
         // And every file that is loaded is the drawing of something.
         assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
+    }
+
+    #[test]
+    fn frequency_duty_and_on_off_times_stay_in_step() {
+        let mut s = CalcState::<BjtPage>::new();
+        let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
+        let mut edit = |key: &str, text: &str| {
+            s.update(CalcMsg::Field(at(key), text.into()));
+            ["frequency", "duty", "on_time", "off_time"].map(|k| s.number(k).unwrap())
+        };
+        let close = |got: [f64; 4], want: [f64; 4]| {
+            let ok = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-3 * w);
+            assert!(ok, "{got:?} is not {want:?}");
+        };
+        close(edit("duty", "25"), [1000.0, 25.0, 250e-6, 750e-6]);
+        close(edit("frequency", "2k"), [2000.0, 25.0, 125e-6, 375e-6]);
+        close(edit("on_time", "625u"), [1000.0, 62.5, 625e-6, 375e-6]);
+        close(edit("off_time", "1.875m"), [400.0, 25.0, 625e-6, 1.875e-3]);
+        // A duty cycle of 100 % is not a square wave: the times stay and the page says so.
+        close(edit("duty", "100"), [400.0, 100.0, 625e-6, 1.875e-3]);
+        assert!(s.error.is_some());
     }
 
     #[test]

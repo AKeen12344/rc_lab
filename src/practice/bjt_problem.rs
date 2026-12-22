@@ -90,7 +90,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("beta", format_prefixed(input.beta)),
             ]
             .into_iter()
-            .chain(PwmTiming::at(PWM_HZ).drawing_values())
+            .chain(PwmTiming::square(PWM_HZ).drawing_values())
             .collect(),
         },
     );
