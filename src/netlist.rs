@@ -10,7 +10,7 @@ use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::reactance::{CapacitorInput, InductorInput, XlcrInput};
 use crate::model::rl::{RlInput, RlOutput};
-use crate::model::supply::{PowerSupply, Rectifier};
+use crate::model::supply::{Filter, PowerSupply, Rectifier};
 use crate::model::transformer::{TransformerMode, TransformerNetwork};
 use std::f64::consts::SQRT_2;
 
@@ -337,33 +337,53 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
     let lp = (100.0 * reflected_ohm / (2.0 * std::f64::consts::PI * i.frequency_hz)).max(1.0);
     let ls = lp / (i.ratio * i.ratio);
     let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
+    // With a filter the rectifier feeds `Rect`, and the filter leads on to `Vout`.
+    let rect = match net.filter {
+        Filter::None | Filter::Capacitor => "Vout",
+        Filter::Inductor | Filter::Pi | Filter::Zener => "Rect",
+    };
     match net.rectifier {
         Rectifier::HalfWave => parts.extend([
             format!("L2 S1 0 {}", n(ls)),
             "K1 L1 L2 1".to_string(),
-            "D1 S1 Vout DX".to_string(),
+            format!("D1 S1 {rect} DX"),
         ]),
         Rectifier::CenterTap => parts.extend([
             // The tap is grounded: each half swings either side of ground, 180° apart.
             format!("L2 S1 0 {}", n(ls / 2.0)),
             format!("L3 0 S2 {}", n(ls / 2.0)),
             "K1 L1 L2 L3 1".to_string(),
-            "D1 S1 Vout DX".to_string(),
-            "D2 S2 Vout DX".to_string(),
+            format!("D1 S1 {rect} DX"),
+            format!("D2 S2 {rect} DX"),
         ]),
         Rectifier::Bridge => parts.extend([
             // The secondary floats; the diodes tie both ends to the output and to ground.
             format!("L2 S1 S2 {}", n(ls)),
             "K1 L1 L2 1".to_string(),
-            "D1 S1 Vout DX".to_string(),
-            "D2 S2 Vout DX".to_string(),
+            format!("D1 S1 {rect} DX"),
+            format!("D2 S2 {rect} DX"),
             "D3 0 S1 DX".to_string(),
             "D4 0 S2 DX".to_string(),
         ]),
     }
     parts.push(format!("RL Vout 0 {}", n(i.load_ohm)));
-    if i.filter_f > 0.0 {
-        parts.push(format!("C1 Vout 0 {}", n(i.filter_f)));
+    if net.filter.has_input_capacitor() {
+        parts.push(format!("C1 {rect} 0 {}", n(i.filter_f)));
+    }
+    match net.filter {
+        Filter::None | Filter::Capacitor => {}
+        // Lf and not L4: L1 to L3 are the transformer's windings.
+        Filter::Inductor => parts.push(format!("Lf Rect Vout {}", n(i.inductance_h))),
+        Filter::Pi => parts.extend([
+            format!("Lf Rect Vout {}", n(i.inductance_h)),
+            format!("C2 Vout 0 {}", n(i.filter2_f)),
+        ]),
+        // The Zener is a diode used backwards, breaking down at its own voltage.
+        Filter::Zener => parts.extend([
+            format!("RS Rect Vout {}", n(i.series_ohm)),
+            "DZ 0 Vout DZEN".to_string(),
+            format!(".model DZEN D(BV={} IBV=5m)", n(i.zener_v)),
+        ]),
     }
     // Is for a drop of Vf at the peak load current: Id = Is (e^(Vf/Vt) - 1), Vt = 25.85 mV. A
     // drop of 0 is not a diode, so a small one stands in.
@@ -730,19 +750,17 @@ mod tests {
     #[test]
     fn the_supply_netlists_wire_each_rectifier_and_only_add_a_capacitor_when_there_is_one() {
         use crate::model::supply::SupplyInput;
-        let deck_of = |rectifier, filter_f: f64| {
+        let deck_of = |rectifier, filter| {
             supply(
                 &PowerSupply {
-                    input: SupplyInput {
-                        filter_f,
-                        ..SupplyInput::default()
-                    },
+                    input: SupplyInput::default(),
                     rectifier,
+                    filter,
                 },
                 &plan(Analysis::Transient),
             )
         };
-        let half = deck_of(Rectifier::HalfWave, 1.0e-3);
+        let half = deck_of(Rectifier::HalfWave, Filter::Capacitor);
         assert!(
             half.contains("K1 L1 L2 1") && half.contains("D1 S1 Vout DX"),
             "{half}"
@@ -755,23 +773,41 @@ mod tests {
         );
 
         // A center tap couples three coils and takes one diode from each half.
-        let tapped = deck_of(Rectifier::CenterTap, 1.0e-3);
+        let tapped = deck_of(Rectifier::CenterTap, Filter::Capacitor);
         assert!(tapped.contains("K1 L1 L2 L3 1"), "{tapped}");
         assert!(tapped.contains("D1 S1 Vout DX") && tapped.contains("D2 S2 Vout DX"));
         assert!(!tapped.contains("D3"), "{tapped}");
 
         // The bridge has four, two to the output and two to ground.
-        let bridge = deck_of(Rectifier::Bridge, 1.0e-3);
+        let bridge = deck_of(Rectifier::Bridge, Filter::Capacitor);
         for d in ["D1 S1 Vout DX", "D2 S2 Vout DX", "D3 0 S1 DX", "D4 0 S2 DX"] {
             assert!(bridge.contains(d), "{d}: {bridge}");
         }
         assert!(bridge.contains("L2 S1 S2"), "{bridge}");
 
         // No filter, no capacitor (a 0 F capacitor is not a part), and the diode model is there.
-        let bare = deck_of(Rectifier::Bridge, 0.0);
+        let bare = deck_of(Rectifier::Bridge, Filter::None);
         assert!(!bare.contains("C1 "), "{bare}");
         assert!(bare.contains(".model DX D(Is="), "{bare}");
         assert!(bare.contains("RL Vout 0 2.2e2"), "{bare}");
+
+        // The other filters put the diodes on `Rect` and lead on from there.
+        let choke = deck_of(Rectifier::Bridge, Filter::Inductor);
+        assert!(choke.contains("D1 S1 Rect DX") && choke.contains("Lf Rect Vout 1e-1"));
+        assert!(!choke.contains("C1 "), "{choke}");
+        let pi = deck_of(Rectifier::HalfWave, Filter::Pi);
+        for part in ["D1 S1 Rect DX", "C1 Rect 0", "Lf Rect Vout", "C2 Vout 0"] {
+            assert!(pi.contains(part), "{part}: {pi}");
+        }
+        let zener = deck_of(Rectifier::CenterTap, Filter::Zener);
+        for part in [
+            "D2 S2 Rect DX",
+            "RS Rect Vout 4.7e1",
+            "DZ 0 Vout DZEN",
+            "BV=5.1e0",
+        ] {
+            assert!(zener.contains(part), "{part}: {zener}");
+        }
     }
 
     #[test]
@@ -781,6 +817,7 @@ mod tests {
         let net = PowerSupply {
             input,
             rectifier: Rectifier::HalfWave,
+            filter: Filter::Capacitor,
         };
         let deck = supply(&net, &plan(Analysis::Transient));
         let lp: f64 = deck

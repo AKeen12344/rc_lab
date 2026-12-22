@@ -42,7 +42,7 @@ The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compile
 ## Features
 
 - Landing page with Practice, Quiz and Calculate navigation.
-- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, the reactance of a capacitor (XC) and of an inductor with winding resistance (XL), a power supply (half wave, center-tap full wave and bridge rectifiers fed by a transformer, with an optional filter capacitor), and the resistor color code.
+- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, the reactance of a capacitor (XC) and of an inductor with winding resistance (XL), a power supply (half wave, center-tap full wave and bridge rectifiers fed by a transformer, with no filter or a capacitor, inductor, Pi or Zener regulator filter), and the resistor color code.
 - RC calculator: frequency (Hz), input voltage (V RMS), resistance (Ω) and capacitance (µF) in; cutoff frequency, gain (linear and dB), phase and output voltage out.
 - Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset). The power supply page plots the secondary and rectified output against time instead.
 - Practice pages with generated, graded questions (including XC and XL reactance and power supply worksheets), and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
@@ -167,7 +167,7 @@ Where things are:
  * Built in Calculator?
 * __AC module__:
   * Transformers
-  * Power supplies (done: half wave, center-tap and bridge rectifiers with a filter capacitor). Still to do: zener and regulator stages, a real transformer (winding resistance, regulation).
+  * Power supplies (done: half wave, center-tap and bridge rectifiers with capacitor, inductor, Pi and Zener filters). Still to do: other regulator stages and real parts (transformer and choke winding resistance, Zener impedance).
   * Capacitive Reactance -- Parallel & Series (done: see Capacitor networks)
   * Inductive Reactance -- Parallel & Series (done: see Inductor networks)
    * With or without winding resistance

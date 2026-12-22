@@ -25,3 +25,97 @@ supply_half.qsch
   text (200,0) 1 45 | {diode_type}
   text (-500,-908) 1 13 | Turns={ratio} 1
   text (190,-150) 1 11 | {source}
+supply_bridge.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (-150,0) 1 11 | {diode_type}
+  text (100,-100) 1 7 | {load}
+supply_bridge_c.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (-150,0) 1 11 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (100,-100) 1 7 | {load}
+supply_bridge_l.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (-150,0) 1 11 | {diode_type}
+  text (-110,0) 1 109 | {inductance}
+  text (100,-100) 1 7 | {load}
+supply_bridge_pi.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (-150,0) 1 11 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (-110,0) 1 109 | {inductance}
+  text (160,-111) 1 7 | {filter2}
+  text (100,-100) 1 7 | {load}
+supply_bridge_zener.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (-150,0) 1 11 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (-110,0) 1 109 | {series}
+  text (100,-100) 1 7 | {zener}
+  text (100,-101) 1 7 | {load}
+supply_center_tap.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (100,-100) 1 7 | {load}
+supply_center_tap_c.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (100,-100) 1 7 | {load}
+supply_center_tap_l.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (-110,0) 1 109 | {inductance}
+  text (100,-100) 1 7 | {load}
+supply_center_tap_pi.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (-110,0) 1 109 | {inductance}
+  text (160,-111) 1 7 | {filter2}
+  text (100,-100) 1 7 | {load}
+supply_center_tap_zener.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (-110,0) 1 109 | {series}
+  text (100,-100) 1 7 | {zener}
+  text (100,-101) 1 7 | {load}
+supply_half_c.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (100,-100) 1 7 | {load}
+supply_half_l.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (-110,0) 1 109 | {inductance}
+  text (100,-100) 1 7 | {load}
+supply_half_pi.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (-110,0) 1 109 | {inductance}
+  text (160,-111) 1 7 | {filter2}
+  text (100,-100) 1 7 | {load}
+supply_half_zener.qsch
+  text (-190,-150) 1 11 | {source}
+  text (-500,-908) 1 13 | Turns={ratio} 1
+  text (110,0) 1 110 | {diode_type}
+  text (160,-110) 1 7 | {filter}
+  text (-110,0) 1 109 | {series}
+  text (100,-100) 1 7 | {zener}
+  text (100,-101) 1 7 | {load}
