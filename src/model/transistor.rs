@@ -6,10 +6,46 @@
 //! * IC(sat) = (Vcc − VCE(sat)) / RL, the most the load lets through.
 //! * IC = the smaller of β·IB and IC(sat); at IC(sat) the transistor is saturated.
 
+use super::units::format_prefixed;
+
 /// Base to emitter drop of a conducting silicon transistor.
 pub const VBE: f64 = 0.7;
 /// Collector to emitter drop of a saturated one.
 pub const VCE_SAT: f64 = 0.2;
+
+/// The times of the 50 % square wave that drives the switch, for QSPICE's
+/// `PULSE V1 V2 Td Trise Tfall Ton Tperiod`.
+#[derive(Debug, Clone, Copy)]
+pub struct PwmTiming {
+    /// Rise time and fall time.
+    pub edge_s: f64,
+    pub on_s: f64,
+    pub period_s: f64,
+}
+
+impl PwmTiming {
+    pub fn at(frequency_hz: f64) -> Self {
+        let period_s = 1.0 / frequency_hz;
+        Self {
+            edge_s: period_s / 1000.0,
+            on_s: period_s / 2.0,
+            period_s,
+        }
+    }
+
+    /// The `{names}` the drawing uses, with their values as QSPICE text. Micro is written `u`,
+    /// so the drawing file stays plain ASCII.
+    pub fn drawing_values(&self) -> [(&'static str, String); 4] {
+        let text = |s: f64| format_prefixed(s).replace('µ', "u");
+        [
+            ("edge", text(self.edge_s)),
+            ("ton", text(self.on_s)),
+            ("period", text(self.period_s)),
+            // Five cycles.
+            ("stop", text(5.0 * self.period_s)),
+        ]
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct SwitchInput {
@@ -180,6 +216,13 @@ mod tests {
         assert!(close(s.operating_point().unwrap().overdrive, 5.0));
         s.drive_v = 0.5;
         assert!(s.base_ohm_for(5.0).is_none());
+    }
+
+    #[test]
+    fn the_pwm_times_are_written_for_qspice() {
+        let values = PwmTiming::at(1000.0).drawing_values();
+        let text: Vec<&str> = values.iter().map(|(_, v)| v.as_str()).collect();
+        assert_eq!(text, ["1u", "500u", "1m", "5m"]);
     }
 
     #[test]

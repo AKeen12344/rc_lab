@@ -12,7 +12,7 @@ use crate::model::reactance::{CapacitorInput, InductorInput, XlcrInput};
 use crate::model::rl::{RlInput, RlOutput};
 use crate::model::supply::{PowerSupply, Rectifier};
 use crate::model::transformer::{TransformerMode, TransformerNetwork};
-use crate::model::transistor::SwitchInput;
+use crate::model::transistor::{PwmTiming, SwitchInput};
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,16 +65,16 @@ fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
 /// An NPN low-side switch driven by a 50 % PWM square wave from 0 V to Vin, run as a transient
 /// over five PWM cycles.
 pub fn transistor_switch(s: &SwitchInput, plan: &Plan) -> String {
-    let period = 1.0 / plan.frequency_hz;
-    let edge = n(period / 1000.0);
+    let t = PwmTiming::at(plan.frequency_hz);
+    let edge = n(t.edge_s);
     [
         "* Transistor switch".to_string(),
         format!("VCC VCC 0 {}", n(s.supply_v)),
         format!(
             "VIN N01 0 PULSE(0 {} 0 {edge} {edge} {} {})",
             n(s.drive_v),
-            n(period / 2.0),
-            n(period)
+            n(t.on_s),
+            n(t.period_s)
         ),
         format!("RB N01 B {}", n(s.base_ohm)),
         format!("RL VCC Vout {}", n(s.load_ohm)),
@@ -82,7 +82,7 @@ pub fn transistor_switch(s: &SwitchInput, plan: &Plan) -> String {
         format!(".model QSW NPN(BF={})", n(s.beta)),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
-        format!(".tran {}", n(5.0 * period)),
+        format!(".tran {}", n(5.0 * t.period_s)),
         ".end".to_string(),
     ]
     .join("\n")

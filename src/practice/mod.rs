@@ -682,20 +682,19 @@ mod tests {
     #[test]
     fn drawings_have_a_frequency_in_range() {
         for (name, ws) in sheets() {
-            assert!(ws.drawing.file.ends_with(".qsch"));
-            let f = ws.drawing.values.iter().find(|(k, _)| *k == "frequency");
-            // The transistor switch is worked at DC, so it has no frequency to show.
-            if name == "bjt" {
-                assert!(f.is_none());
-                continue;
-            }
-            let f = f.unwrap_or_else(|| panic!("{name}: no frequency"));
+            let f = ws
+                .drawing
+                .values
+                .iter()
+                .find(|(k, _)| *k == "frequency")
+                .unwrap_or_else(|| panic!("{name}: no frequency"));
             // The drawing's frequency is formatted with an SI prefix ("1k"), so parse it
             // the way the input boxes do.
             let hz = crate::model::units::parse_si(&f.1)
                 .unwrap_or_else(|| panic!("{name}: frequency {:?} does not parse", f.1))
                 .value;
             assert!(FREQ_RANGE_HZ.contains(&hz), "{name}: {hz}");
+            assert!(ws.drawing.file.ends_with(".qsch"));
         }
     }
 

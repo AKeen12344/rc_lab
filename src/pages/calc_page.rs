@@ -224,6 +224,11 @@ pub trait Circuit: Sized + 'static {
         Self::schematic_file(output)
     }
     fn subtitle(output: Self::Output) -> &'static str;
+    /// Values a drawing needs that are worked out from the frequency, on top of the fields.
+    /// The names must be the same whether or not the frequency box parses.
+    fn timing_values(_frequency_hz: Option<f64>) -> Vec<(&'static str, String)> {
+        Vec::new()
+    }
 
     fn build(fields: &Fields, output: Self::Output) -> Self::Input;
     fn validate(input: &Self::Input) -> Result<(), String>;
@@ -441,6 +446,11 @@ impl<C: Circuit> CalcState<C> {
             .map(|(spec, text)| (spec.key.to_owned(), schematic_text(spec, text)))
             .collect();
         out.push(("source".into(), self.roll_source()));
+        out.extend(
+            self.timing_values()
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value)),
+        );
         if let Some(kind) = self.diode_kind() {
             out.push(("diode_type".into(), kind.short().into()));
         }
@@ -465,6 +475,11 @@ impl<C: Circuit> CalcState<C> {
             .map(|p| format_value(self.voltage_kind.to_rms(p.value) * SQRT_2))
             .unwrap_or(voltage);
         format!("SIN 0 {amp} {frequency}")
+    }
+
+    fn timing_values(&self) -> Vec<(&'static str, String)> {
+        let (_, frequency) = self.source_display();
+        C::timing_values(parse_si(&frequency).map(|p| p.value).filter(|hz| *hz > 0.0))
     }
 
     /// The voltage and frequency fields' display text, in that order. Every circuit has one
@@ -672,6 +687,8 @@ pub fn view<'a, C: Circuit>(
     }
     let source = state.source_text();
     values.push(("source", source.as_str()));
+    let timing = state.timing_values();
+    values.extend(timing.iter().map(|(key, value)| (*key, value.as_str())));
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -818,6 +835,7 @@ mod tests {
                         name == "voltage_kind"
                             || name == "diode_type"
                             || name == "source"
+                            || C::timing_values(None).iter().any(|(k, _)| *k == name)
                             || in_use.contains(name.as_str()),
                         "{file} uses {{{name}}}, which the page does not supply \
                          for {output} with {parts} parts"

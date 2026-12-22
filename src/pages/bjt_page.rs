@@ -2,7 +2,7 @@
 //! VCE, the region and the power while the drive is high, and plots the drive and collector
 //! voltages over two PWM cycles.
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
-use crate::model::transistor::{Region, SwitchInput, SwitchOperatingPoint};
+use crate::model::transistor::{PwmTiming, Region, SwitchInput, SwitchOperatingPoint};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::{Model, TraceRole, Wave, WaveTrace};
@@ -61,6 +61,16 @@ impl Circuit for BjtPage {
 
     fn subtitle(_: Fixed) -> &'static str {
         "NPN transistor as a low-side switch"
+    }
+
+    fn timing_values(frequency_hz: Option<f64>) -> Vec<(&'static str, String)> {
+        let mut values = PwmTiming::at(frequency_hz.unwrap_or(START_HZ))
+            .drawing_values()
+            .to_vec();
+        if frequency_hz.is_none() {
+            values.iter_mut().for_each(|(_, v)| *v = "?".into());
+        }
+        values
     }
 
     fn build(f: &Fields, _: Fixed) -> PwmSwitch {

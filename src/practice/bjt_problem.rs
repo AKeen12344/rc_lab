@@ -2,10 +2,11 @@
 //! the base resistor for a given overdrive. Most problems are saturated switches, and some are
 //! driven too weakly on purpose, so IC has to be compared with IC(sat) every time.
 use super::*;
-use crate::model::transistor::{SwitchInput, VBE, VCE_SAT};
+use crate::model::transistor::{PwmTiming, SwitchInput, VBE, VCE_SAT};
 use crate::pages::bjt_page::BjtPage;
 use crate::pages::calc_page::{Circuit, Fixed};
 
+const PWM_HZ: f64 = 1000.0;
 const SUPPLIES: [f64; 4] = [5.0, 9.0, 12.0, 24.0];
 /// Logic levels.
 const DRIVES: [f64; 2] = [3.3, 5.0];
@@ -68,7 +69,11 @@ pub fn sheet(s: &Setup) -> Worksheet {
         BjtPage::subtitle(Fixed::Only),
         vec![
             format!("Supply Vcc = {}", si(input.supply_v, "V")),
-            format!("Drive Vin = {} when on", si(input.drive_v, "V")),
+            format!(
+                "Drive: square wave, 0 V to Vin = {}, {}",
+                si(input.drive_v, "V"),
+                si(PWM_HZ, "Hz")
+            ),
             format!("Load RL = {}", si(input.load_ohm, "Ω")),
             format!("Base resistor RB = {}", si(input.base_ohm, "Ω")),
             format!("Current gain β = {}", format_prefixed(input.beta)),
@@ -76,13 +81,17 @@ pub fn sheet(s: &Setup) -> Worksheet {
         ],
         Drawing {
             file: BjtPage::schematic_file(Fixed::Only),
-            values: vec![
+            values: [
+                ("frequency", format_prefixed(PWM_HZ)),
                 ("vcc", format_prefixed(input.supply_v)),
                 ("vin", format_prefixed(input.drive_v)),
                 ("load", format_prefixed(input.load_ohm)),
                 ("base", format_prefixed(input.base_ohm)),
                 ("beta", format_prefixed(input.beta)),
-            ],
+            ]
+            .into_iter()
+            .chain(PwmTiming::at(PWM_HZ).drawing_values())
+            .collect(),
         },
     );
     ws.rows(
