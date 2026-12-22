@@ -25,3 +25,9 @@ supply_half.qsch
   text (200,0) 1 45 | {diode_type}
   text (-500,-908) 1 13 | Turns={ratio} 1
   text (190,-150) 1 11 | {source}
+bjt_switch.qsch
+  text (-200,-100) 1 11 | {vin}
+  text (-110,0) 1 109 | {base}
+  text (100,-100) 1 7 | {load}
+  text (170,-101) 1 7 | {vcc}
+  text (-600,-500) 1 7 | ﻿.model NPN NPN(BF={beta})\n.op

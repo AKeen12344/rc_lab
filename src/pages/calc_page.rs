@@ -467,8 +467,8 @@ impl<C: Circuit> CalcState<C> {
         format!("SIN 0 {amp} {frequency}")
     }
 
-    /// The voltage and frequency fields' display text, in that order. Every circuit has
-    /// exactly one of each (the healthy test pins this down).
+    /// The voltage and frequency fields' display text, in that order. Every circuit has one
+    /// frequency and at most one AC voltage (the healthy test pins this down).
     fn source_display(&self) -> (String, String) {
         let mut voltage = String::new();
         let mut frequency = String::new();
@@ -769,8 +769,8 @@ pub fn view<'a, C: Circuit>(
 mod tests {
     use super::*;
     use crate::pages::{
-        caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
-        rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
+        bjt_page::BjtPage, caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage,
+        lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
         transformer_page::TransformerPage, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
     };
 
@@ -782,12 +782,13 @@ mod tests {
             s.error
         );
         assert!(s.parsed.is_some() && s.operating_point.is_some());
-        // Table sanity: unique keys, exactly one frequency and one voltage field.
+        // Table sanity: unique keys, exactly one frequency field and at most one AC voltage.
         let keys: std::collections::HashSet<_> = C::FIELDS.iter().map(|f| f.key).collect();
         assert_eq!(keys.len(), C::FIELDS.len());
-        for kind in [FieldKind::Frequency, FieldKind::Voltage] {
-            assert_eq!(C::FIELDS.iter().filter(|f| f.kind == kind).count(), 1);
-        }
+        let count = |kind| C::FIELDS.iter().filter(|f| f.kind == kind).count();
+        assert_eq!(count(FieldKind::Frequency), 1);
+        // A DC circuit has plain fields for its voltages, so no RMS/peak choice.
+        assert!(count(FieldKind::Voltage) <= 1);
         // Every drawing loads, and every {placeholder} in it is something this page fills in.
         // This is what keeps the layouts and the field tables from drifting apart. A drawing
         // for a resizable network may only name the fields in use at that part count.
@@ -849,6 +850,7 @@ mod tests {
         healthy::<XlcrPage>();
         healthy::<CapsPage>();
         healthy::<SupplyPage>();
+        healthy::<BjtPage>();
         healthy::<IndsPage>();
         healthy::<TransformerPage>();
     }

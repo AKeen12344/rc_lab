@@ -1,5 +1,6 @@
 //! One module per screen. The calculators are thin descriptions (`Circuit` impls) that
 //! `calc_page` turns into a working page; `home_page` holds the non-calculator screens.
+pub mod bjt_page;
 pub mod calc_page;
 pub mod caps_page;
 pub mod color_practice_page;

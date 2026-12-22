@@ -42,10 +42,10 @@ The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compile
 ## Features
 
 - Landing page with Practice, Quiz and Calculate navigation.
-- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, the reactance of a capacitor (XC) and of an inductor with winding resistance (XL), a power supply (half wave, center-tap full wave and bridge rectifiers fed by a transformer, with an optional filter capacitor), and the resistor color code.
+- Calculators for a first-order RC filter, a first-order RL filter (with optional winding resistance), a series LCR network, an AC-coupled DC-biased resistor network, the reactance of a capacitor (XC) and of an inductor with winding resistance (XL), a power supply (half wave, center-tap full wave and bridge rectifiers fed by a transformer, with an optional filter capacitor), an NPN transistor used as a low-side switch, and the resistor color code.
 - RC calculator: frequency (Hz), input voltage (V RMS), resistance (Ω) and capacitance (µF) in; cutoff frequency, gain (linear and dB), phase and output voltage out.
-- Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset). The power supply page plots the secondary and rectified output against time instead.
-- Practice pages with generated, graded questions (including XC and XL reactance and power supply worksheets), and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
+- Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset). The power supply page plots the secondary and rectified output against time instead, and the transistor page plots the drive and collector voltages.
+- Practice pages with generated, graded questions (including XC and XL reactance, power supply and transistor switch worksheets), and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
 - Quiz mode: choose which kinds of practice questions to be asked and how many (1 to 50), answer with nothing graded, then get a score, a letter grade (A 90%, B 80%, C 70%, D 60%) and the right answer to every box. The running timer is optional, but the total time and the time on each question are always kept and shown at the end, with the average per question. The Calculate pages are locked from the start of a quiz until it is finished or abandoned.
 - Pure calculation modules, independent of Iced.
 - Run any calculator circuit in QSPICE, with its waveform viewer (Windows).
@@ -68,7 +68,7 @@ cargo test
 src/
   main.rs         Iced app state, navigation and message routing
   lib.rs          Library half of the package (the schematic assembler)
-  model/          Pure circuit maths: rc, rl, lcr, coupled, reactance, supply, colorcode, units
+  model/          Pure circuit maths: rc, rl, lcr, coupled, reactance, supply, transistor, colorcode, units
   plot/           Interactive plots: bode.rs, plane.rs, wave.rs (time domain), model.rs (what is evaluated), ticks.rs, shared bits in mod.rs
   registry.rs     The one list of circuits (calculators, worksheets, menu tiles)
   schematic/      Loads the QSpice drawings and renders them with the page's values

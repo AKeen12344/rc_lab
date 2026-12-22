@@ -6,6 +6,7 @@
 //! sections. Every right answer comes from the same model the calculators use, so practice can
 //! never disagree with them. The worksheet page (`pages/worksheet_page.rs`) draws and grades any
 //! worksheet, so a new circuit only needs a new generator.
+pub mod bjt_problem;
 pub mod caps_problem;
 pub mod color_problem;
 pub mod coupled_problem;
@@ -309,6 +310,10 @@ impl Question {
         Self::new(label, "A", Tolerance::Relative(0.03), answer)
     }
 
+    pub fn watts(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "W", Tolerance::Relative(0.03), answer)
+    }
+
     /// Reactive power, in volt-amperes reactive.
     pub fn var(label: &'static str, answer: f64) -> Self {
         Self::new(label, "var", Tolerance::Relative(0.03), answer)
@@ -594,7 +599,7 @@ pub fn source_value(voltage_rms: f64, frequency: &str) -> String {
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 10] = [
+    pub const GENERATORS: [(&str, Generator); 11] = [
         ("rc", rc_problem::generate),
         ("rl", rl_problem::generate),
         ("lcr", lcr_problem::generate),
@@ -605,6 +610,7 @@ mod tests {
         ("inds", inds_problem::generate),
         ("xfmr", transformer_problem::generate),
         ("supply", supply_problem::generate),
+        ("bjt", bjt_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {
@@ -676,19 +682,20 @@ mod tests {
     #[test]
     fn drawings_have_a_frequency_in_range() {
         for (name, ws) in sheets() {
-            let f = ws
-                .drawing
-                .values
-                .iter()
-                .find(|(k, _)| *k == "frequency")
-                .unwrap_or_else(|| panic!("{name}: no frequency"));
+            assert!(ws.drawing.file.ends_with(".qsch"));
+            let f = ws.drawing.values.iter().find(|(k, _)| *k == "frequency");
+            // The transistor switch is worked at DC, so it has no frequency to show.
+            if name == "bjt" {
+                assert!(f.is_none());
+                continue;
+            }
+            let f = f.unwrap_or_else(|| panic!("{name}: no frequency"));
             // The drawing's frequency is formatted with an SI prefix ("1k"), so parse it
             // the way the input boxes do.
             let hz = crate::model::units::parse_si(&f.1)
                 .unwrap_or_else(|| panic!("{name}: frequency {:?} does not parse", f.1))
                 .value;
             assert!(FREQ_RANGE_HZ.contains(&hz), "{name}: {hz}");
-            assert!(ws.drawing.file.ends_with(".qsch"));
         }
     }
 

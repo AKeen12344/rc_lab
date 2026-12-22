@@ -5,6 +5,7 @@
 //! below, so adding a calculator is one line in [`calculators!`] plus its own page module, and
 //! adding a practice worksheet is one entry in [`WorksheetId`]. `main.rs` does not change.
 use crate::netlist::Analysis;
+use crate::pages::bjt_page::BjtPage;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
     caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
@@ -130,6 +131,7 @@ calculators! {
     Inds => inds: IndsPage, "INDS", "Series / parallel inductors";
     Xfmr => xfmr: TransformerPage, "XFMR", "Centre-tapped transformer";
     Supply => supply: SupplyPage, "SUPPLY", "Rectifier power supplies";
+    Bjt => bjt: BjtPage, "BJT", "Transistor as a switch";
 }
 
 /// Which practice worksheet.
@@ -145,6 +147,7 @@ pub enum WorksheetId {
     Inds,
     Xfmr,
     Supply,
+    Bjt,
 }
 
 impl WorksheetId {
@@ -159,6 +162,7 @@ impl WorksheetId {
         Self::Inds,
         Self::Xfmr,
         Self::Supply,
+        Self::Bjt,
     ];
 
     pub fn label(self) -> &'static str {
@@ -181,6 +185,7 @@ impl WorksheetId {
             Self::Inds => practice::inds_problem::generate,
             Self::Xfmr => practice::transformer_problem::generate,
             Self::Supply => practice::supply_problem::generate,
+            Self::Bjt => practice::bjt_problem::generate,
         }
     }
 
@@ -202,6 +207,7 @@ impl From<WorksheetId> for CalcId {
             WorksheetId::Inds => CalcId::Inds,
             WorksheetId::Xfmr => CalcId::Xfmr,
             WorksheetId::Supply => CalcId::Supply,
+            WorksheetId::Bjt => CalcId::Bjt,
         }
     }
 }

@@ -1,0 +1,198 @@
+//! Pure model of an NPN transistor used as a low-side switch: the load sits between Vcc and the
+//! collector, and a drive voltage feeds the base through a resistor. No Iced or plotting here.
+//!
+//! The usual hand method, with a fixed VBE and VCE(sat):
+//! * IB = (Vin − VBE) / RB, or 0 below VBE (cut off).
+//! * IC(sat) = (Vcc − VCE(sat)) / RL, the most the load lets through.
+//! * IC = the smaller of β·IB and IC(sat); at IC(sat) the transistor is saturated.
+
+/// Base to emitter drop of a conducting silicon transistor.
+pub const VBE: f64 = 0.7;
+/// Collector to emitter drop of a saturated one.
+pub const VCE_SAT: f64 = 0.2;
+
+#[derive(Debug, Clone, Copy)]
+pub struct SwitchInput {
+    pub supply_v: f64,
+    /// The drive's high level; its low level is 0 V.
+    pub drive_v: f64,
+    pub load_ohm: f64,
+    pub base_ohm: f64,
+    pub beta: f64,
+}
+
+impl Default for SwitchInput {
+    fn default() -> Self {
+        Self {
+            supply_v: 12.0,
+            drive_v: 5.0,
+            load_ohm: 120.0,
+            base_ohm: 1000.0,
+            beta: 100.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Region {
+    Cutoff,
+    Active,
+    Saturated,
+}
+
+impl Region {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Cutoff => "Cut off (switch open)",
+            Self::Active => "Active (not fully on)",
+            Self::Saturated => "Saturated (switch closed)",
+        }
+    }
+}
+
+/// The circuit while the drive is high.
+#[derive(Debug, Clone, Copy)]
+pub struct SwitchOperatingPoint {
+    pub region: Region,
+    pub base_a: f64,
+    pub saturation_a: f64,
+    pub collector_a: f64,
+    pub vce: f64,
+    pub load_v: f64,
+    pub load_w: f64,
+    /// VCE·IC, the collector's share of the transistor's heat.
+    pub collector_w: f64,
+    /// VBE·IB, the base's share.
+    pub base_w: f64,
+    /// IC / IB, below β when saturated. 0 when cut off.
+    pub forced_beta: f64,
+    /// β·IB / IC(sat): 1 just reaches saturation.
+    pub overdrive: f64,
+}
+
+impl SwitchInput {
+    pub fn validate(&self) -> Result<(), String> {
+        let positive = |x: f64, name: &str| {
+            if x.is_finite() && x > 0.0 {
+                Ok(())
+            } else {
+                Err(format!("{name} must be greater than zero."))
+            }
+        };
+        positive(self.load_ohm, "Load")?;
+        positive(self.base_ohm, "Base resistor")?;
+        if !self.supply_v.is_finite() || self.supply_v <= VCE_SAT {
+            return Err(format!("Vcc must be above {VCE_SAT} V."));
+        }
+        if !self.drive_v.is_finite() || self.drive_v < 0.0 {
+            return Err("Vin cannot be negative.".into());
+        }
+        if !self.beta.is_finite() || self.beta < 1.0 {
+            return Err("Beta must be at least 1.".into());
+        }
+        Ok(())
+    }
+
+    pub fn operating_point(&self) -> Result<SwitchOperatingPoint, String> {
+        self.validate()?;
+        let base_a = (self.drive_v - VBE).max(0.0) / self.base_ohm;
+        let saturation_a = (self.supply_v - VCE_SAT) / self.load_ohm;
+        let wanted = self.beta * base_a;
+        let (region, collector_a) = if base_a == 0.0 {
+            (Region::Cutoff, 0.0)
+        } else if wanted >= saturation_a {
+            (Region::Saturated, saturation_a)
+        } else {
+            (Region::Active, wanted)
+        };
+        let load_v = collector_a * self.load_ohm;
+        let vce = self.supply_v - load_v;
+        Ok(SwitchOperatingPoint {
+            region,
+            base_a,
+            saturation_a,
+            collector_a,
+            vce,
+            load_v,
+            load_w: load_v * collector_a,
+            collector_w: vce * collector_a,
+            base_w: if base_a > 0.0 { VBE * base_a } else { 0.0 },
+            forced_beta: if base_a > 0.0 {
+                collector_a / base_a
+            } else {
+                0.0
+            },
+            overdrive: wanted / saturation_a,
+        })
+    }
+
+    /// The base resistor that drives the transistor `overdrive` times as hard as saturation
+    /// needs. `None` if the drive cannot turn it on at all.
+    pub fn base_ohm_for(&self, overdrive: f64) -> Option<f64> {
+        let saturation_a = (self.supply_v - VCE_SAT) / self.load_ohm;
+        (self.drive_v > VBE && overdrive > 0.0)
+            .then_some((self.drive_v - VBE) * self.beta / (overdrive * saturation_a))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-9 * b.abs().max(1.0)
+    }
+
+    #[test]
+    fn a_hard_driven_switch_saturates() {
+        let op = SwitchInput::default().operating_point().unwrap();
+        assert_eq!(op.region, Region::Saturated);
+        assert!(close(op.base_a, 4.3e-3));
+        assert!(close(op.collector_a, 11.8 / 120.0));
+        assert!(close(op.vce, VCE_SAT));
+        assert!(close(op.forced_beta, op.collector_a / 4.3e-3));
+        assert!(close(op.collector_w, 0.2 * 11.8 / 120.0));
+    }
+
+    #[test]
+    fn a_weak_drive_stays_active_and_no_drive_is_cut_off() {
+        let weak = SwitchInput {
+            base_ohm: 100_000.0,
+            ..SwitchInput::default()
+        };
+        let op = weak.operating_point().unwrap();
+        assert_eq!(op.region, Region::Active);
+        assert!(close(op.collector_a, 100.0 * 4.3e-5));
+        assert!(close(op.vce, 12.0 - op.collector_a * 120.0));
+        let off = SwitchInput {
+            drive_v: 0.0,
+            ..SwitchInput::default()
+        };
+        let op = off.operating_point().unwrap();
+        assert_eq!(op.region, Region::Cutoff);
+        assert!(op.collector_a == 0.0 && close(op.vce, 12.0) && op.base_w == 0.0);
+    }
+
+    #[test]
+    fn the_base_resistor_for_an_overdrive_gives_it_back() {
+        let mut s = SwitchInput::default();
+        s.base_ohm = s.base_ohm_for(5.0).unwrap();
+        assert!(close(s.operating_point().unwrap().overdrive, 5.0));
+        s.drive_v = 0.5;
+        assert!(s.base_ohm_for(5.0).is_none());
+    }
+
+    #[test]
+    fn bad_values_are_rejected() {
+        let bad = |f: fn(&mut SwitchInput)| {
+            let mut s = SwitchInput::default();
+            f(&mut s);
+            s.validate().is_err()
+        };
+        assert!(bad(|s| s.load_ohm = 0.0));
+        assert!(bad(|s| s.base_ohm = -1.0));
+        assert!(bad(|s| s.supply_v = 0.1));
+        assert!(bad(|s| s.drive_v = f64::NAN));
+        assert!(bad(|s| s.beta = 0.0));
+    }
+}

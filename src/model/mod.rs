@@ -10,4 +10,5 @@ pub mod reactance;
 pub mod rl;
 pub mod supply;
 pub mod transformer;
+pub mod transistor;
 pub mod units;

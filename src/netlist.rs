@@ -12,6 +12,7 @@ use crate::model::reactance::{CapacitorInput, InductorInput, XlcrInput};
 use crate::model::rl::{RlInput, RlOutput};
 use crate::model::supply::{PowerSupply, Rectifier};
 use crate::model::transformer::{TransformerMode, TransformerNetwork};
+use crate::model::transistor::SwitchInput;
 use std::f64::consts::SQRT_2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,33 @@ fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
     }
     out.push(".end".into());
     out.join("\n") + "\n"
+}
+
+/// An NPN low-side switch driven by a 50 % PWM square wave from 0 V to Vin, run as a transient
+/// over five PWM cycles.
+pub fn transistor_switch(s: &SwitchInput, plan: &Plan) -> String {
+    let period = 1.0 / plan.frequency_hz;
+    let edge = n(period / 1000.0);
+    [
+        "* Transistor switch".to_string(),
+        format!("VCC VCC 0 {}", n(s.supply_v)),
+        format!(
+            "VIN N01 0 PULSE(0 {} 0 {edge} {edge} {} {})",
+            n(s.drive_v),
+            n(period / 2.0),
+            n(period)
+        ),
+        format!("RB N01 B {}", n(s.base_ohm)),
+        format!("RL VCC Vout {}", n(s.load_ohm)),
+        "Q1 Vout B 0 QSW".to_string(),
+        format!(".model QSW NPN(BF={})", n(s.beta)),
+        ".plot v(Vout)".to_string(),
+        ".plot v(N01)".to_string(),
+        format!(".tran {}", n(5.0 * period)),
+        ".end".to_string(),
+    ]
+    .join("\n")
+        + "\n"
 }
 
 /// An inductor with its winding resistance in series, from `a` to `b`. No resistor is written
@@ -375,6 +403,26 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_transistor_switch_deck_drives_the_base_through_its_resistor() {
+        let plan = super::Plan {
+            analysis: super::Analysis::Transient,
+            frequency_hz: 1000.0,
+            sweep_hz: (100.0, 10_000.0),
+        };
+        let deck = super::transistor_switch(&Default::default(), &plan);
+        for part in [
+            "VCC VCC 0 1.2e1",
+            "RB N01 B 1e3",
+            "RL VCC Vout 1.2e2",
+            "Q1 Vout B 0 QSW",
+            "NPN(BF=1e2)",
+            ".tran 5e-3",
+        ] {
+            assert!(deck.contains(part), "{part}: {deck}");
+        }
+    }
+
     use super::*;
     use crate::model::transformer::TransformerInput;
     use std::collections::HashMap;
