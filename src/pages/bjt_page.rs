@@ -1,19 +1,36 @@
 //! Transistor switch page: an NPN low-side switch driven by a PWM signal. It gives the currents,
 //! VCE, the region and the power while the drive is high, and plots the drive and collector
 //! voltages over two PWM cycles.
-use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
+use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::transistor::{short, PwmTiming, Region, SwitchInput, SwitchOperatingPoint};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::{Model, TraceRole, Wave, WaveTrace};
 use crate::practice::si;
 use iced::widget::{text, Column};
+use std::fmt;
 
 pub struct BjtPage;
 
 const START_HZ: f64 = 1000.0;
 const SAMPLES_PER_CYCLE: usize = 1000;
 const START_DUTY: f64 = 50.0;
+
+/// Which pair of boxes sets the square wave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Timing {
+    FrequencyDuty,
+    OnOff,
+}
+
+impl fmt::Display for Timing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::FrequencyDuty => "Frequency and duty cycle",
+            Self::OnOff => "On time and off time",
+        })
+    }
+}
 
 /// The switch and how fast it is being switched.
 #[derive(Debug, Clone, Copy)]
@@ -35,7 +52,7 @@ pub struct SwitchResult {
 impl Circuit for BjtPage {
     type Input = PwmSwitch;
     type Op = SwitchResult;
-    type Output = Fixed;
+    type Output = Timing;
 
     const BREADCRUMB: &'static str = "RC FILTER LAB / CALCULATE / BJT";
     const RESULTS_TITLE: &'static str = "DRIVE HIGH";
@@ -67,17 +84,40 @@ impl Circuit for BjtPage {
             SwitchInput::default().beta
         }),
     ];
-    const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
+    const OUTPUTS: &'static [Timing] = &[Timing::FrequencyDuty, Timing::OnOff];
+    const SWITCH_LABEL: Option<&'static str> = Some("Enter on time and off time");
 
-    fn default_output() -> Fixed {
-        Fixed::Only
+    fn default_output() -> Timing {
+        Timing::FrequencyDuty
     }
 
-    fn schematic_file(_: Fixed) -> &'static str {
+    fn shows_field(output: Timing, key: &str) -> bool {
+        match key {
+            "frequency" | "duty" => output == Timing::FrequencyDuty,
+            "on_time" | "off_time" => output == Timing::OnOff,
+            _ => true,
+        }
+    }
+
+    fn convert_from(output: Timing, value: &dyn Fn(&str) -> Option<f64>) -> Option<&'static str> {
+        let positive = |key| value(key).is_some_and(|x| x.is_finite() && x > 0.0);
+        let (hidden_ok, source) = match output {
+            Timing::FrequencyDuty => (positive("on_time") && positive("off_time"), "duty"),
+            Timing::OnOff => (
+                positive("frequency")
+                    && positive("duty")
+                    && value("duty").is_some_and(|d| d < 100.0),
+                "on_time",
+            ),
+        };
+        (!hidden_ok).then_some(source)
+    }
+
+    fn schematic_file(_: Timing) -> &'static str {
         "bjt_switch.qsch"
     }
 
-    fn subtitle(_: Fixed) -> &'static str {
+    fn subtitle(_: Timing) -> &'static str {
         "NPN transistor as a low-side switch"
     }
 
@@ -126,7 +166,7 @@ impl Circuit for BjtPage {
         }
     }
 
-    fn build(f: &Fields, _: Fixed) -> PwmSwitch {
+    fn build(f: &Fields, _: Timing) -> PwmSwitch {
         PwmSwitch {
             input: SwitchInput {
                 supply_v: f.get("vcc"),

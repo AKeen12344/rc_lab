@@ -24,7 +24,7 @@ use crate::ui::{
     voltage_row, wave_panel, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
-    widget::{button, column, container, pick_list, row, text, Column},
+    widget::{button, column, container, pick_list, row, text, toggler, Column},
     Alignment, Element, Fill, Length, Theme,
 };
 use std::collections::HashMap;
@@ -229,6 +229,21 @@ pub trait Circuit: Sized + 'static {
     fn derived_values(_value: &dyn Fn(&str) -> Option<f64>) -> Vec<(&'static str, String)> {
         Vec::new()
     }
+    /// When set, `OUTPUTS` holds two ways of entering the same circuit and the page offers
+    /// a switch with this label, on meaning the second, in place of the output list.
+    const SWITCH_LABEL: Option<&'static str> = None;
+    /// Whether the box for `key` is on screen for this output.
+    fn shows_field(_output: Self::Output, _key: &str) -> bool {
+        true
+    }
+    /// Called on changing to `output`. If the boxes being hidden no longer hold usable
+    /// values, the key to work them out again from, through `linked_fields`.
+    fn convert_from(
+        _output: Self::Output,
+        _value: &dyn Fn(&str) -> Option<f64>,
+    ) -> Option<&'static str> {
+        None
+    }
     /// Fields that follow from one another: after the box `changed` is edited, the new text
     /// for the others. Nothing is returned while the edit does not make sense yet.
     fn linked_fields(
@@ -399,6 +414,11 @@ impl<C: Circuit> CalcState<C> {
             }
             CalcMsg::Output(o) => {
                 self.output = o;
+                if let Some(key) = C::convert_from(o, &|key| self.number(key)) {
+                    if let Some(i) = C::FIELDS.iter().position(|f| f.key == key) {
+                        self.follow(i);
+                    }
+                }
                 self.refresh();
             }
             CalcMsg::AddPart => self.resize(1),
@@ -652,6 +672,18 @@ fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::
     .into()
 }
 
+/// A switch between the two entries of `OUTPUTS`.
+fn output_switch<'a, C: Circuit>(
+    label: &'static str,
+    selected: C::Output,
+) -> Element<'a, CalcMsg<C::Output>> {
+    toggler(C::OUTPUTS.get(1) == Some(&selected))
+        .label(label)
+        .text_size(13)
+        .on_toggle(|on| CalcMsg::Output(C::OUTPUTS[usize::from(on)]))
+        .into()
+}
+
 /// "Capacitors  3  [Remove] [Add]", with each button off at its limit.
 fn parts_row<'a, O: Clone + 'a>(limits: PartLimits, count: usize) -> Element<'a, CalcMsg<O>> {
     row![
@@ -727,7 +759,9 @@ pub fn view<'a, C: Circuit>(
         if spec.group != group {
             inputs = inputs.push(text(spec.group).size(17));
             if group.is_empty() {
-                if C::OUTPUTS.len() > 1 {
+                if let Some(label) = C::SWITCH_LABEL {
+                    inputs = inputs.push(output_switch::<C>(label, state.output));
+                } else if C::OUTPUTS.len() > 1 {
                     inputs = inputs.push(output_picker::<C>(state.output));
                 }
                 if let Some(limits) = C::part_limits(state.output) {
@@ -735,6 +769,9 @@ pub fn view<'a, C: Circuit>(
                 }
             }
             group = spec.group;
+        }
+        if !C::shows_field(state.output, spec.key) {
+            continue;
         }
         let on_change = move |v: String| CalcMsg::Field(i, v);
         inputs = inputs.push(match spec.kind {
@@ -812,9 +849,18 @@ pub fn view<'a, C: Circuit>(
 mod tests {
     use super::*;
     use crate::pages::{
-        bjt_page::BjtPage, caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage,
-        lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
-        transformer_page::TransformerPage, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
+        bjt_page::{BjtPage, Timing},
+        caps_page::CapsPage,
+        coupled_page::CoupledPage,
+        inds_page::IndsPage,
+        lcr_page::LcrPage,
+        rc_page::RcPage,
+        rl_page::RlPage,
+        supply_page::SupplyPage,
+        transformer_page::TransformerPage,
+        xc_page::XcPage,
+        xl_page::XlPage,
+        xlcr_page::XlcrPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -902,6 +948,34 @@ mod tests {
         // A duty cycle of 100 % is not a square wave: the times stay and the page says so.
         close(edit("duty", "100"), [400.0, 100.0, 625e-6, 1.875e-3]);
         assert!(s.error.is_some());
+    }
+
+    #[test]
+    fn switching_between_the_two_timing_entries_converts_each_way() {
+        let mut s = CalcState::<BjtPage>::new();
+        let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
+        let values = |s: &CalcState<BjtPage>| {
+            ["frequency", "duty", "on_time", "off_time"].map(|k| s.number(k).unwrap())
+        };
+        let close = |got: [f64; 4], want: [f64; 4]| {
+            let ok = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-3 * w);
+            assert!(ok, "{got:?} is not {want:?}");
+        };
+        s.update(CalcMsg::Output(Timing::OnOff));
+        close(values(&s), [1000.0, 50.0, 500e-6, 500e-6]);
+        s.update(CalcMsg::Field(at("on_time"), "300u".into()));
+        s.update(CalcMsg::Field(at("off_time"), "100u".into()));
+        s.update(CalcMsg::Output(Timing::FrequencyDuty));
+        close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
+        // A box left unusable is worked out again, not left to fail out of sight.
+        s.update(CalcMsg::Field(at("duty"), "100".into()));
+        s.update(CalcMsg::Output(Timing::OnOff));
+        close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
+        assert!(s.error.is_none(), "{:?}", s.error);
+        s.update(CalcMsg::Field(at("on_time"), "".into()));
+        s.update(CalcMsg::Output(Timing::FrequencyDuty));
+        close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
+        assert!(s.error.is_none(), "{:?}", s.error);
     }
 
     #[test]
