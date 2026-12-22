@@ -320,6 +320,10 @@ impl Question {
     }
 
     /// Apparent power, in volt-amperes.
+    pub fn watts(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "W", Tolerance::Relative(0.03), answer)
+    }
+
     pub fn va(label: &'static str, answer: f64) -> Self {
         Self::new(label, "VA", Tolerance::Relative(0.03), answer)
     }

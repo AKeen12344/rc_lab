@@ -68,7 +68,9 @@ binary opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 3. Add a `Model` variant in `src/plot/model.rs` and a netlist in `src/netlist.rs`.
    A page with no Bode curve returns `None` from `model` and can set `WAVEFORM = true` and
    `waveform` to plot time-domain traces instead (`supply_page.rs`), and `AC_SWEEP = false` to
-   hide the AC sweep button when the sweep means nothing.
+   hide the AC sweep button when the sweep means nothing. An output made of two choices
+   (the supply page's rectifier and filter) lists every combination in `OUTPUTS`, offers one
+   dropdown each through `pickers`, and hides unused inputs with `shows_field`.
 4. Add a QSpice drawing in `assets/schematics/` and list the page in `calculators!` in
    `src/registry.rs`. `main.rs` does not change.
 

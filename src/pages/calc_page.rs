@@ -177,6 +177,22 @@ pub struct PartLimits {
     pub noun: &'static str,
 }
 
+/// One entry of a page's own output dropdown: what it says, and the output it selects.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Choice<O> {
+    pub label: &'static str,
+    pub value: O,
+}
+
+impl<O> fmt::Display for Choice<O> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label)
+    }
+}
+
+/// A labeled dropdown and what it offers, given the current output.
+pub type Picker<O> = (&'static str, Vec<Choice<O>>);
+
 /// Output type for circuits with a single, fixed topology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fixed {
@@ -222,6 +238,16 @@ pub trait Circuit: Sized + 'static {
     /// layout that exists, and the tests check that they do.
     fn schematic_for(output: Self::Output, _parts: usize) -> &'static str {
         Self::schematic_file(output)
+    }
+    /// For an output made of several independent choices: one dropdown for each, in place
+    /// of the single "Output" one. Each must contain an entry equal to the current output.
+    fn pickers(_output: Self::Output) -> Vec<Picker<Self::Output>> {
+        Vec::new()
+    }
+    /// Whether this output has a use for the field. One it has not is hidden and left
+    /// unparsed, as with [`used_fields`](Self::used_fields).
+    fn shows_field(_output: Self::Output, _key: &str) -> bool {
+        true
     }
     fn subtitle(output: Self::Output) -> &'static str;
     /// Values a drawing needs that are worked out from the frequency, on top of the fields.
@@ -362,6 +388,11 @@ impl<C: Circuit> CalcState<C> {
         C::used_fields(self.output, self.parts_now()).min(C::FIELDS.len())
     }
 
+    /// Is `FIELDS[index]` on screen, and so parsed?
+    fn field_in_use(&self, index: usize) -> bool {
+        index < self.used_fields() && C::shows_field(self.output, C::FIELDS[index].key)
+    }
+
     /// Does this message move the curve? Derived from the field table, so there is no second
     /// list to keep in sync.
     pub fn changes_curve(msg: &CalcMsg<C::Output>) -> bool {
@@ -438,11 +469,12 @@ impl<C: Circuit> CalcState<C> {
     /// amplitude positionally, and the drawn label shows neither — so the voltage is read
     /// back, converted to the peak Vamp takes, and the frequency rides along with it.
     pub fn roll_values(&self) -> Vec<(String, String)> {
-        let used = self.used_fields();
         let mut out: Vec<(String, String)> = C::FIELDS
             .iter()
             .zip(&self.texts)
-            .take(used)
+            .enumerate()
+            .filter(|(i, _)| self.field_in_use(*i))
+            .map(|(_, pair)| pair)
             .map(|(spec, text)| (spec.key.to_owned(), schematic_text(spec, text)))
             .collect();
         out.push(("source".into(), self.roll_source()));
@@ -542,10 +574,9 @@ impl<C: Circuit> CalcState<C> {
     }
 
     fn parse_fields(&self) -> Result<Fields, String> {
-        let used = self.used_fields();
         let mut values = Vec::with_capacity(C::FIELDS.len());
         for (i, (spec, text)) in C::FIELDS.iter().zip(&self.texts).enumerate() {
-            if i >= used {
+            if !self.field_in_use(i) {
                 values.push(0.0);
                 continue;
             }
@@ -626,6 +657,23 @@ fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::
     .into()
 }
 
+fn choice_picker<'a, O: Copy + PartialEq + 'static>(
+    (label, choices): Picker<O>,
+    selected: O,
+) -> Element<'a, CalcMsg<O>> {
+    let current = choices.iter().find(|c| c.value == selected).copied();
+    row![
+        container(text(label).size(12)).width(Length::Fixed(LABEL_WIDTH)),
+        pick_list(choices, current, |c| CalcMsg::Output(c.value))
+            .text_size(13)
+            .padding(6)
+            .width(Fill),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center)
+    .into()
+}
+
 /// "Capacitors  3  [Remove] [Add]", with each button off at its limit.
 fn parts_row<'a, O: Clone + 'a>(limits: PartLimits, count: usize) -> Element<'a, CalcMsg<O>> {
     row![
@@ -696,13 +744,17 @@ pub fn view<'a, C: Circuit>(
     // Inputs
     let mut inputs: Column<'a, CalcMsg<C::Output>> = column![].spacing(8).width(Fill);
     let mut group = "";
-    let used = state.used_fields();
-    for (i, (spec, value)) in C::FIELDS.iter().zip(&state.texts).enumerate().take(used) {
+    let fields = C::FIELDS.iter().zip(&state.texts).enumerate();
+    for (i, (spec, value)) in fields.filter(|(i, _)| state.field_in_use(*i)) {
         if spec.group != group {
             inputs = inputs.push(text(spec.group).size(17));
             if group.is_empty() {
-                if C::OUTPUTS.len() > 1 {
+                let pickers = C::pickers(state.output);
+                if pickers.is_empty() && C::OUTPUTS.len() > 1 {
                     inputs = inputs.push(output_picker::<C>(state.output));
+                }
+                for picker in pickers {
+                    inputs = inputs.push(choice_picker(picker, state.output));
                 }
                 if let Some(limits) = C::part_limits(state.output) {
                     inputs = inputs.push(parts_row(limits, state.parts_now()));
@@ -828,8 +880,12 @@ mod tests {
                     continue;
                 };
                 let used = C::used_fields(*output, parts).min(C::FIELDS.len());
-                let in_use: std::collections::HashSet<_> =
-                    C::FIELDS.iter().take(used).map(|f| f.key).collect();
+                let in_use: std::collections::HashSet<_> = C::FIELDS
+                    .iter()
+                    .take(used)
+                    .map(|f| f.key)
+                    .filter(|key| C::shows_field(*output, key))
+                    .collect();
                 for name in schematic.placeholders() {
                     assert!(
                         name == "voltage_kind"
