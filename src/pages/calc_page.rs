@@ -406,11 +406,14 @@ impl<C: Circuit> CalcState<C> {
         files
     }
 
+    /// The position of the current output in `OUTPUTS`. The output always comes from
+    /// `OUTPUTS` — the default, the pickers and the switch — and the `healthy` test checks
+    /// that the pickers only offer entries of `OUTPUTS`, so this cannot miss.
     fn output_index(&self) -> usize {
         C::OUTPUTS
             .iter()
             .position(|o| *o == self.output)
-            .unwrap_or(0)
+            .expect("the output is always one of OUTPUTS")
     }
 
     /// The part count of the current output, 0 if it has none to change.
@@ -815,10 +818,14 @@ fn output_switch<'a, C: Circuit>(
     label: &'static str,
     selected: C::Output,
 ) -> Element<'a, CalcMsg<C::Output>> {
-    toggler(C::OUTPUTS.get(1) == Some(&selected))
+    let (Some(&first), Some(&second)) = (C::OUTPUTS.first(), C::OUTPUTS.get(1)) else {
+        // SWITCH_LABEL on a page without two outputs: a disabled switch, never a panic.
+        return toggler(false).label(label).text_size(13).into();
+    };
+    toggler(second == selected)
         .label(label)
         .text_size(13)
-        .on_toggle(|on| CalcMsg::Output(C::OUTPUTS[usize::from(on)]))
+        .on_toggle(move |on| CalcMsg::Output(if on { second } else { first }))
         .into()
 }
 
@@ -1044,6 +1051,26 @@ mod tests {
         assert_eq!(count(FieldKind::Frequency), 1);
         // A DC circuit has plain fields for its voltages, so no RMS/peak choice.
         assert!(count(FieldKind::Voltage) <= 1);
+        // The output always comes from OUTPUTS: the default, the pickers and the switch.
+        assert!(C::OUTPUTS.contains(&C::default_output()));
+        for output in C::OUTPUTS {
+            for (label, choices) in C::pickers(*output) {
+                assert!(
+                    choices.iter().any(|c| c.value == *output),
+                    "the {label} picker must contain the current output"
+                );
+                for c in choices {
+                    assert!(
+                        C::OUTPUTS.contains(&c.value),
+                        "the {label} picker offers {} which is not in OUTPUTS",
+                        c.value
+                    );
+                }
+            }
+        }
+        if C::SWITCH_LABEL.is_some() {
+            assert!(C::OUTPUTS.len() >= 2, "SWITCH_LABEL needs two outputs");
+        }
         // Every drawing loads, and every {placeholder} in it is something this page fills in.
         // This is what keeps the layouts and the field tables from drifting apart. A drawing
         // for a resizable network may only name the fields in use at that part count.
