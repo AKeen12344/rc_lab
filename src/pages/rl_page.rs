@@ -49,6 +49,10 @@ impl Circuit for RlPage {
         output.subtitle()
     }
 
+    fn drawing_gap(input: &RlInput) -> Option<&'static str> {
+        (input.winding_ohm > 0.0).then_some("the drawing does not show the winding resistance")
+    }
+
     fn build(f: &Fields, output: RlOutput) -> RlInput {
         RlInput {
             voltage_rms: f.get("voltage"),

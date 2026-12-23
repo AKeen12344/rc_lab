@@ -19,6 +19,7 @@ use crate::model::units::{
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView, Wave};
 use crate::schematic::Schematic;
+use crate::simulator::netlister::SimJob;
 use crate::ui::{
     diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
     voltage_row, wave_panel, ERROR_RED, LABEL_WIDTH,
@@ -246,6 +247,10 @@ pub trait Circuit: Sized + 'static {
     }
     /// Fields that follow from one another: after the box `changed` is edited, the new text
     /// for the others. Nothing is returned while the edit does not make sense yet.
+    /// Why the drawing cannot stand for this circuit when QSPICE netlists it, if it cannot.
+    fn drawing_gap(_input: &Self::Input) -> Option<&'static str> {
+        None
+    }
     fn linked_fields(
         _changed: &str,
         _value: &dyn Fn(&str) -> Option<f64>,
@@ -309,6 +314,8 @@ pub enum CalcMsg<O> {
 pub struct SimUi<'a> {
     pub available: bool,
     pub status: &'a str,
+    /// Who made the last netlist that was run.
+    pub source: &'a str,
 }
 
 pub struct CalcState<C: Circuit> {
@@ -483,6 +490,9 @@ impl<C: Circuit> CalcState<C> {
         if let Some(kind) = self.diode_kind() {
             out.push(("diode_type".into(), kind.short().into()));
         }
+        for (_, value) in &mut out {
+            *value = qspice_text(value);
+        }
         out
     }
 
@@ -587,6 +597,40 @@ impl<C: Circuit> CalcState<C> {
         ))
     }
 
+    /// What a simulate button needs: the netlist above, and the filled-in drawing for QSPICE
+    /// to netlist in its place.
+    pub fn sim_job(&self, analysis: Analysis) -> Result<SimJob, String> {
+        let builtin = self.netlist(analysis)?;
+        let gap = self.parsed.and_then(|(input, _)| C::drawing_gap(&input));
+        let drawing = match gap {
+            Some(why) => Err(why.to_string()),
+            None => self.drawing_for(analysis),
+        };
+        Ok(SimJob { builtin, drawing })
+    }
+
+    fn drawing_for(&self, analysis: Analysis) -> Result<Vec<u8>, String> {
+        let mut values = self.roll_values();
+        // For a sweep the source is its AC magnitude, the entered voltage as RMS.
+        if analysis == Analysis::Ac {
+            let (voltage, _) = self.source_display();
+            if let Some(v) = parse_si(&voltage) {
+                let ac = format!("AC ={}", self.voltage_kind.to_rms(v.value));
+                for (key, value) in &mut values {
+                    if key == "source" {
+                        value.clone_from(&ac);
+                    }
+                }
+            }
+        }
+        let refs: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        crate::schematic::roll(self.current_drawing(), &refs)
+            .map_err(|_| "there is no usable drawing for this circuit yet".to_string())
+    }
+
     fn parse_fields(&self) -> Result<Fields, String> {
         let used = self.used_fields();
         let mut values = Vec::with_capacity(C::FIELDS.len());
@@ -652,6 +696,19 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
         Some(p) => format_prefixed(p.value / spec.scale),
         None => typed.to_string(),
     }
+}
+
+/// Engineering notation as QSPICE reads it. SPICE ignores case, so `M` would be milli and mega
+/// has to be `Meg`; micro is written `u`.
+fn qspice_text(value: &str) -> String {
+    let words: Vec<String> = value
+        .split(' ')
+        .map(|word| match word.strip_suffix('M') {
+            Some(number) if number.parse::<f64>().is_ok() => format!("{number}Meg"),
+            _ => word.replace('µ', "u"),
+        })
+        .collect();
+    words.join(" ")
 }
 
 /// The diode type a field box holds, read back from its drop.
@@ -827,6 +884,7 @@ pub fn view<'a, C: Circuit>(
         text("QSPICE").size(13),
         row![ac_sweep, run("Waveform", Analysis::Transient), roll].spacing(8),
         text(status).size(12).style(text::secondary),
+        text(sim.source).size(12).style(text::secondary),
     ]
     .spacing(6);
 
@@ -976,6 +1034,45 @@ mod tests {
         s.update(CalcMsg::Output(Timing::FrequencyDuty));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         assert!(s.error.is_none(), "{:?}", s.error);
+    }
+
+    #[test]
+    fn rolled_values_are_spelled_for_qspice() {
+        assert_eq!(qspice_text("1M"), "1Meg");
+        assert_eq!(qspice_text("SIN 0 1.4 2.5M"), "SIN 0 1.4 2.5Meg");
+        assert_eq!(qspice_text("4.7µ"), "4.7u");
+        assert_eq!(qspice_text("10m"), "10m");
+    }
+
+    #[test]
+    fn the_drawing_is_netlisted_only_when_it_shows_the_whole_circuit() {
+        let text = |job: SimJob| {
+            job.drawing
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+        };
+        let mut rc = CalcState::<RcPage>::new();
+        rc.update(CalcMsg::Field(2, "1M".into()));
+        let sweep = text(rc.sim_job(Analysis::Ac).unwrap()).unwrap();
+        assert!(
+            sweep.contains("\"AC =1\"") && sweep.contains("\"1Meg\""),
+            "{sweep}"
+        );
+        let wave = text(rc.sim_job(Analysis::Transient).unwrap()).unwrap();
+        assert!(wave.contains("SIN 0 1.414214 1k"), "{wave}");
+
+        assert!(text(
+            CalcState::<BjtPage>::new()
+                .sim_job(Analysis::Transient)
+                .unwrap()
+        )
+        .is_ok());
+        for gap in [
+            CalcState::<RlPage>::new().sim_job(Analysis::Ac),
+            CalcState::<SupplyPage>::new().sim_job(Analysis::Transient),
+            CalcState::<LcrPage>::new().sim_job(Analysis::Ac),
+        ] {
+            assert!(gap.unwrap().drawing.is_err());
+        }
     }
 
     #[test]

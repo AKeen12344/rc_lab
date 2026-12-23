@@ -10,6 +10,7 @@
 //! in `win.rs`, Windows only; elsewhere [`open`] reports that QSPICE is unavailable.
 use std::path::{Path, PathBuf};
 
+pub mod netlister;
 #[cfg(windows)]
 mod win;
 
