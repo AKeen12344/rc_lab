@@ -93,9 +93,9 @@ impl Circuit for BjtPage {
 
     fn hides_box(output: Timing, key: &str) -> bool {
         match key {
-            "frequency" | "duty" => output == Timing::FrequencyDuty,
-            "on_time" | "off_time" => output == Timing::OnOff,
-            _ => true,
+            "frequency" | "duty" => output != Timing::FrequencyDuty,
+            "on_time" | "off_time" => output != Timing::OnOff,
+            _ => false,
         }
     }
 

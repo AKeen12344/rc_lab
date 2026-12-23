@@ -429,6 +429,11 @@ impl<C: Circuit> CalcState<C> {
         index < self.used_fields() && C::shows_field(self.output, C::FIELDS[index].key)
     }
 
+    /// Does `FIELDS[index]` have a box on screen?
+    fn box_shown(&self, index: usize) -> bool {
+        self.field_in_use(index) && !C::hides_box(self.output, C::FIELDS[index].key)
+    }
+
     /// Does this message move the curve? Derived from the field table, so there is no second
     /// list to keep in sync.
     pub fn changes_curve(msg: &CalcMsg<C::Output>) -> bool {
@@ -912,7 +917,7 @@ pub fn view<'a, C: Circuit>(
             }
             group = spec.group;
         }
-        if !C::shows_field(state.output, spec.key) || C::hides_box(state.output, spec.key) {
+        if !state.box_shown(i) {
             continue;
         }
         let on_change = move |v: String| CalcMsg::Field(i, v);
@@ -1082,6 +1087,21 @@ mod tests {
         }
         // And every file that is loaded is the drawing of something.
         assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
+    }
+
+    #[test]
+    fn the_switch_page_shows_one_pair_of_timing_boxes_and_every_other_setting() {
+        let mut s = CalcState::<BjtPage>::new();
+        let shown = |s: &CalcState<BjtPage>| -> Vec<&str> {
+            (0..BjtPage::FIELDS.len())
+                .filter(|i| s.box_shown(*i))
+                .map(|i| BjtPage::FIELDS[i].key)
+                .collect()
+        };
+        let rest = ["vcc", "vin", "load", "base", "beta"];
+        assert_eq!(shown(&s), [&["frequency", "duty"][..], &rest].concat());
+        s.update(CalcMsg::Output(Timing::OnOff));
+        assert_eq!(shown(&s), [&["on_time", "off_time"][..], &rest].concat());
     }
 
     #[test]
