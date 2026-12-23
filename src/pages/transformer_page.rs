@@ -46,6 +46,10 @@ impl Circuit for TransformerPage {
         TransformerMode::CentreTap
     }
 
+    fn part_keys(_: TransformerMode) -> &'static [(&'static str, &'static str)] {
+        &[("RL", "load"), ("RL1", "load"), ("RL2", "load")]
+    }
+
     fn schematic_file(output: TransformerMode) -> &'static str {
         match output {
             TransformerMode::CentreTap => "transformer.qsch",

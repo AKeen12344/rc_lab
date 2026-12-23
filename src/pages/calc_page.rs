@@ -1192,8 +1192,6 @@ mod tests {
         for gap in [
             rl.sim_job(Analysis::Ac),
             CalcState::<SupplyPage>::new().sim_job(Analysis::Transient),
-            // No drawing for the transformer yet.
-            CalcState::<TransformerPage>::new().sim_job(Analysis::Ac),
         ] {
             assert!(gap.unwrap().drawing.is_err());
         }
@@ -1216,6 +1214,21 @@ mod tests {
             let field = |key| &values.iter().find(|(k, _)| k == key).unwrap().1;
             assert_eq!(value(load), field("resistance"), "{output}");
             assert_eq!(value(winding), field("winding"), "{output}");
+        }
+    }
+
+    #[test]
+    fn the_transformer_and_rl_drawings_are_netlisted_with_every_value() {
+        let netlisted = |job: Result<SimJob, String>| job.unwrap().drawing.unwrap();
+        let mut transformer = CalcState::<TransformerPage>::new();
+        for output in TransformerPage::OUTPUTS {
+            transformer.update(CalcMsg::Output(*output));
+            netlisted(transformer.sim_job(Analysis::Ac));
+        }
+        let mut rl = CalcState::<RlPage>::new();
+        for output in RlPage::OUTPUTS {
+            rl.update(CalcMsg::Output(*output));
+            netlisted(rl.sim_job(Analysis::Transient));
         }
     }
 

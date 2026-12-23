@@ -78,7 +78,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("ratio", format_prefixed(input.ratio)),
                 ("load", format_prefixed(input.load_ohm)),
             ],
-        },
+        }
+        .naming(TransformerPage::part_keys(net.mode)),
     );
 
     // The tap halves the winding; without it the one load sees the full secondary. The
