@@ -4,6 +4,7 @@
 //! the QSPICE netlist, the shared voltage unit, the menu tile) is generated from the lists
 //! below, so adding a calculator is one line in [`calculators!`] plus its own page module, and
 //! adding a practice worksheet is one line in [`worksheets!`]. `main.rs` does not change.
+#[cfg(test)]
 use crate::netlist::Analysis;
 use crate::pages::bjt_page::BjtPage;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
@@ -105,7 +106,7 @@ macro_rules! calculators {
             }
 
             /// The netlist a page would run, without running it (tests use this).
-            #[cfg_attr(not(test), allow(dead_code))]
+            #[cfg(test)]
             pub fn netlist(&self, id: CalcId, analysis: Analysis) -> Result<String, String> {
                 match id {
                     $(CalcId::$Id => self.$field.netlist(analysis)),+

@@ -277,12 +277,12 @@ pub trait Circuit: Sized + 'static {
     ) -> Option<&'static str> {
         None
     }
-    /// Fields that follow from one another: after the box `changed` is edited, the new text
-    /// for the others. Nothing is returned while the edit does not make sense yet.
     /// Why the drawing cannot stand for this circuit when QSPICE netlists it, if it cannot.
     fn drawing_gap(_input: &Self::Input) -> Option<&'static str> {
         None
     }
+    /// Fields that follow from one another: after the box `changed` is edited, the new text
+    /// for the others. Nothing is returned while the edit does not make sense yet.
     fn linked_fields(
         _changed: &str,
         _value: &dyn Fn(&str) -> Option<f64>,

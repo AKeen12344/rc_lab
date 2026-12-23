@@ -66,8 +66,7 @@ impl fmt::Display for VoltageKind {
 }
 
 pub fn format_value(v: f64) -> String {
-    let s = format!("{v:.6}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+    trim_fixed(&format!("{v:.6}"))
 }
 
 fn trim_fixed(s: &str) -> String {
