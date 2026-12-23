@@ -11,6 +11,55 @@ use crate::qsch::model::{Document, Root};
 
 const SOURCE: &str = "SIN Vdc Vamp Freq";
 
+/// The element kind of a part, from the designator QSpice documents for it: the kind
+/// letter followed by digits (`Rnnn`, `Cnnn`, and so on).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Resistor,
+    Capacitor,
+    Inductor,
+    VoltageSource,
+    CurrentSource,
+    Diode,
+    BipolarTransistor,
+    Subcircuit,
+    /// The `×`-device transformer, the one kind whose designator is not a letter.
+    Transformer,
+    /// Any designator that is not the kind letter followed by digits (`RL`, `Vout`).
+    Other,
+}
+
+/// The element kind of `name`, from the documented `Xnnn` designator syntax: the kind
+/// letter in either case, followed by digits. A designator of any other shape — a load
+/// called `RL`, a net called `Vout` — is [`Kind::Other`]. `value_for`'s defaults
+/// deliberately key on the exact first-of-kind designators (`R1`, `C1`, `L1`, `V1`)
+/// rather than on this classification, so a network with several parts of one kind is
+/// never filled with a single value.
+pub fn kind_of(name: &str) -> Kind {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Kind::Other;
+    };
+    let kind = match first {
+        'R' | 'r' => Kind::Resistor,
+        'C' | 'c' => Kind::Capacitor,
+        'L' | 'l' => Kind::Inductor,
+        'V' | 'v' => Kind::VoltageSource,
+        'I' | 'i' => Kind::CurrentSource,
+        'D' | 'd' => Kind::Diode,
+        'Q' | 'q' => Kind::BipolarTransistor,
+        'X' | 'x' => Kind::Subcircuit,
+        '×' => Kind::Transformer,
+        _ => return Kind::Other,
+    };
+    let rest = chars.as_str();
+    if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
+        kind
+    } else {
+        Kind::Other
+    }
+}
+
 /// Is this value text one of QSPICE's stand-ins?
 pub fn is_stand_in(value: &str) -> bool {
     let value = value.trim();
@@ -178,5 +227,65 @@ mod tests {
         let values = [("resistance", "1k"), ("R1", "5")];
         assert_eq!(value_for("R1", &values), Some("5"));
         assert_eq!(value_for("R2", &values), None);
+    }
+
+    #[test]
+    fn kinds_follow_the_documented_designators() {
+        // The docs write every designator as the kind letter followed by digits.
+        assert_eq!(kind_of("R1"), Kind::Resistor);
+        assert_eq!(kind_of("R10"), Kind::Resistor);
+        assert_eq!(kind_of("C1"), Kind::Capacitor);
+        assert_eq!(kind_of("L1"), Kind::Inductor);
+        assert_eq!(kind_of("V1"), Kind::VoltageSource);
+        assert_eq!(kind_of("I1"), Kind::CurrentSource);
+        assert_eq!(kind_of("D1"), Kind::Diode);
+        assert_eq!(kind_of("Q1"), Kind::BipolarTransistor);
+        assert_eq!(kind_of("X1"), Kind::Subcircuit);
+        assert_eq!(kind_of("×1"), Kind::Transformer);
+        // QSpice designators are case-insensitive.
+        assert_eq!(kind_of("r1"), Kind::Resistor);
+        // Anything that is not the kind letter followed by digits is not of that kind.
+        for name in ["RL", "RB", "R", "Vout", "VCC", "N01", ""] {
+            assert_eq!(kind_of(name), Kind::Other, "{name}");
+        }
+    }
+
+    #[test]
+    fn quantity_kinds_take_their_documented_values() {
+        // Rnnn takes a resistance, Cnnn a capacitance, Lnnn an inductance, and V1 the
+        // source description the docs give for voltage sources.
+        let values = [
+            ("resistance", "1k"),
+            ("capacitance", "1u"),
+            ("inductance", "10m"),
+            ("source", "SIN 0 1 1k"),
+        ];
+        assert_eq!(value_for("R1", &values), Some("1k"));
+        assert_eq!(value_for("C1", &values), Some("1u"));
+        assert_eq!(value_for("L1", &values), Some("10m"));
+        assert_eq!(value_for("V1", &values), Some("SIN 0 1 1k"));
+        // Only V1 takes the source default: a second source needs a value of its own.
+        assert_eq!(value_for("V2", &values), None);
+    }
+
+    #[test]
+    fn model_kinds_never_take_a_quantity_default() {
+        // Dnnn, Qnnn, Xnnn and the ×-device take a model, subcircuit or TURNS= value,
+        // not a quantity, so with only quantity values given their stand-ins are left
+        // for QSpice to default.
+        let values = [
+            ("resistance", "1k"),
+            ("capacitance", "1u"),
+            ("inductance", "10m"),
+            ("source", "SIN 0 1 1k"),
+        ];
+        for name in ["D1", "Q1", "X1", "×1"] {
+            assert_eq!(value_for(name, &values), None, "{name}");
+        }
+        // A value given under the part's own name fills any kind, model names included.
+        let named = [("D1", "1N4148"), ("Q1", "NPN"), ("X1", "OPAMP")];
+        assert_eq!(value_for("D1", &named), Some("1N4148"));
+        assert_eq!(value_for("Q1", &named), Some("NPN"));
+        assert_eq!(value_for("X1", &named), Some("OPAMP"));
     }
 }
