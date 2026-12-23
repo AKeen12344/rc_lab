@@ -18,23 +18,69 @@ pub enum Kind {
     Resistor,
     Capacitor,
     Inductor,
+    /// The `K`-device, mutual inductance between inductors, whose value is a coupling
+    /// coefficient between -1 and 1.
+    MutualInductance,
     VoltageSource,
     CurrentSource,
     Diode,
     BipolarTransistor,
+    /// The `J`-device JFET, whose value is a model name (`.model <name> NJF|PJF`).
+    Jfet,
+    /// The `M`-device MOSFET, whose value is a model name (`.model <name> NMOS|PMOS`).
+    Mosfet,
+    /// The `Z`-device MESFET, whose value is a model name (`.model <name> NMF|PMF`).
+    Mesfet,
+    /// The `O`-device lossy transmission line, whose value is an LTRA model name.
+    LossyTransmissionLine,
+    /// The `T`-device lossless transmission line, whose value is a `Zo=`/`Td=` parameter
+    /// list.
+    LosslessTransmissionLine,
+    /// The `U`-device uniform RC-line, whose value is a URC model name plus `L=`/`N=`.
+    UniformRcLine,
+    /// The `Y`-device piezoelectric crystal, whose value is a resonant frequency plus
+    /// `dF=`/`Ctot=` (`Q=`) parameters.
+    PiezoelectricCrystal,
     Subcircuit,
-    /// The `×`-device transformer, the one kind whose designator is not a letter.
+    /// The `×`-device transformer.
     Transformer,
+    /// The arbitrary behavioral source, whose value is a `V=`, `I=` or `R=` expression.
+    BehavioralSource,
+    /// The dependent sources: E senses a voltage and sources a voltage, F senses a
+    /// current and sources a current, G senses a voltage and sources a current, and H
+    /// senses a current and sources a voltage.
+    VoltageDependentVoltageSource,
+    CurrentDependentCurrentSource,
+    VoltageDependentCurrentSource,
+    CurrentDependentVoltageSource,
+    /// The `S`-device voltage controlled switch, whose value is a SW model name.
+    VoltageControlledSwitch,
+    /// The `W`-device current controlled switch, whose value is a model name.
+    CurrentControlledSwitch,
+    /// The `€`-device, a 12-bit DAC whose designator is the euro sign.
+    Dac,
+    /// The `¥`-device, 16-pin functional blocks (gates, flip-flops and more) whose value
+    /// is a TYPE name such as `AND` or `D-FLOP`.
+    FunctionalBlock,
+    /// The `Ã`-device, a configurable Gm block or op-amp whose value is a TYPE name such
+    /// as `MULTGMAMP` or `RROPAMP`.
+    GmBlock,
+    /// The `Ø`-device, a link to a module defined in a .DLL, whose value names the module.
+    DllModule,
+    /// The `£`-device (sterling), 64-pin mostly digital blocks whose value is a TYPE name
+    /// such as `MULTIPLEXER` or `3STATE`.
+    DigitalBlock,
     /// Any designator that is not the kind letter followed by digits (`RL`, `Vout`).
     Other,
 }
 
 /// The element kind of `name`, from the documented `Xnnn` designator syntax: the kind
 /// letter in either case, followed by digits. A designator of any other shape — a load
-/// called `RL`, a net called `Vout` — is [`Kind::Other`]. `value_for`'s defaults
-/// deliberately key on the exact first-of-kind designators (`R1`, `C1`, `L1`, `V1`)
-/// rather than on this classification, so a network with several parts of one kind is
-/// never filled with a single value.
+/// called `RL`, a net called `Vout` — is [`Kind::Other`]. The `×`, `€`, `£`, `¥`, `Ã` and `Ø`
+/// designators are the kinds that are not letters. `value_for`'s defaults deliberately key on the
+/// exact first-of-kind designators (`R1`, `C1`, `L1`, `V1`) rather than on this
+/// classification, so a network with several parts of one kind is never filled with a
+/// single value.
 pub fn kind_of(name: &str) -> Kind {
     let mut chars = name.chars();
     let Some(first) = chars.next() else {
@@ -44,12 +90,32 @@ pub fn kind_of(name: &str) -> Kind {
         'R' | 'r' => Kind::Resistor,
         'C' | 'c' => Kind::Capacitor,
         'L' | 'l' => Kind::Inductor,
+        'K' | 'k' => Kind::MutualInductance,
         'V' | 'v' => Kind::VoltageSource,
         'I' | 'i' => Kind::CurrentSource,
         'D' | 'd' => Kind::Diode,
         'Q' | 'q' => Kind::BipolarTransistor,
+        'J' | 'j' => Kind::Jfet,
+        'M' | 'm' => Kind::Mosfet,
+        'Z' | 'z' => Kind::Mesfet,
+        'O' | 'o' => Kind::LossyTransmissionLine,
+        'T' | 't' => Kind::LosslessTransmissionLine,
+        'U' | 'u' => Kind::UniformRcLine,
+        'Y' | 'y' => Kind::PiezoelectricCrystal,
         'X' | 'x' => Kind::Subcircuit,
+        'B' | 'b' => Kind::BehavioralSource,
+        'E' | 'e' => Kind::VoltageDependentVoltageSource,
+        'F' | 'f' => Kind::CurrentDependentCurrentSource,
+        'G' | 'g' => Kind::VoltageDependentCurrentSource,
+        'H' | 'h' => Kind::CurrentDependentVoltageSource,
+        'S' | 's' => Kind::VoltageControlledSwitch,
+        'W' | 'w' => Kind::CurrentControlledSwitch,
         '×' => Kind::Transformer,
+        '€' => Kind::Dac,
+        '¥' => Kind::FunctionalBlock,
+        'Ã' | 'ã' => Kind::GmBlock,
+        'Ø' | 'ø' => Kind::DllModule,
+        '£' => Kind::DigitalBlock,
         _ => return Kind::Other,
     };
     let rest = chars.as_str();
@@ -240,10 +306,32 @@ mod tests {
         assert_eq!(kind_of("I1"), Kind::CurrentSource);
         assert_eq!(kind_of("D1"), Kind::Diode);
         assert_eq!(kind_of("Q1"), Kind::BipolarTransistor);
+        assert_eq!(kind_of("J1"), Kind::Jfet);
+        assert_eq!(kind_of("M1"), Kind::Mosfet);
+        assert_eq!(kind_of("Z1"), Kind::Mesfet);
+        assert_eq!(kind_of("O1"), Kind::LossyTransmissionLine);
+        assert_eq!(kind_of("T1"), Kind::LosslessTransmissionLine);
+        assert_eq!(kind_of("U1"), Kind::UniformRcLine);
+        assert_eq!(kind_of("Y1"), Kind::PiezoelectricCrystal);
+        assert_eq!(kind_of("K1"), Kind::MutualInductance);
         assert_eq!(kind_of("X1"), Kind::Subcircuit);
         assert_eq!(kind_of("×1"), Kind::Transformer);
+        assert_eq!(kind_of("B1"), Kind::BehavioralSource);
+        assert_eq!(kind_of("E1"), Kind::VoltageDependentVoltageSource);
+        assert_eq!(kind_of("F1"), Kind::CurrentDependentCurrentSource);
+        assert_eq!(kind_of("G1"), Kind::VoltageDependentCurrentSource);
+        assert_eq!(kind_of("H1"), Kind::CurrentDependentVoltageSource);
+        assert_eq!(kind_of("S1"), Kind::VoltageControlledSwitch);
+        assert_eq!(kind_of("W1"), Kind::CurrentControlledSwitch);
+        assert_eq!(kind_of("€1"), Kind::Dac);
+        assert_eq!(kind_of("¥1"), Kind::FunctionalBlock);
+        assert_eq!(kind_of("Ã1"), Kind::GmBlock);
+        assert_eq!(kind_of("Ø1"), Kind::DllModule);
+        assert_eq!(kind_of("£1"), Kind::DigitalBlock);
         // QSpice designators are case-insensitive.
         assert_eq!(kind_of("r1"), Kind::Resistor);
+        assert_eq!(kind_of("ã1"), Kind::GmBlock);
+        assert_eq!(kind_of("ø1"), Kind::DllModule);
         // Anything that is not the kind letter followed by digits is not of that kind.
         for name in ["RL", "RB", "R", "Vout", "VCC", "N01", ""] {
             assert_eq!(kind_of(name), Kind::Other, "{name}");
@@ -270,22 +358,69 @@ mod tests {
 
     #[test]
     fn model_kinds_never_take_a_quantity_default() {
-        // Dnnn, Qnnn, Xnnn and the ×-device take a model, subcircuit or TURNS= value,
-        // not a quantity, so with only quantity values given their stand-ins are left
-        // for QSpice to default.
+        // Dnnn, Qnnn, Jnnn, Mnnn, Znnn, Onnn, Snnn, Unnn, Wnnn, Xnnn and the ×-device take a
+        // model, subcircuit or TURNS= value, not a quantity, so with only quantity values
+        // given their stand-ins are left for QSpice to default.
         let values = [
             ("resistance", "1k"),
             ("capacitance", "1u"),
             ("inductance", "10m"),
             ("source", "SIN 0 1 1k"),
         ];
-        for name in ["D1", "Q1", "X1", "×1"] {
+        for name in [
+            "D1", "Q1", "J1", "M1", "Z1", "O1", "S1", "U1", "W1", "X1", "×1",
+        ] {
             assert_eq!(value_for(name, &values), None, "{name}");
         }
         // A value given under the part's own name fills any kind, model names included.
-        let named = [("D1", "1N4148"), ("Q1", "NPN"), ("X1", "OPAMP")];
+        let named = [
+            ("D1", "1N4148"),
+            ("Q1", "NPN"),
+            ("J1", "J2N3819"),
+            ("M1", "NMOS"),
+            ("Z1", "NMF"),
+            ("O1", "LTRA"),
+            ("S1", "SW"),
+            ("U1", "URC"),
+            ("W1", "CSW"),
+            ("X1", "OPAMP"),
+        ];
         assert_eq!(value_for("D1", &named), Some("1N4148"));
         assert_eq!(value_for("Q1", &named), Some("NPN"));
+        assert_eq!(value_for("J1", &named), Some("J2N3819"));
+        assert_eq!(value_for("M1", &named), Some("NMOS"));
+        assert_eq!(value_for("Z1", &named), Some("NMF"));
+        assert_eq!(value_for("O1", &named), Some("LTRA"));
+        assert_eq!(value_for("S1", &named), Some("SW"));
+        assert_eq!(value_for("U1", &named), Some("URC"));
+        assert_eq!(value_for("W1", &named), Some("CSW"));
         assert_eq!(value_for("X1", &named), Some("OPAMP"));
+    }
+
+    #[test]
+    fn dependent_and_behavioral_kinds_take_no_quantity_default() {
+        // The docs give the dependent sources a gain or a sense-device name and gain,
+        // the behavioral source an expression, the K-device a coupling coefficient, the
+        // T-device a Zo=/Td= parameter list, the Y-device a frequency with dF=/Ctot=
+        // parameters, the ¥, Ã and £ blocks and the DAC their TYPE instance parameters,
+        // and the Ø-device a module name, so none of them takes a quantity default from
+        // the page's values. The current source likewise gets no default: only V1 takes
+        // the source value.
+        let values = [
+            ("resistance", "1k"),
+            ("capacitance", "1u"),
+            ("inductance", "10m"),
+            ("source", "SIN 0 1 1k"),
+            ("current", "1a"),
+        ];
+        for name in [
+            "B1", "E1", "F1", "G1", "H1", "I1", "K1", "T1", "Y1", "€1", "¥1", "Ã1", "Ø1", "£1",
+        ] {
+            assert_eq!(value_for(name, &values), None, "{name}");
+        }
+        // An explicit value under the part's own name fills any kind.
+        let named = [("E1", "2"), ("B1", "V=2*v(1)")];
+        assert_eq!(value_for("E1", &named), Some("2"));
+        assert_eq!(value_for("B1", &named), Some("V=2*v(1)"));
     }
 }
