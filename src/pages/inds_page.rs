@@ -90,6 +90,14 @@ impl Circuit for IndsPage {
         }
     }
 
+    // The series-parallel drawing calls the lone part L1, and the pair L2 and L3.
+    fn part_keys(output: IndTopology) -> &'static [(&'static str, &'static str)] {
+        match output {
+            IndTopology::SeriesPair => &[("L1", "l3"), ("L2", "l1"), ("L3", "l2")],
+            _ => &[],
+        }
+    }
+
     fn schematic_for(output: IndTopology, parts: usize) -> &'static str {
         let (min, max) = output.limits();
         let n = parts.clamp(min, max);

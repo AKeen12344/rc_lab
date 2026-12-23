@@ -62,6 +62,11 @@ impl Circuit for CoupledPage {
         Fixed::Only
     }
 
+    // The drawing numbers the three resistors below the output differently from the fields.
+    fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
+        &[("R3", "r5"), ("R4", "r3"), ("R5", "r4"), ("V2", "vdc")]
+    }
+
     fn schematic_file(_: Fixed) -> &'static str {
         "coupled.qsch"
     }

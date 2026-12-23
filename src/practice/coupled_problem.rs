@@ -127,7 +127,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("c2", format_prefixed(input.c2_f)),
                 ("voltage_kind", "RMS".into()),
             ],
-        },
+        }
+        .naming(CoupledPage::part_keys(Fixed::Only)),
     );
 
     ws.rows(

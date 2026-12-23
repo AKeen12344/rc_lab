@@ -172,7 +172,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: CapsPage::schematic_for(net.topology, n),
             values,
-        },
+        }
+        .naming(CapsPage::part_keys(net.topology)),
     );
 
     let here = at(f0);

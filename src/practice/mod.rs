@@ -318,7 +318,7 @@ impl Question {
     pub fn var(label: &'static str, answer: f64) -> Self {
         Self::new(label, "var", Tolerance::Relative(0.03), answer)
     }
-    
+
     pub fn va(label: &'static str, answer: f64) -> Self {
         Self::new(label, "VA", Tolerance::Relative(0.03), answer)
     }
@@ -438,6 +438,32 @@ pub struct Drawing {
     pub values: Vec<(&'static str, String)>,
 }
 
+impl Drawing {
+    /// Adds the values of the parts whose names do not lead to them by themselves, as the
+    /// calculator of the same circuit lists them.
+    fn naming(mut self, keys: &[(&'static str, &'static str)]) -> Self {
+        for (part, key) in keys {
+            if let Some((_, value)) = self.values.iter().find(|(k, _)| k == key) {
+                let value = value.clone();
+                self.values.push((part, value));
+            }
+        }
+        self
+    }
+
+    /// A drawing's source shows voltage and frequency together.
+    fn with_source(mut self) -> Self {
+        let get = |key: &str| self.values.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
+        if get("source").is_none() {
+            if let (Some(voltage), Some(frequency)) = (get("voltage"), get("frequency")) {
+                let source = format!("{voltage}V\n{frequency} Hz");
+                self.values.push(("source", source));
+            }
+        }
+        self
+    }
+}
+
 /// One grid row: its on-screen name and the questions (by index) in its cells, left to right.
 #[derive(Debug, Clone)]
 pub struct GridRow {
@@ -481,6 +507,7 @@ impl Worksheet {
         given: Vec<String>,
         drawing: Drawing,
     ) -> Self {
+        let drawing = drawing.with_source();
         Self {
             breadcrumb,
             subtitle: subtitle.into(),
@@ -636,6 +663,21 @@ mod tests {
             };
             let given: std::collections::BTreeSet<&str> =
                 ws.drawing.values.iter().map(|(k, _)| *k).collect();
+            let values: Vec<(&str, &str)> = ws
+                .drawing
+                .values
+                .iter()
+                .map(|(k, v)| (*k, v.as_str()))
+                .collect();
+            let rolled = crate::schematic::roll(ws.drawing.file, &values).unwrap();
+            let doc = rc_filter_lab::qsch::parse::parse(&rolled).unwrap();
+            for (part, value) in crate::schematic::parts::of(&doc) {
+                assert!(
+                    !crate::schematic::parts::is_stand_in(value),
+                    "{name}: {} leaves {part} as {value}",
+                    ws.drawing.file
+                );
+            }
             for p in schematic.placeholders() {
                 assert!(
                     given.contains(p.as_str()),

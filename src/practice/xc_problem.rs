@@ -87,7 +87,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("esr", format_prefixed(input.esr_ohm)),
                 ("voltage_kind", "RMS".into()),
             ],
-        },
+        }
+        .naming(XcPage::part_keys(crate::pages::calc_page::Fixed::Only)),
     );
 
     let here = at(f0);

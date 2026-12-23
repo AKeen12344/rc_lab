@@ -99,7 +99,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("winding", format_prefixed(input.winding_ohm)),
                 ("voltage_kind", "RMS".into()),
             ],
-        },
+        }
+        .naming(XlPage::part_keys(Fixed::Only)),
     );
 
     let here = at(f0);

@@ -49,8 +49,17 @@ impl Circuit for RlPage {
         output.subtitle()
     }
 
+    // In the low-pass drawing R1 is the winding and R2 the load.
+    fn part_keys(output: RlOutput) -> &'static [(&'static str, &'static str)] {
+        match output {
+            RlOutput::LowPass => &[("R1", "winding"), ("R2", "resistance")],
+            RlOutput::HighPass => &[],
+        }
+    }
+
     fn drawing_gap(input: &RlInput) -> Option<&'static str> {
-        (input.winding_ohm > 0.0).then_some("the drawing does not show the winding resistance")
+        (input.output == RlOutput::HighPass && input.winding_ohm > 0.0)
+            .then_some("the drawing does not show the winding resistance")
     }
 
     fn build(f: &Fields, output: RlOutput) -> RlInput {

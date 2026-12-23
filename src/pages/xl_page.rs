@@ -35,6 +35,10 @@ impl Circuit for XlPage {
         Fixed::Only
     }
 
+    fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
+        &[("R1", "winding")]
+    }
+
     fn schematic_file(_: Fixed) -> &'static str {
         "xl.qsch"
     }

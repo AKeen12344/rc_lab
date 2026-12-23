@@ -38,6 +38,15 @@ impl Circuit for XlcrPage {
         Fixed::Only
     }
 
+    // R2 is the current-sense resistor the netlist measures across.
+    fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
+        &[("R2", "sense")]
+    }
+
+    fn derived_values(_: &dyn Fn(&str) -> Option<f64>) -> Vec<(&'static str, String)> {
+        vec![("sense", "1m".into())]
+    }
+
     fn schematic_file(_: Fixed) -> &'static str {
         "xlcr.qsch"
     }

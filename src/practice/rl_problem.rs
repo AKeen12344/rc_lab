@@ -92,7 +92,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("winding", format_prefixed(input.winding_ohm)),
                 ("voltage_kind", "RMS".into()),
             ],
-        },
+        }
+        .naming(RlPage::part_keys(input.output)),
     );
 
     // The pole (and, for the high-pass, the zero), the DC gain, and XL at the pole.

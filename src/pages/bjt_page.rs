@@ -91,7 +91,7 @@ impl Circuit for BjtPage {
         Timing::FrequencyDuty
     }
 
-    fn shows_field(output: Timing, key: &str) -> bool {
+    fn hides_box(output: Timing, key: &str) -> bool {
         match key {
             "frequency" | "duty" => output == Timing::FrequencyDuty,
             "on_time" | "off_time" => output == Timing::OnOff,

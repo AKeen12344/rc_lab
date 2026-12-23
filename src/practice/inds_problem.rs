@@ -171,7 +171,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
         Drawing {
             file: IndsPage::schematic_for(net.topology, n),
             values,
-        },
+        }
+        .naming(IndsPage::part_keys(net.topology)),
     );
 
     let here = at(f0);

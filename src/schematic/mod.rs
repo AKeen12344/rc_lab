@@ -5,9 +5,12 @@
 //! page shows. The shipped drawings are compiled in from `assets/schematics/`; while
 //! editing, `RC_LAB_SCHEMATICS` points the loader at a real folder instead.
 //!
-//! Text in a drawing may hold `{placeholders}`. [`Schematic::placeholders`] lists what a
+//! A part QSPICE has not been given a value for is filled by its name (see [`parts`]).
+//! Text in a drawing may also hold `{placeholders}`. [`Schematic::placeholders`] lists what a
 //! drawing asks for, and [`Schematic::render`] fills them in from the page's current
 //! values before the scene is built, so labels follow the typed numbers.
+
+pub mod parts;
 
 use crate::qsch::model::{Document, Root, Text};
 use crate::qsch::theme::Rgba;
@@ -56,6 +59,7 @@ impl Schematic {
     pub fn scene(&self, theme: &Theme, values: &[(&str, &str)]) -> Scene {
         let mut doc = self.doc.clone();
         fill_placeholders(&mut doc, values);
+        parts::fill(&mut doc, values, display_value);
         for w in &doc.warnings {
             eprintln!("{}: {w}", self.name);
         }
@@ -160,6 +164,7 @@ fn roll_bytes(bytes: &[u8], values: &[(&str, &str)]) -> Result<Vec<u8>, String> 
     for (key, value) in values {
         out = replace_all(&out, format!("{{{key}}}").as_bytes(), value.as_bytes());
     }
+    out = parts::fill_bytes(&out, values);
     crate::qsch::parse::parse(&out)
         .map(|_| out)
         .map_err(|e| e.to_string())

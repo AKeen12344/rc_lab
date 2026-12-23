@@ -18,7 +18,7 @@ use crate::model::units::{
 };
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView, Wave};
-use crate::schematic::Schematic;
+use crate::schematic::{parts, Schematic};
 use crate::simulator::netlister::SimJob;
 use crate::ui::{
     diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
@@ -249,6 +249,16 @@ pub trait Circuit: Sized + 'static {
     /// unparsed, as with [`used_fields`](Self::used_fields).
     fn shows_field(_output: Self::Output, _key: &str) -> bool {
         true
+    }
+    /// A field that is in use but has no box of its own here: it is still parsed, unlike one
+    /// [`shows_field`](Self::shows_field) rules out.
+    fn hides_box(_output: Self::Output, _key: &str) -> bool {
+        false
+    }
+    /// The drawing's parts whose names do not lead to their field by themselves (see
+    /// [`crate::schematic::parts`]), each with the key of the value it shows.
+    fn part_keys(_output: Self::Output) -> &'static [(&'static str, &'static str)] {
+        &[]
     }
     fn subtitle(output: Self::Output) -> &'static str;
     /// Values a drawing needs that are worked out from the fields, on top of the fields
@@ -521,6 +531,11 @@ impl<C: Circuit> CalcState<C> {
         for (_, value) in &mut out {
             *value = qspice_text(value);
         }
+        for (part, key) in C::part_keys(self.output) {
+            if let Some(value) = out.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()) {
+                out.push(((*part).to_owned(), value));
+            }
+        }
         out
     }
 
@@ -655,8 +670,10 @@ impl<C: Circuit> CalcState<C> {
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
-        crate::schematic::roll(self.current_drawing(), &refs)
-            .map_err(|_| "there is no usable drawing for this circuit yet".to_string())
+        let bytes = crate::schematic::roll(self.current_drawing(), &refs)
+            .map_err(|_| "there is no usable drawing for this circuit yet".to_string())?;
+        netlistable(&bytes)?;
+        Ok(bytes)
     }
 
     fn parse_fields(&self) -> Result<Fields, String> {
@@ -723,6 +740,21 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
         Some(p) => format_prefixed(p.value / spec.scale),
         None => typed.to_string(),
     }
+}
+
+/// Whether QSPICE can be given this rolled drawing: no part left without a value, and no 0 Ω
+/// resistor, which SPICE rejects.
+fn netlistable(bytes: &[u8]) -> Result<(), String> {
+    let doc = rc_filter_lab::qsch::parse::parse(bytes).map_err(|e| e.to_string())?;
+    for (name, value) in parts::of(&doc) {
+        if parts::is_stand_in(value) {
+            return Err(format!("the drawing's {name} has no value from this page"));
+        }
+        if name.starts_with('R') && parse_si(value).is_some_and(|p| p.value == 0.0) {
+            return Err(format!("{name} is 0 Ω, which QSPICE cannot simulate"));
+        }
+    }
+    Ok(())
 }
 
 /// Engineering notation as QSPICE reads it. SPICE ignores case, so `M` would be milli and mega
@@ -848,6 +880,11 @@ pub fn view<'a, C: Circuit>(
     values.push(("source", source.as_str()));
     let derived = state.derived_values();
     values.extend(derived.iter().map(|(key, value)| (*key, value.as_str())));
+    for (part, key) in C::part_keys(state.output) {
+        if let Some(&(_, value)) = values.iter().find(|(k, _)| k == key) {
+            values.push((part, value));
+        }
+    }
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -875,7 +912,7 @@ pub fn view<'a, C: Circuit>(
             }
             group = spec.group;
         }
-        if !C::shows_field(state.output, spec.key) {
+        if !C::shows_field(state.output, spec.key) || C::hides_box(state.output, spec.key) {
             continue;
         }
         let on_change = move |v: String| CalcMsg::Field(i, v);
@@ -1034,6 +1071,14 @@ mod tests {
                 "{} rolls with {left:?} unfilled",
                 s.current_drawing()
             );
+            let doc = rc_filter_lab::qsch::parse::parse(&bytes).unwrap();
+            for (name, value) in parts::of(&doc) {
+                assert!(
+                    !parts::is_stand_in(value),
+                    "{} rolls with {name} still {value}",
+                    s.current_drawing()
+                );
+            }
         }
         // And every file that is loaded is the drawing of something.
         assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
@@ -1118,8 +1163,13 @@ mod tests {
                 .unwrap()
         )
         .is_ok());
+        // The RL drawing has the winding resistor, which SPICE cannot take as 0 Ω.
+        let mut rl = CalcState::<RlPage>::new();
+        assert!(text(rl.sim_job(Analysis::Ac).unwrap()).is_ok());
+        let winding = RlPage::FIELDS.iter().position(|f| f.key == "winding");
+        rl.update(CalcMsg::Field(winding.unwrap(), "0".into()));
         for gap in [
-            CalcState::<RlPage>::new().sim_job(Analysis::Ac),
+            rl.sim_job(Analysis::Ac),
             CalcState::<SupplyPage>::new().sim_job(Analysis::Transient),
             CalcState::<LcrPage>::new().sim_job(Analysis::Ac),
         ] {

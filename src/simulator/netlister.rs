@@ -165,6 +165,9 @@ pub fn combine(from_drawing: &str, builtin: &str) -> Result<String, String> {
             .filter(|l| l.starts_with(".plot"))
             .collect();
     }
+    if plots.is_empty() && builtin.lines().any(|l| l.starts_with(".plot")) {
+        return Err("it has no Vout net to plot".into());
+    }
     out.extend(plots);
     out.extend(
         builtin
@@ -202,6 +205,8 @@ mod tests {
             "{out}"
         );
         assert!(combine(".tran 1m\n", BUILTIN).is_err());
+        // Nothing to plot at all: the calculator's netlist runs instead.
+        assert!(combine("R1 N03 0 120\n", BUILTIN).is_err());
     }
 
     #[test]

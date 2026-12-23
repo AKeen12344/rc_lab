@@ -35,6 +35,10 @@ impl Circuit for XcPage {
         Fixed::Only
     }
 
+    fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
+        &[("R1", "esr")]
+    }
+
     fn schematic_file(_: Fixed) -> &'static str {
         "xc.qsch"
     }

@@ -90,6 +90,14 @@ impl Circuit for CapsPage {
         }
     }
 
+    // The series-parallel drawing calls the lone part C1, and the pair C2 and C3.
+    fn part_keys(output: CapTopology) -> &'static [(&'static str, &'static str)] {
+        match output {
+            CapTopology::SeriesPair => &[("C1", "c3"), ("C2", "c1"), ("C3", "c2")],
+            _ => &[],
+        }
+    }
+
     fn schematic_for(output: CapTopology, parts: usize) -> &'static str {
         let (min, max) = output.limits();
         let n = parts.clamp(min, max);
