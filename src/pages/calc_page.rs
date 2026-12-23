@@ -259,10 +259,6 @@ pub trait Circuit: Sized + 'static {
     /// When set, `OUTPUTS` holds two ways of entering the same circuit and the page offers
     /// a switch with this label, on meaning the second, in place of the output list.
     const SWITCH_LABEL: Option<&'static str> = None;
-    /// Whether the box for `key` is on screen for this output.
-    fn shows_field(_output: Self::Output, _key: &str) -> bool {
-        true
-    }
     /// Called on changing to `output`. If the boxes being hidden no longer hold usable
     /// values, the key to work them out again from, through `linked_fields`.
     fn convert_from(
@@ -758,18 +754,6 @@ fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::
     .spacing(6)
     .align_y(Alignment::Center)
     .into()
-}
-
-/// A switch between the two entries of `OUTPUTS`.
-fn output_switch<'a, C: Circuit>(
-    label: &'static str,
-    selected: C::Output,
-) -> Element<'a, CalcMsg<C::Output>> {
-    toggler(C::OUTPUTS.get(1) == Some(&selected))
-        .label(label)
-        .text_size(13)
-        .on_toggle(|on| CalcMsg::Output(C::OUTPUTS[usize::from(on)]))
-        .into()
 }
 
 /// A switch between the two entries of `OUTPUTS`.
