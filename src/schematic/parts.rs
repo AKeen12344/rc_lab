@@ -38,6 +38,9 @@ pub enum Kind {
     LosslessTransmissionLine,
     /// The `U`-device uniform RC-line, whose value is a URC model name plus `L=`/`N=`.
     UniformRcLine,
+    /// The `Y`-device piezoelectric crystal, whose value is a resonant frequency plus
+    /// `dF=`/`Ctot=` (`Q=`) parameters.
+    PiezoelectricCrystal,
     Subcircuit,
     /// The `×`-device transformer.
     Transformer,
@@ -98,6 +101,7 @@ pub fn kind_of(name: &str) -> Kind {
         'O' | 'o' => Kind::LossyTransmissionLine,
         'T' | 't' => Kind::LosslessTransmissionLine,
         'U' | 'u' => Kind::UniformRcLine,
+        'Y' | 'y' => Kind::PiezoelectricCrystal,
         'X' | 'x' => Kind::Subcircuit,
         'B' | 'b' => Kind::BehavioralSource,
         'E' | 'e' => Kind::VoltageDependentVoltageSource,
@@ -308,6 +312,7 @@ mod tests {
         assert_eq!(kind_of("O1"), Kind::LossyTransmissionLine);
         assert_eq!(kind_of("T1"), Kind::LosslessTransmissionLine);
         assert_eq!(kind_of("U1"), Kind::UniformRcLine);
+        assert_eq!(kind_of("Y1"), Kind::PiezoelectricCrystal);
         assert_eq!(kind_of("K1"), Kind::MutualInductance);
         assert_eq!(kind_of("X1"), Kind::Subcircuit);
         assert_eq!(kind_of("×1"), Kind::Transformer);
@@ -331,9 +336,6 @@ mod tests {
         for name in ["RL", "RB", "R", "Vout", "VCC", "N01", ""] {
             assert_eq!(kind_of(name), Kind::Other, "{name}");
         }
-        // The `Y`-device (piezoelectric crystal) is in the quick reference but its own doc
-        // page has not been classified yet.
-        assert_eq!(kind_of("Y1"), Kind::Other);
     }
 
     #[test]
@@ -399,10 +401,11 @@ mod tests {
     fn dependent_and_behavioral_kinds_take_no_quantity_default() {
         // The docs give the dependent sources a gain or a sense-device name and gain,
         // the behavioral source an expression, the K-device a coupling coefficient, the
-        // T-device a Zo=/Td= parameter list, the ¥, Ã and £ blocks and the DAC their TYPE
-        // instance parameters, and the Ø-device a module name, so none of them takes a
-        // quantity default from the page's values. The current source likewise gets no
-        // default: only V1 takes the source value.
+        // T-device a Zo=/Td= parameter list, the Y-device a frequency with dF=/Ctot=
+        // parameters, the ¥, Ã and £ blocks and the DAC their TYPE instance parameters,
+        // and the Ø-device a module name, so none of them takes a quantity default from
+        // the page's values. The current source likewise gets no default: only V1 takes
+        // the source value.
         let values = [
             ("resistance", "1k"),
             ("capacitance", "1u"),
@@ -411,7 +414,7 @@ mod tests {
             ("current", "1a"),
         ];
         for name in [
-            "B1", "E1", "F1", "G1", "H1", "I1", "K1", "T1", "€1", "¥1", "Ã1", "Ø1", "£1",
+            "B1", "E1", "F1", "G1", "H1", "I1", "K1", "T1", "Y1", "€1", "¥1", "Ã1", "Ø1", "£1",
         ] {
             assert_eq!(value_for(name, &values), None, "{name}");
         }
