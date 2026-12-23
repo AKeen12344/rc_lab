@@ -384,10 +384,7 @@ impl<C: Circuit> CalcState<C> {
                 .iter()
                 .map(|o| C::part_limits(*o).map_or(0, |l| l.initial))
                 .collect(),
-            schematics: Self::drawings()
-                .into_iter()
-                .map(|file| (file, Schematic::load(file)))
-                .collect(),
+            schematics: HashMap::new(),
             missing: Err("There is no drawing for this circuit.".into()),
         };
         s.refresh();
@@ -395,6 +392,7 @@ impl<C: Circuit> CalcState<C> {
     }
 
     /// The file name of every drawing: each output at every count it allows.
+    #[cfg(test)]
     fn drawings() -> Vec<&'static str> {
         let mut files = Vec::new();
         for output in C::OUTPUTS {
@@ -735,6 +733,17 @@ impl<C: Circuit> CalcState<C> {
                 self.parsed = None;
             }
         }
+        self.ensure_drawing();
+    }
+
+    /// The drawing the page is showing right now, loaded the first time it is needed. A page
+    /// only ever shows one drawing at a time, so loading every drawing of every output and
+    /// part count up front made startup parse all of them for calculators never visited.
+    fn ensure_drawing(&mut self) {
+        let file = self.current_drawing();
+        if !self.schematics.contains_key(file) {
+            self.schematics.insert(file, Schematic::load(file));
+        }
     }
 }
 
@@ -1048,11 +1057,7 @@ mod tests {
             };
             for parts in counts {
                 let file = C::schematic_for(*output, parts);
-                let loaded = s
-                    .schematics
-                    .get(file)
-                    .unwrap_or_else(|| panic!("{file} was not loaded"));
-                let Ok(schematic) = loaded.as_ref() else {
+                let Ok(schematic) = Schematic::load(file) else {
                     eprintln!("skipped: {file} is not in assets/schematics yet");
                     continue;
                 };
@@ -1094,8 +1099,9 @@ mod tests {
                 );
             }
         }
-        // And every file that is loaded is the drawing of something.
-        assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
+        // And every file the page has loaded is one of its drawings.
+        let drawings = CalcState::<C>::drawings();
+        assert!(s.schematics.keys().all(|f| drawings.contains(f)));
     }
 
     #[test]
