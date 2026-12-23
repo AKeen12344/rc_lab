@@ -41,6 +41,15 @@ impl Circuit for LcrPage {
         LcrInput::default().output
     }
 
+    // Each drawing has two resistors, the load R and the winding, numbered its own way.
+    fn part_keys(output: LcrOutput) -> &'static [(&'static str, &'static str)] {
+        match output {
+            LcrOutput::BandPass => &[("R1", "winding"), ("R2", "resistance")],
+            LcrOutput::LowPass => &[("R1", "resistance"), ("R2", "winding")],
+            LcrOutput::HighPass | LcrOutput::BandStop => &[("R1", "winding"), ("R2", "resistance")],
+        }
+    }
+
     fn schematic_file(output: LcrOutput) -> &'static str {
         match output {
             LcrOutput::BandPass => "lcr_bandpass.qsch",

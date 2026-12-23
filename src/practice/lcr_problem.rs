@@ -116,7 +116,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("capacitance", format_prefixed(input.capacitance_f)),
                 ("voltage_kind", "RMS".into()),
             ],
-        },
+        }
+        .naming(LcrPage::part_keys(input.output)),
     );
 
     let here = at(s.frequency_hz);
