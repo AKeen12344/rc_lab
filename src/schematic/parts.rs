@@ -29,11 +29,15 @@ pub enum Kind {
     Jfet,
     /// The `M`-device MOSFET, whose value is a model name (`.model <name> NMOS|PMOS`).
     Mosfet,
+    /// The `Z`-device MESFET, whose value is a model name (`.model <name> NMF|PMF`).
+    Mesfet,
     /// The `O`-device lossy transmission line, whose value is an LTRA model name.
     LossyTransmissionLine,
     /// The `T`-device lossless transmission line, whose value is a `Zo=`/`Td=` parameter
     /// list.
     LosslessTransmissionLine,
+    /// The `U`-device uniform RC-line, whose value is a URC model name plus `L=`/`N=`.
+    UniformRcLine,
     Subcircuit,
     /// The `×`-device transformer.
     Transformer,
@@ -46,6 +50,10 @@ pub enum Kind {
     CurrentDependentCurrentSource,
     VoltageDependentCurrentSource,
     CurrentDependentVoltageSource,
+    /// The `S`-device voltage controlled switch, whose value is a SW model name.
+    VoltageControlledSwitch,
+    /// The `W`-device current controlled switch, whose value is a model name.
+    CurrentControlledSwitch,
     /// The `€`-device, a 12-bit DAC whose designator is the euro sign.
     Dac,
     /// The `¥`-device, 16-pin functional blocks (gates, flip-flops and more) whose value
@@ -86,14 +94,18 @@ pub fn kind_of(name: &str) -> Kind {
         'Q' | 'q' => Kind::BipolarTransistor,
         'J' | 'j' => Kind::Jfet,
         'M' | 'm' => Kind::Mosfet,
+        'Z' | 'z' => Kind::Mesfet,
         'O' | 'o' => Kind::LossyTransmissionLine,
         'T' | 't' => Kind::LosslessTransmissionLine,
+        'U' | 'u' => Kind::UniformRcLine,
         'X' | 'x' => Kind::Subcircuit,
         'B' | 'b' => Kind::BehavioralSource,
         'E' | 'e' => Kind::VoltageDependentVoltageSource,
         'F' | 'f' => Kind::CurrentDependentCurrentSource,
         'G' | 'g' => Kind::VoltageDependentCurrentSource,
         'H' | 'h' => Kind::CurrentDependentVoltageSource,
+        'S' | 's' => Kind::VoltageControlledSwitch,
+        'W' | 'w' => Kind::CurrentControlledSwitch,
         '×' => Kind::Transformer,
         '€' => Kind::Dac,
         '¥' => Kind::FunctionalBlock,
@@ -292,8 +304,10 @@ mod tests {
         assert_eq!(kind_of("Q1"), Kind::BipolarTransistor);
         assert_eq!(kind_of("J1"), Kind::Jfet);
         assert_eq!(kind_of("M1"), Kind::Mosfet);
+        assert_eq!(kind_of("Z1"), Kind::Mesfet);
         assert_eq!(kind_of("O1"), Kind::LossyTransmissionLine);
         assert_eq!(kind_of("T1"), Kind::LosslessTransmissionLine);
+        assert_eq!(kind_of("U1"), Kind::UniformRcLine);
         assert_eq!(kind_of("K1"), Kind::MutualInductance);
         assert_eq!(kind_of("X1"), Kind::Subcircuit);
         assert_eq!(kind_of("×1"), Kind::Transformer);
@@ -302,6 +316,8 @@ mod tests {
         assert_eq!(kind_of("F1"), Kind::CurrentDependentCurrentSource);
         assert_eq!(kind_of("G1"), Kind::VoltageDependentCurrentSource);
         assert_eq!(kind_of("H1"), Kind::CurrentDependentVoltageSource);
+        assert_eq!(kind_of("S1"), Kind::VoltageControlledSwitch);
+        assert_eq!(kind_of("W1"), Kind::CurrentControlledSwitch);
         assert_eq!(kind_of("€1"), Kind::Dac);
         assert_eq!(kind_of("¥1"), Kind::FunctionalBlock);
         assert_eq!(kind_of("Ã1"), Kind::GmBlock);
@@ -315,6 +331,9 @@ mod tests {
         for name in ["RL", "RB", "R", "Vout", "VCC", "N01", ""] {
             assert_eq!(kind_of(name), Kind::Other, "{name}");
         }
+        // The `Y`-device (piezoelectric crystal) is in the quick reference but its own doc
+        // page has not been classified yet.
+        assert_eq!(kind_of("Y1"), Kind::Other);
     }
 
     #[test]
@@ -337,16 +356,18 @@ mod tests {
 
     #[test]
     fn model_kinds_never_take_a_quantity_default() {
-        // Dnnn, Qnnn, Jnnn, Mnnn, Onnn, Xnnn and the ×-device take a model, subcircuit or
-        // TURNS= value, not a quantity, so with only quantity values given their stand-ins are
-        // left for QSpice to default.
+        // Dnnn, Qnnn, Jnnn, Mnnn, Znnn, Onnn, Snnn, Unnn, Wnnn, Xnnn and the ×-device take a
+        // model, subcircuit or TURNS= value, not a quantity, so with only quantity values
+        // given their stand-ins are left for QSpice to default.
         let values = [
             ("resistance", "1k"),
             ("capacitance", "1u"),
             ("inductance", "10m"),
             ("source", "SIN 0 1 1k"),
         ];
-        for name in ["D1", "Q1", "J1", "M1", "O1", "X1", "×1"] {
+        for name in [
+            "D1", "Q1", "J1", "M1", "Z1", "O1", "S1", "U1", "W1", "X1", "×1",
+        ] {
             assert_eq!(value_for(name, &values), None, "{name}");
         }
         // A value given under the part's own name fills any kind, model names included.
@@ -355,14 +376,22 @@ mod tests {
             ("Q1", "NPN"),
             ("J1", "J2N3819"),
             ("M1", "NMOS"),
+            ("Z1", "NMF"),
             ("O1", "LTRA"),
+            ("S1", "SW"),
+            ("U1", "URC"),
+            ("W1", "CSW"),
             ("X1", "OPAMP"),
         ];
         assert_eq!(value_for("D1", &named), Some("1N4148"));
         assert_eq!(value_for("Q1", &named), Some("NPN"));
         assert_eq!(value_for("J1", &named), Some("J2N3819"));
         assert_eq!(value_for("M1", &named), Some("NMOS"));
+        assert_eq!(value_for("Z1", &named), Some("NMF"));
         assert_eq!(value_for("O1", &named), Some("LTRA"));
+        assert_eq!(value_for("S1", &named), Some("SW"));
+        assert_eq!(value_for("U1", &named), Some("URC"));
+        assert_eq!(value_for("W1", &named), Some("CSW"));
         assert_eq!(value_for("X1", &named), Some("OPAMP"));
     }
 
