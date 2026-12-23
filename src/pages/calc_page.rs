@@ -717,9 +717,17 @@ impl<C: Circuit> CalcState<C> {
     fn refresh(&mut self) {
         match self.read_input() {
             Ok((input, frequency)) => {
-                self.operating_point = C::operating_point(&input, frequency).ok();
                 self.parsed = Some((input, frequency));
-                self.error = None;
+                match C::operating_point(&input, frequency) {
+                    Ok(op) => {
+                        self.operating_point = Some(op);
+                        self.error = None;
+                    }
+                    Err(error) => {
+                        self.operating_point = None;
+                        self.error = Some(error);
+                    }
+                }
             }
             Err(error) => {
                 self.error = Some(error);
@@ -1483,5 +1491,59 @@ mod tests {
         assert_eq!(rolled(&s), "SIN 0 1.414214 1k");
         s.set_voltage_kind(VoltageKind::Peak);
         assert_eq!(s.source_text(), "1.414214Vpk\n1k Hz");
+    }
+
+    /// A circuit whose inputs validate but whose operating point always fails.
+    struct BadOp;
+
+    impl Circuit for BadOp {
+        type Input = ();
+        type Op = ();
+        type Output = Fixed;
+
+        const BREADCRUMB: &'static str = "test";
+        const RESULTS_HEIGHT: Option<f32> = None;
+        const FIELDS: &'static [FieldSpec] = &[
+            FieldSpec::frequency(|| 1000.0),
+            FieldSpec::new("load", "Load", "Load (Ω)", || 1.0),
+        ];
+        const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
+
+        fn default_output() -> Fixed {
+            Fixed::Only
+        }
+        fn schematic_file(_: Fixed) -> &'static str {
+            "rc_lowpass.qsch"
+        }
+        fn subtitle(_: Fixed) -> &'static str {
+            "test circuit"
+        }
+        fn build(_: &Fields, _: Fixed) {}
+        fn validate(_: &()) -> Result<(), String> {
+            Ok(())
+        }
+        fn operating_point(_: &(), _: f64) -> Result<(), String> {
+            Err("the operating point does not exist".into())
+        }
+        fn model(_: ()) -> Option<Model> {
+            None
+        }
+        fn netlist(_: &(), _: &Plan) -> String {
+            String::new()
+        }
+        fn result_lines<'a, M: 'a>(_: (), _: VoltageKind, lines: Column<'a, M>) -> Column<'a, M> {
+            lines
+        }
+    }
+
+    #[test]
+    fn an_operating_point_failure_is_reported_not_dropped() {
+        let s = CalcState::<BadOp>::new();
+        assert!(s.parsed.is_some(), "the inputs still parse");
+        assert!(s.operating_point.is_none());
+        assert_eq!(
+            s.error.as_deref(),
+            Some("the operating point does not exist")
+        );
     }
 }
