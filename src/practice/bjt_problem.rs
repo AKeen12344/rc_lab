@@ -3,8 +3,8 @@
 //! driven too weakly on purpose, so IC has to be compared with IC(sat) every time.
 use super::*;
 use crate::model::transistor::{PwmTiming, SwitchInput, VBE, VCE_SAT};
-use crate::pages::bjt_page::BjtPage;
-use crate::pages::calc_page::{Circuit, Fixed};
+use crate::pages::bjt_page::{BjtPage, Timing};
+use crate::pages::calc_page::Circuit;
 
 const PWM_HZ: f64 = 1000.0;
 const SUPPLIES: [f64; 4] = [5.0, 9.0, 12.0, 24.0];
@@ -66,7 +66,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
         .expect("generated problems are valid");
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / BJT",
-        BjtPage::subtitle(Fixed::Only),
+        BjtPage::subtitle(Timing::FrequencyDuty),
         vec![
             format!("Supply Vcc = {}", si(input.supply_v, "V")),
             format!(
@@ -80,7 +80,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Take VBE = {VBE} V and VCE(sat) = {VCE_SAT} V"),
         ],
         Drawing {
-            file: BjtPage::schematic_file(Fixed::Only),
+            file: BjtPage::schematic_file(Timing::FrequencyDuty),
             values: [
                 ("frequency", format_prefixed(PWM_HZ)),
                 ("vcc", format_prefixed(input.supply_v)),
@@ -90,7 +90,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("beta", format_prefixed(input.beta)),
             ]
             .into_iter()
-            .chain(PwmTiming::at(PWM_HZ).drawing_values())
+            .chain(PwmTiming::square(PWM_HZ).drawing_values())
             .collect(),
         },
     );

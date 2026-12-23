@@ -30,4 +30,5 @@ bjt_switch.qsch
   text (-110,0) 1 109 | {base}
   text (100,-100) 1 7 | {load}
   text (170,-101) 1 7 | {vcc}
-  text (-800,-830) 1 7 | ﻿.model NPN NPN(BF={beta})\n.plot V(N01) V(Vout)\n.tran {stop}
+  text (-800,-1420) 1 7 | ﻿.model NPN NPN(BF={beta})\n.plot V(N01) V(Vout)\n.tran {stop}
+  text (-800,-750) 1 7 | V1 pulse, low 0 V to high {vin} V, delay 0\nRise time {edge}s, fall time {edge}s\nOn time {ton}s, period {period}s

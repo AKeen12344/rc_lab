@@ -65,6 +65,10 @@ impl Circuit for SupplyPage {
         }
     }
 
+    fn drawing_gap(_: &Self::Input) -> Option<&'static str> {
+        Some("the supply drawing has no filter capacitor or diode model")
+    }
+
     fn build(f: &Fields, output: Rectifier) -> PowerSupply {
         PowerSupply {
             input: SupplyInput {

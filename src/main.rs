@@ -17,6 +17,7 @@ use pages::{
     worksheet_page as worksheet,
 };
 use registry::{CalcId, CalcMessage, Calculators, Effect, WorksheetId, Worksheets};
+use simulator::netlister::{Netlisted, SimJob};
 use std::time::{Duration, Instant};
 use ui::MAX_STEP;
 
@@ -61,6 +62,8 @@ pub enum Message {
     QspiceClicked,
     /// The rolled .qsch was saved to this path, or the reason it was not.
     Rolled(Result<Option<String>, String>),
+    /// The netlist for a simulate button is ready.
+    Netlisted(Netlisted),
     /// The input guide window on the calculator pages.
     GuideOpen,
     GuideClose,
@@ -84,6 +87,8 @@ pub struct App {
     sim: Option<simulator::Session>,
     /// A message about QSPICE from the app itself (nothing to simulate, no QSPICE, ...).
     sim_note: String,
+    /// Who made the last netlist.
+    netlist_note: String,
     last_sim_poll: Instant,
 }
 
@@ -105,6 +110,7 @@ impl Default for App {
             qspice: qspice::detect(),
             sim: None,
             sim_note: String::new(),
+            netlist_note: String::new(),
             last_sim_poll: Instant::now(),
         }
     }
@@ -121,19 +127,39 @@ impl App {
         self.last_tick = Instant::now();
     }
 
-    /// Run a netlist in QSPICE, starting the link on first use.
-    fn simulate(&mut self, netlist: Result<String, String>) {
+    /// Netlist the job off the UI thread; [`Message::Netlisted`] then runs it.
+    fn simulate(&mut self, job: Result<SimJob, String>) -> Task<Message> {
         self.sim_note.clear();
-        let result = netlist.and_then(|netlist| {
+        self.netlist_note.clear();
+        let found = job.and_then(|job| {
+            let exe = self.qspice.clone().ok_or("QSPICE was not found.")?;
+            Ok((job, simulator::viewer_exe(&exe)))
+        });
+        match found {
+            Ok((job, netlister)) => {
+                Task::perform(async move { job.resolve(&netlister) }, Message::Netlisted)
+            }
+            Err(e) => {
+                self.sim_note = e;
+                Task::none()
+            }
+        }
+    }
+
+    /// Run a netlist in QSPICE, starting the link on first use.
+    fn run_netlist(&mut self, netlisted: Netlisted) {
+        self.netlist_note = netlisted.note;
+        let netlist = netlisted.netlist;
+        let result = (|| {
             let exe = self.qspice.clone().ok_or("QSPICE was not found.")?;
             if self.sim.is_none() {
                 self.sim = Some(simulator::open(&exe)?);
             }
             match self.sim.as_mut() {
                 Some(sim) => sim.run(netlist),
-                None => Ok(()),
+                None => Ok::<_, String>(()),
             }
-        });
+        })();
         if let Err(e) = result {
             self.sim_note = e;
         }
@@ -170,6 +196,7 @@ impl App {
         SimUi {
             available: cfg!(windows) && self.qspice.is_some(),
             status,
+            source: &self.netlist_note,
         }
     }
 }
@@ -210,7 +237,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Effect::None => {}
             // The curve moved, so the plot should re-sharpen.
             Effect::CurveChanged => app.restart_refine(),
-            Effect::Simulate(netlist) => app.simulate(netlist),
+            Effect::Simulate(job) => return app.simulate(job),
             Effect::Roll(rolled) => return Task::perform(App::roll_qsch(rolled), Message::Rolled),
             Effect::Back => update_back_to_menu(app),
             Effect::OpenGuide => app.guide_open = true,
@@ -247,6 +274,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
         }
         Message::Theme(t) => app.theme = t,
+        Message::Netlisted(netlisted) => app.run_netlist(netlisted),
         Message::Rolled(result) => match result {
             Ok(Some(path)) => app.sim_note = format!("wrote {path}"),
             Ok(None) => app.sim_note.clear(),
@@ -449,9 +477,14 @@ mod simulate_tests {
             qspice: None,
             ..App::default()
         };
-        let netlist = app.calcs.netlist(CalcId::Rc, netlist::Analysis::Ac);
-        assert!(netlist.is_ok());
-        app.simulate(netlist);
+        let job = SimJob {
+            builtin: app
+                .calcs
+                .netlist(CalcId::Rc, netlist::Analysis::Ac)
+                .unwrap(),
+            drawing: Err("unused".into()),
+        };
+        let _ = app.simulate(Ok(job));
         assert_eq!(app.sim_ui().status, "QSPICE was not found.");
         assert!(app.sim.is_none());
     }
