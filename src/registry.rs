@@ -3,7 +3,7 @@
 //! Everything per-circuit in the app (the page state, the message variants, update, view,
 //! the QSPICE netlist, the shared voltage unit, the menu tile) is generated from the lists
 //! below, so adding a calculator is one line in [`calculators!`] plus its own page module, and
-//! adding a practice worksheet is one entry in [`WorksheetId`]. `main.rs` does not change.
+//! adding a practice worksheet is one line in [`worksheets!`]. `main.rs` does not change.
 use crate::netlist::Analysis;
 use crate::pages::bjt_page::BjtPage;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
@@ -135,106 +135,68 @@ calculators! {
     Bjt => bjt: BjtPage, "BJT", "Transistor as a switch";
 }
 
-/// Which practice worksheet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorksheetId {
-    Rc,
-    Rl,
-    Lcr,
-    Coupled,
-    Xc,
-    Xl,
-    Caps,
-    Inds,
-    Xfmr,
-    Supply,
-    Bjt,
-}
+macro_rules! worksheets {
+    ($($Id:ident => $field:ident: $generator:path;)+) => {
+        /// Which practice worksheet. Each entry names a calculator of the same name in
+        /// [`calculators!`], so the two lists cannot drift apart.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum WorksheetId { $($Id),+ }
 
-impl WorksheetId {
-    pub const ALL: &'static [WorksheetId] = &[
-        Self::Rc,
-        Self::Rl,
-        Self::Lcr,
-        Self::Coupled,
-        Self::Xc,
-        Self::Xl,
-        Self::Caps,
-        Self::Inds,
-        Self::Xfmr,
-        Self::Supply,
-        Self::Bjt,
-    ];
+        impl WorksheetId {
+            pub const ALL: &'static [WorksheetId] = &[$(WorksheetId::$Id),+];
 
-    pub fn label(self) -> &'static str {
-        CalcId::from(self).label()
-    }
+            pub fn label(self) -> &'static str {
+                CalcId::from(self).label()
+            }
 
-    pub fn blurb(self) -> &'static str {
-        CalcId::from(self).blurb()
-    }
+            pub fn blurb(self) -> &'static str {
+                CalcId::from(self).blurb()
+            }
 
-    pub(crate) fn generator(self) -> Generator {
-        match self {
-            Self::Rc => practice::rc_problem::generate,
-            Self::Rl => practice::rl_problem::generate,
-            Self::Lcr => practice::lcr_problem::generate,
-            Self::Coupled => practice::coupled_problem::generate,
-            Self::Xc => practice::xc_problem::generate,
-            Self::Xl => practice::xl_problem::generate,
-            Self::Caps => practice::caps_problem::generate,
-            Self::Inds => practice::inds_problem::generate,
-            Self::Xfmr => practice::transformer_problem::generate,
-            Self::Supply => practice::supply_problem::generate,
-            Self::Bjt => practice::bjt_problem::generate,
+            pub(crate) fn generator(self) -> Generator {
+                match self { $(WorksheetId::$Id => $generator,)+ }
+            }
         }
-    }
 
-    fn index(self) -> usize {
-        Self::ALL.iter().position(|w| *w == self).unwrap_or(0)
-    }
-}
-
-impl From<WorksheetId> for CalcId {
-    fn from(w: WorksheetId) -> Self {
-        match w {
-            WorksheetId::Rc => CalcId::Rc,
-            WorksheetId::Rl => CalcId::Rl,
-            WorksheetId::Lcr => CalcId::Lcr,
-            WorksheetId::Coupled => CalcId::Coupled,
-            WorksheetId::Xc => CalcId::Xc,
-            WorksheetId::Xl => CalcId::Xl,
-            WorksheetId::Caps => CalcId::Caps,
-            WorksheetId::Inds => CalcId::Inds,
-            WorksheetId::Xfmr => CalcId::Xfmr,
-            WorksheetId::Supply => CalcId::Supply,
-            WorksheetId::Bjt => CalcId::Bjt,
+        impl From<WorksheetId> for CalcId {
+            fn from(w: WorksheetId) -> Self {
+                match w { $(WorksheetId::$Id => CalcId::$Id,)+ }
+            }
         }
-    }
+
+        /// The state of every practice worksheet.
+        pub struct Worksheets { $($field: worksheet_page::State),+ }
+
+        impl Default for Worksheets {
+            fn default() -> Self {
+                Self { $($field: worksheet_page::State::new($generator)),+ }
+            }
+        }
+
+        impl Worksheets {
+            pub fn get(&self, id: WorksheetId) -> &worksheet_page::State {
+                match id { $(WorksheetId::$Id => &self.$field,)+ }
+            }
+
+            pub fn get_mut(&mut self, id: WorksheetId) -> &mut worksheet_page::State {
+                match id { $(WorksheetId::$Id => &mut self.$field,)+ }
+            }
+        }
+    };
 }
 
-/// The state of every practice worksheet.
-pub struct Worksheets(Vec<worksheet_page::State>);
-
-impl Default for Worksheets {
-    fn default() -> Self {
-        Self(
-            WorksheetId::ALL
-                .iter()
-                .map(|w| worksheet_page::State::new(w.generator()))
-                .collect(),
-        )
-    }
-}
-
-impl Worksheets {
-    pub fn get(&self, id: WorksheetId) -> &worksheet_page::State {
-        &self.0[id.index()]
-    }
-
-    pub fn get_mut(&mut self, id: WorksheetId) -> &mut worksheet_page::State {
-        &mut self.0[id.index()]
-    }
+worksheets! {
+    Rc => rc: practice::rc_problem::generate;
+    Rl => rl: practice::rl_problem::generate;
+    Lcr => lcr: practice::lcr_problem::generate;
+    Coupled => coupled: practice::coupled_problem::generate;
+    Xc => xc: practice::xc_problem::generate;
+    Xl => xl: practice::xl_problem::generate;
+    Caps => caps: practice::caps_problem::generate;
+    Inds => inds: practice::inds_problem::generate;
+    Xfmr => xfmr: practice::transformer_problem::generate;
+    Supply => supply: practice::supply_problem::generate;
+    Bjt => bjt: practice::bjt_problem::generate;
 }
 
 #[cfg(test)]
