@@ -1,0 +1,3 @@
+[submodule "vendor/qs-viewer"]
+	path = vendor/qs-viewer
+	url = https://github.com/AKeen12344/qs-viewer

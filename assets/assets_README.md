@@ -1,11 +1,10 @@
 # Schematic assets
 
 The drawings next to the calculators, worksheets and quizzes are QSpice schematic files,
-assembled at run time by `qsch`:
+assembled at run time by `qs-viewer`:
 
 ```
 assets/
-├── DejaVuSans.ttf        the embedded font text is drawn with (see DejaVuSans.LICENSE.txt)
 ├── schematics/           the drawings: one QSpice .qsch per picture (rc_lowpass.qsch, ...)
 └── assets_README.md      this file
 ```
@@ -13,13 +12,13 @@ assets/
 A **drawing** is a QSpice `.qsch` file. It carries everything the picture needs — symbols,
 wires, nets and text — so there is no separate component artwork to keep in step. The
 program reads the drawing named by the page (for example `rc_lowpass.qsch`, see
-`schematics/README.md`), parses it with `src/qsch/`, and renders it to SVG in the current
-theme's colors. The `qsch-view` binary opens the same files in a window, with SVG and PNG
+`schematics/README.md`), parses it with `qs-viewer` (the submodule in `vendor/qs-viewer`), and renders it to SVG in the current
+theme's colors. The `qs-viewer` program opens the same files in a window, with SVG and PNG
 export:
 
 ```
-cargo run --bin qsch-view FILE.qsch
-cargo run --bin qsch-view FILE.qsch --export out.png --dpi 300
+cargo run --manifest-path vendor/qs-viewer/Cargo.toml -- FILE.qsch
+cargo run --manifest-path vendor/qs-viewer/Cargo.toml -- FILE.qsch --export out.png --dpi 300
 ```
 
 ## Where drawings live

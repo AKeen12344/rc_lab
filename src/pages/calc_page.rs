@@ -773,7 +773,7 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
 /// Whether QSPICE can be given this rolled drawing: no part left without a value, and no 0 Ω
 /// resistor, which SPICE rejects.
 fn netlistable(bytes: &[u8]) -> Result<(), String> {
-    let doc = rc_filter_lab::qsch::parse::parse(bytes).map_err(|e| e.to_string())?;
+    let doc = qs_viewer::parse::parse(bytes).map_err(|e| e.to_string())?;
     for (name, value) in parts::of(&doc) {
         if parts::is_stand_in(value) {
             return Err(format!("the drawing's {name} has no value from this page"));
@@ -1120,7 +1120,7 @@ mod tests {
                 "{} rolls with {left:?} unfilled",
                 s.current_drawing()
             );
-            let doc = rc_filter_lab::qsch::parse::parse(&bytes).unwrap();
+            let doc = qs_viewer::parse::parse(&bytes).unwrap();
             for (name, value) in parts::of(&doc) {
                 assert!(
                     !parts::is_stand_in(value),
@@ -1266,7 +1266,7 @@ mod tests {
         for output in LcrPage::OUTPUTS {
             s.update(CalcMsg::Output(*output));
             let bytes = s.roll().unwrap().1;
-            let doc = rc_filter_lab::qsch::parse::parse(&bytes).unwrap();
+            let doc = qs_viewer::parse::parse(&bytes).unwrap();
             let shown = parts::of(&doc);
             let value = |name| shown.iter().find(|(n, _)| *n == name).unwrap().1;
             let (load, winding) = match output {

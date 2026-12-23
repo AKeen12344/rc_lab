@@ -13,7 +13,7 @@
 //! fills one `{name}` placeholder (repeatable). `RC_LAB_SCHEMATICS` points the loader at a
 //! real folder instead of the compiled-in drawings.
 use iced::Theme;
-use rc_filter_lab::qsch::{raster, svg, ExportOptions};
+use qs_viewer::{raster, svg, ExportOptions};
 use rc_filter_lab::schematic::{names, placeholders_in, Schematic};
 use std::path::PathBuf;
 use std::process::ExitCode;

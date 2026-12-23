@@ -11,7 +11,9 @@ macOS Xcode users may not support this repo in GUI
 
 For a copy of Git visit: https://git-scm.com/
 
-'git clone <repository-url>.git' to clone this repository
+'git clone --recurse-submodules <repository-url>.git' to clone this repository
+
+The drawing renderer is a submodule. In a copy cloned without it, or after pulling a change to it, run `git submodule update --init`.
 
 ---
 
@@ -37,7 +39,7 @@ serde_json 1.0.157
 rfd 0.18
 open 5
 
-The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compiled into the program and rendered by the `qsch` module. `cargo run --bin schematic_tool` checks them and exports SVG/PNG; `cargo run --bin qsch-view` opens one in a window (see [assets/assets_README.md](assets/assets_README.md)).
+The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compiled into the program and rendered by [qs-viewer](https://github.com/AKeen12344/qs-viewer), a submodule in `vendor/qs-viewer`. `cargo run --bin schematic_tool` checks them and exports SVG/PNG; `cargo run --manifest-path vendor/qs-viewer/Cargo.toml` opens one in a window (see [assets/assets_README.md](assets/assets_README.md)).
 
 ## Features
 
@@ -73,8 +75,6 @@ src/
   registry.rs     The one list of circuits (calculators, worksheets, menu tiles)
   schematic/      Loads the QSpice drawings and renders them with the page's values
                   and theme; one implementation, used by the app and by schematic_tool
-  qsch/           QSpice `.qsch`/`.qsym` reader and renderer (parse, scene, SVG/PNG
-                  export, embedded font, iced viewer)
   netlist.rs      SPICE netlists built from the calculator values (analysis lines, and the
                   whole circuit where no drawing can be used)
   simulator/      QSPICE link: protocol session, and the Windows message window
@@ -83,8 +83,9 @@ src/
   pages/          One *_page.rs module per screen (calculators, practice, problem sets, home)
   practice/       Pure practice logic: *_problem.rs generators, grading, CSV (csv.rs,
                   problem_set/ for the problem set file format)
-  bin/            schematic_tool: drawing checker and SVG/PNG export; qsch-view: a
-                  QSpice file viewer and exporter
+  bin/            schematic_tool: drawing checker and SVG/PNG export
+vendor/
+  qs-viewer/      Submodule: QSpice file reader, renderer and viewer
 assets/
   components/     Component SVG artwork, see components/README.md (compiled in)
   schematics/     QSpice .qsch drawings (compiled in)
