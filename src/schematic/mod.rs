@@ -1,6 +1,6 @@
 //! Loads the QSpice drawings (`.qsch`) that the calculators, worksheets and quizzes show.
 //!
-//! A drawing is a QSpice schematic file. [`crate::qsch`] parses the bytes into a
+//! A drawing is a QSpice schematic file. [`qs_viewer`] parses the bytes into a
 //! [`Document`] and turns it into a [`Scene`], and `svg::to_svg` writes the picture the
 //! page shows. The shipped drawings are compiled in from `assets/schematics/`; while
 //! editing, `RC_LAB_SCHEMATICS` points the loader at a real folder instead.
@@ -12,11 +12,11 @@
 
 pub mod parts;
 
-use crate::qsch::model::{Document, Root, Text};
-use crate::qsch::theme::Rgba;
-use crate::qsch::{svg, Scene, Theme as QschTheme};
 use iced::Theme;
 use include_dir::{include_dir, Dir};
+use qs_viewer::model::{Document, Root, Text};
+use qs_viewer::theme::Rgba;
+use qs_viewer::{svg, Scene, Theme as QschTheme};
 use std::collections::BTreeSet;
 use std::{fs, path::PathBuf};
 
@@ -30,10 +30,10 @@ pub struct Schematic {
 }
 
 impl Schematic {
-    /// Loads the drawing `name` from the program's assets (see [`crate::qsch`]).
+    /// Loads the drawing `name` from the program's assets (see [`qs_viewer`]).
     pub fn load(name: &str) -> Result<Self, String> {
         let bytes = read(name)?;
-        let doc = crate::qsch::parse::parse(&bytes).map_err(|e| format!("{name}: {e}"))?;
+        let doc = qs_viewer::parse::parse(&bytes).map_err(|e| format!("{name}: {e}"))?;
         Ok(Schematic {
             name: name.to_owned(),
             doc,
@@ -141,7 +141,7 @@ fn texts(doc: &Document) -> Vec<&String> {
 /// The `{names}` the drawing in `bytes` asks the page to fill in, for files not yet
 /// loaded as a [`Schematic`].
 pub fn placeholders_in(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
-    let doc = crate::qsch::parse::parse(bytes).map_err(|e| e.to_string())?;
+    let doc = qs_viewer::parse::parse(bytes).map_err(|e| e.to_string())?;
     let mut found = BTreeSet::new();
     for text in texts(&doc) {
         scan_placeholders(text, &mut found);
@@ -165,7 +165,7 @@ fn roll_bytes(bytes: &[u8], values: &[(&str, &str)]) -> Result<Vec<u8>, String> 
         out = replace_all(&out, format!("{{{key}}}").as_bytes(), value.as_bytes());
     }
     out = parts::fill_bytes(&out, values);
-    crate::qsch::parse::parse(&out)
+    qs_viewer::parse::parse(&out)
         .map(|_| out)
         .map_err(|e| e.to_string())
 }
@@ -278,9 +278,9 @@ fn rgba(c: iced::Color) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::qsch::geom::IPt;
-    use crate::qsch::model::Schematic as ModelSchematic;
-    use crate::qsch::model::{Component, Links, Symbol};
+    use qs_viewer::geom::IPt;
+    use qs_viewer::model::Schematic as ModelSchematic;
+    use qs_viewer::model::{Component, Links, Symbol};
 
     /// A one-text drawing as it sits on disk, braces and all.
     fn one_text_file(text: &[u8]) -> Vec<u8> {

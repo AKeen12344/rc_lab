@@ -107,7 +107,7 @@ fn run_netlister(netlister: &Path, drawing: &[u8], dir: &Path) -> Result<String,
     ]
     .iter()
     .filter_map(|p| fs::read(p).ok())
-    .map(|bytes| rc_filter_lab::qsch::parse::decode_text(&bytes))
+    .map(|bytes| qs_viewer::parse::decode_text(&bytes))
     .find(|text| !text.trim().is_empty())
     .ok_or_else(|| "the netlister produced nothing".into())
 }

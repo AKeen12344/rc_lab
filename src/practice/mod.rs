@@ -670,7 +670,7 @@ mod tests {
                 .map(|(k, v)| (*k, v.as_str()))
                 .collect();
             let rolled = crate::schematic::roll(ws.drawing.file, &values).unwrap();
-            let doc = rc_filter_lab::qsch::parse::parse(&rolled).unwrap();
+            let doc = qs_viewer::parse::parse(&rolled).unwrap();
             for (part, value) in crate::schematic::parts::of(&doc) {
                 assert!(
                     !crate::schematic::parts::is_stand_in(value),

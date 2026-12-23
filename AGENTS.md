@@ -24,8 +24,8 @@ cargo run --release                         # the app
 ```
 
 `cargo fmt --all` fixes formatting. The schematic tool renders a drawing to SVG or PNG:
-`schematic_tool render FILE.qsch --theme Light --value c1=1u -o out.svg`. The `qsch-view`
-binary opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
+`schematic_tool render FILE.qsch --theme Light --value c1=1u -o out.svg`. `cargo run --manifest-path vendor/qs-viewer/Cargo.toml`
+opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 
 ## Layout
 
@@ -39,7 +39,7 @@ binary opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 | `src/netlist.rs` | SPICE decks for QSPICE, plus a tiny test-only solver (R, C, L and V only). |
 | `src/simulator/netlister.rs` | Has QSPICE netlist the filled-in drawing (`QUX.exe -Netlist`), falling back to the deck above. A page says when its drawing is incomplete with `Circuit::drawing_gap`. |
 | `src/schematic/` | Loads the QSpice drawings (`assets/schematics/*.qsch`) and renders them with the page's values and theme. |
-| `src/qsch/` | The QSpice file reader and renderer: parse, scene, SVG/PNG export, the embedded font, and the iced viewer component. |
+| `vendor/qs-viewer/` | A submodule (its own repository). The QSpice file reader and renderer: parse, scene, SVG/PNG export, the embedded font, and the iced viewer component. |
 | `assets/` | Layouts and component artwork. See `assets/assets_README.md`. |
 
 ## Conventions
@@ -120,3 +120,6 @@ readable.
 
 - Work on a branch and open a pull request; do not commit to `main`.
 - Keep a refactor (a pure move of code) in its own commit, separate from behavior changes.
+- `vendor/qs-viewer` is a submodule. Change drawing or rendering code in the qs-viewer repository,
+  then commit the new submodule revision here. It is a submodule and not a Cargo Git dependency
+  because Cargo cannot fetch SHA-256 repositories.

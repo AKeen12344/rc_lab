@@ -7,7 +7,7 @@
 //! `inductance` or `resistance`. A circuit whose names say something else gives the value
 //! under the part's name.
 
-use crate::qsch::model::{Document, Root};
+use qs_viewer::model::{Document, Root};
 
 const SOURCE: &str = "SIN Vdc Vamp Freq";
 
@@ -88,7 +88,7 @@ pub fn fill_bytes(bytes: &[u8], values: &[(&str, &str)]) -> Vec<u8> {
         let mut replaced = None;
         if part.is_some() && !filled && body.starts_with(b"\xABtext") {
             if let Some((from, to)) = quoted(line) {
-                let text = crate::qsch::parse::decode_text(&line[from..to]);
+                let text = qs_viewer::parse::decode_text(&line[from..to]);
                 match &name {
                     None => name = Some(text),
                     Some(n) => {
@@ -159,7 +159,7 @@ mod tests {
             ("c2", "1u"),
             ("c3", "2u"),
         ];
-        let doc = crate::qsch::parse::parse(&fill_bytes(&drawn, &values)).unwrap();
+        let doc = qs_viewer::parse::parse(&fill_bytes(&drawn, &values)).unwrap();
         assert_eq!(
             of(&doc),
             [

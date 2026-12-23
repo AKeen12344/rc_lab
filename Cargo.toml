@@ -9,11 +9,9 @@ iced = { version = "0.14", features = ["canvas", "image", "svg"] }
 rfd = "0.18"
 open = "5"
 include_dir = "0.7"
-base64 = "0.22"
+# The .qsch reader and renderer, from the submodule. Its viewer window is not used here.
+qs-viewer = { path = "vendor/qs-viewer", default-features = false, features = ["png"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
-resvg = "0.51"
-tiny-skia = "0.12"
-ttf-parser = "0.25"
 env_logger = "0.11.13"
 
 [target.'cfg(windows)'.dependencies]
