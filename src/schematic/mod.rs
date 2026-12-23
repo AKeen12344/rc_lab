@@ -8,8 +8,11 @@
 //! A part QSPICE has not been given a value for is filled by its name (see [`parts`]).
 //! Text in a drawing may also hold `{placeholders}`. [`Schematic::placeholders`] lists what a
 //! drawing asks for, and [`Schematic::render`] fills them in from the page's current
-//! values before the scene is built, so labels follow the typed numbers.
+//! values before the scene is built, so labels follow the typed numbers. Labels whose
+//! boxes would overlap are nudged apart when the scene is built (see [`arrange`]); the
+//! drawing on disk keeps QSPICE's own coordinates.
 
+pub mod arrange;
 pub mod parts;
 
 use iced::Theme;
@@ -63,7 +66,9 @@ impl Schematic {
         for w in &doc.warnings {
             eprintln!("{}: {w}", self.name);
         }
-        Scene::build(&doc, &qsch_theme(theme))
+        let mut scene = Scene::build(&doc, &qsch_theme(theme));
+        arrange::arrange_labels(&mut scene);
+        scene
     }
 }
 
