@@ -9,13 +9,13 @@
 # one record and hold no quote, so these use the record's position and
 # size, which a re-export keeps, and never the text being replaced.
 rc_highpass.qsch
-  text (-670,100) 1 75 | {capacitance}
-  text (-300,50) 1 45 | {resistance}
-  text (-190,-250) 1 11 | {source}
-rc_lowpass.qsch
   text (370,-200) 1 109 | {capacitance}
   text (150,-150) 1 7 | {resistance}
   text (-190,-150) 1 11 | {source}
+rc_lowpass.qsch
+  text (-670,100) 1 75 | {capacitance}
+  text (-300,50) 1 45 | {resistance}
+  text (-190,-250) 1 11 | {source}
 rl_lowpass.qsch
   text (100,-150) 1 7 | {resistance}
   text (-80,0) 1 109 | {inductance}
