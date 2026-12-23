@@ -996,6 +996,7 @@ pub fn view<'a, C: Circuit>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::lcr::LcrOutput;
     use crate::pages::{
         bjt_page::{BjtPage, Timing},
         caps_page::CapsPage,
@@ -1191,9 +1192,30 @@ mod tests {
         for gap in [
             rl.sim_job(Analysis::Ac),
             CalcState::<SupplyPage>::new().sim_job(Analysis::Transient),
-            CalcState::<LcrPage>::new().sim_job(Analysis::Ac),
+            // No drawing for the transformer yet.
+            CalcState::<TransformerPage>::new().sim_job(Analysis::Ac),
         ] {
             assert!(gap.unwrap().drawing.is_err());
+        }
+    }
+
+    #[test]
+    fn each_lcr_drawing_puts_the_winding_and_the_load_on_the_right_resistor() {
+        let mut s = CalcState::<LcrPage>::new();
+        for output in LcrPage::OUTPUTS {
+            s.update(CalcMsg::Output(*output));
+            let bytes = s.roll().unwrap().1;
+            let doc = rc_filter_lab::qsch::parse::parse(&bytes).unwrap();
+            let shown = parts::of(&doc);
+            let value = |name| shown.iter().find(|(n, _)| *n == name).unwrap().1;
+            let (load, winding) = match output {
+                LcrOutput::LowPass => ("R1", "R2"),
+                _ => ("R2", "R1"),
+            };
+            let values = s.roll_values();
+            let field = |key| &values.iter().find(|(k, _)| k == key).unwrap().1;
+            assert_eq!(value(load), field("resistance"), "{output}");
+            assert_eq!(value(winding), field("winding"), "{output}");
         }
     }
 
