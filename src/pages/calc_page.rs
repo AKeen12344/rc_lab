@@ -1242,6 +1242,25 @@ mod tests {
     }
 
     #[test]
+    fn the_bjt_drawing_rolls_a_complete_pulse_source() {
+        let s = CalcState::<BjtPage>::new();
+        let (_, bytes) = s.roll().unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let spec = text
+            .split('"')
+            .find(|t| t.starts_with("PULSE"))
+            .expect("the drawing's drive source");
+        // A PULSE source needs all its parameters: a value of `PULSE {vin}` rolls to
+        // `PULSE 5`, which QSPICE cannot simulate and so produces no waveform.
+        assert!(spec.starts_with("PULSE 0 "), "{spec}");
+        assert!(!spec.contains('{'), "{spec} has unfilled placeholders");
+        assert!(
+            spec.matches(' ').count() >= 6,
+            "{spec} is missing PULSE parameters"
+        );
+    }
+
+    #[test]
     fn each_lcr_drawing_puts_the_winding_and_the_load_on_the_right_resistor() {
         let mut s = CalcState::<LcrPage>::new();
         for output in LcrPage::OUTPUTS {
