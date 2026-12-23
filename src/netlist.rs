@@ -62,10 +62,9 @@ fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
     out.join("\n") + "\n"
 }
 
-/// An NPN low-side switch driven by a 50 % PWM square wave from 0 V to Vin, run as a transient
+/// An NPN low-side switch driven by a PWM square wave from 0 V to Vin, run as a transient
 /// over five PWM cycles.
-pub fn transistor_switch(s: &SwitchInput, plan: &Plan) -> String {
-    let t = PwmTiming::at(plan.frequency_hz);
+pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
     let edge = n(t.edge_s);
     [
         "* Transistor switch".to_string(),
@@ -429,12 +428,8 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
 mod tests {
     #[test]
     fn the_transistor_switch_deck_drives_the_base_through_its_resistor() {
-        let plan = super::Plan {
-            analysis: super::Analysis::Transient,
-            frequency_hz: 1000.0,
-            sweep_hz: (100.0, 10_000.0),
-        };
-        let deck = super::transistor_switch(&Default::default(), &plan);
+        let timing = super::PwmTiming::square(1000.0);
+        let deck = super::transistor_switch(&Default::default(), &timing);
         for part in [
             "VCC VCC 0 1.2e1",
             "RB N01 B 1e3",

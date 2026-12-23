@@ -13,7 +13,7 @@ pub const VBE: f64 = 0.7;
 /// Collector to emitter drop of a saturated one.
 pub const VCE_SAT: f64 = 0.2;
 
-/// The times of the 50 % square wave that drives the switch, for QSPICE's
+/// The times of the square wave that drives the switch, for QSPICE's
 /// `PULSE V1 V2 Td Trise Tfall Ton Tperiod`.
 #[derive(Debug, Clone, Copy)]
 pub struct PwmTiming {
@@ -24,19 +24,25 @@ pub struct PwmTiming {
 }
 
 impl PwmTiming {
-    pub fn at(frequency_hz: f64) -> Self {
-        let period_s = 1.0 / frequency_hz;
+    pub fn new(on_s: f64, off_s: f64) -> Self {
         Self {
-            edge_s: period_s / 1000.0,
-            on_s: period_s / 2.0,
-            period_s,
+            // Short beside both halves of the cycle, so the wave stays square.
+            edge_s: on_s.min(off_s) / 500.0,
+            on_s,
+            period_s: on_s + off_s,
         }
+    }
+
+    /// A 50 % square wave.
+    pub fn square(frequency_hz: f64) -> Self {
+        let half = 0.5 / frequency_hz;
+        Self::new(half, half)
     }
 
     /// The `{names}` the drawing uses, with their values as QSPICE text. Micro is written `u`,
     /// so the drawing file stays plain ASCII.
     pub fn drawing_values(&self) -> [(&'static str, String); 4] {
-        let text = |s: f64| format_prefixed(s).replace('µ', "u");
+        let text = |s: f64| short(s).replace('µ', "u");
         [
             ("edge", text(self.edge_s)),
             ("ton", text(self.on_s)),
@@ -45,6 +51,11 @@ impl PwmTiming {
             ("stop", text(5.0 * self.period_s)),
         ]
     }
+}
+
+/// Four significant figures with an SI prefix: 1/3 ms is `333.3µ`.
+pub fn short(x: f64) -> String {
+    format_prefixed(format!("{x:.3e}").parse().unwrap_or(x))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -220,9 +231,16 @@ mod tests {
 
     #[test]
     fn the_pwm_times_are_written_for_qspice() {
-        let values = PwmTiming::at(1000.0).drawing_values();
+        let values = PwmTiming::square(1000.0).drawing_values();
         let text: Vec<&str> = values.iter().map(|(_, v)| v.as_str()).collect();
         assert_eq!(text, ["1u", "500u", "1m", "5m"]);
+    }
+
+    #[test]
+    fn long_times_are_cut_to_four_figures() {
+        let values = PwmTiming::square(3000.0).drawing_values();
+        let text: Vec<&str> = values.iter().map(|(_, v)| v.as_str()).collect();
+        assert_eq!(text, ["333.3n", "166.7u", "333.3u", "1.667m"]);
     }
 
     #[test]

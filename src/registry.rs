@@ -13,6 +13,7 @@ use crate::pages::{
     worksheet_page, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
 };
 use crate::practice::{self, Generator};
+use crate::simulator::netlister::SimJob;
 use iced::{Element, Theme};
 
 use crate::model::units::VoltageKind;
@@ -23,7 +24,7 @@ pub enum Effect {
     /// The curve moved, so the plot should re-sharpen from a coarse draw.
     CurveChanged,
     /// Run this netlist (or report why there is none) in QSPICE.
-    Simulate(Result<String, String>),
+    Simulate(Result<SimJob, String>),
     /// Save this drawing (or report why it could not be rolled) as a .qsch file.
     Roll(Result<(&'static str, Vec<u8>), String>),
     Back,
@@ -33,7 +34,7 @@ pub enum Effect {
 
 fn step<C: Circuit>(state: &mut CalcState<C>, msg: CalcMsg<C::Output>) -> Effect {
     match msg {
-        CalcMsg::Simulate(analysis) => Effect::Simulate(state.netlist(analysis)),
+        CalcMsg::Simulate(analysis) => Effect::Simulate(state.sim_job(analysis)),
         CalcMsg::RollQsch => Effect::Roll(state.roll()),
         CalcMsg::Back => Effect::Back,
         CalcMsg::OpenGuide => Effect::OpenGuide,

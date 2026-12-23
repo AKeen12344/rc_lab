@@ -95,5 +95,6 @@
   «wire (1500,-100) (700,-100) "GND"»
   «wire (700,-100) (-400,-100) "GND"»
   «wire (700,100) (700,-100) "GND"»
-  «text (-800,-830) 1 7 0 0x1000000 -1 -1 "ï»¿.model NPN NPN(BF={beta})\n.plot V(N01) V(Vout)\n.tran {stop}"»
+  «text (-800,-1420) 1 7 0 0x1000000 -1 -1 "ï»¿.model NPN NPN(BF={beta})\n.plot V(N01) V(Vout)\n.tran {stop}"»
+  «text (-800,-750) 1 7 1 0x1000000 -1 -1 "V1 pulse, low 0 V to high {vin} V, delay 0\nRise time {edge}s, fall time {edge}s\nOn time {ton}s, period {period}s"»
 »

@@ -37,6 +37,7 @@ binary opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 | `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). `quiz.rs` is the quiz engine: it cuts one row section out of generated worksheets, then scores and times them. |
 | `src/registry.rs` | The one list of calculators and worksheets. |
 | `src/netlist.rs` | SPICE decks for QSPICE, plus a tiny test-only solver (R, C, L and V only). |
+| `src/simulator/netlister.rs` | Has QSPICE netlist the filled-in drawing (`QUX.exe -Netlist`), falling back to the deck above. A page says when its drawing is incomplete with `Circuit::drawing_gap`. |
 | `src/schematic/` | Loads the QSpice drawings (`assets/schematics/*.qsch`) and renders them with the page's values and theme. |
 | `src/qsch/` | The QSpice file reader and renderer: parse, scene, SVG/PNG export, the embedded font, and the iced viewer component. |
 | `assets/` | Layouts and component artwork. See `assets/assets_README.md`. |

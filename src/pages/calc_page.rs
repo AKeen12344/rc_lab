@@ -19,12 +19,13 @@ use crate::model::units::{
 use crate::netlist::{Analysis, Plan};
 use crate::plot::{Model, PlotEvent, PlotView, Wave};
 use crate::schematic::Schematic;
+use crate::simulator::netlister::SimJob;
 use crate::ui::{
     diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
     voltage_row, wave_panel, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
-    widget::{button, column, container, pick_list, row, text, Column},
+    widget::{button, column, container, pick_list, row, text, toggler, Column},
     Alignment, Element, Fill, Length, Theme,
 };
 use std::collections::HashMap;
@@ -250,9 +251,36 @@ pub trait Circuit: Sized + 'static {
         true
     }
     fn subtitle(output: Self::Output) -> &'static str;
-    /// Values a drawing needs that are worked out from the frequency, on top of the fields.
-    /// The names must be the same whether or not the frequency box parses.
-    fn timing_values(_frequency_hz: Option<f64>) -> Vec<(&'static str, String)> {
+    /// Values a drawing needs that are worked out from the fields, on top of the fields
+    /// themselves. The names must be the same whether or not the boxes parse.
+    fn derived_values(_value: &dyn Fn(&str) -> Option<f64>) -> Vec<(&'static str, String)> {
+        Vec::new()
+    }
+    /// When set, `OUTPUTS` holds two ways of entering the same circuit and the page offers
+    /// a switch with this label, on meaning the second, in place of the output list.
+    const SWITCH_LABEL: Option<&'static str> = None;
+    /// Whether the box for `key` is on screen for this output.
+    fn shows_field(_output: Self::Output, _key: &str) -> bool {
+        true
+    }
+    /// Called on changing to `output`. If the boxes being hidden no longer hold usable
+    /// values, the key to work them out again from, through `linked_fields`.
+    fn convert_from(
+        _output: Self::Output,
+        _value: &dyn Fn(&str) -> Option<f64>,
+    ) -> Option<&'static str> {
+        None
+    }
+    /// Fields that follow from one another: after the box `changed` is edited, the new text
+    /// for the others. Nothing is returned while the edit does not make sense yet.
+    /// Why the drawing cannot stand for this circuit when QSPICE netlists it, if it cannot.
+    fn drawing_gap(_input: &Self::Input) -> Option<&'static str> {
+        None
+    }
+    fn linked_fields(
+        _changed: &str,
+        _value: &dyn Fn(&str) -> Option<f64>,
+    ) -> Vec<(&'static str, String)> {
         Vec::new()
     }
 
@@ -312,6 +340,8 @@ pub enum CalcMsg<O> {
 pub struct SimUi<'a> {
     pub available: bool,
     pub status: &'a str,
+    /// Who made the last netlist that was run.
+    pub source: &'a str,
 }
 
 pub struct CalcState<C: Circuit> {
@@ -417,10 +447,16 @@ impl<C: Circuit> CalcState<C> {
                 if let Some(slot) = self.texts.get_mut(i) {
                     *slot = v;
                 }
+                self.follow(i);
                 self.refresh();
             }
             CalcMsg::Output(o) => {
                 self.output = o;
+                if let Some(key) = C::convert_from(o, &|key| self.number(key)) {
+                    if let Some(i) = C::FIELDS.iter().position(|f| f.key == key) {
+                        self.follow(i);
+                    }
+                }
                 self.refresh();
             }
             CalcMsg::AddPart => self.resize(1),
@@ -479,12 +515,15 @@ impl<C: Circuit> CalcState<C> {
             .collect();
         out.push(("source".into(), self.roll_source()));
         out.extend(
-            self.timing_values()
+            self.derived_values()
                 .into_iter()
                 .map(|(key, value)| (key.to_owned(), value)),
         );
         if let Some(kind) = self.diode_kind() {
             out.push(("diode_type".into(), kind.short().into()));
+        }
+        for (_, value) in &mut out {
+            *value = qspice_text(value);
         }
         out
     }
@@ -509,9 +548,26 @@ impl<C: Circuit> CalcState<C> {
         format!("SIN 0 {amp} {frequency}")
     }
 
-    fn timing_values(&self) -> Vec<(&'static str, String)> {
-        let (_, frequency) = self.source_display();
-        C::timing_values(parse_si(&frequency).map(|p| p.value).filter(|hz| *hz > 0.0))
+    /// The number in the box for `key`, if it holds one.
+    fn number(&self, key: &str) -> Option<f64> {
+        let i = C::FIELDS.iter().position(|f| f.key == key)?;
+        parse_si(&self.texts[i]).map(|p| p.value)
+    }
+
+    fn derived_values(&self) -> Vec<(&'static str, String)> {
+        C::derived_values(&|key| self.number(key))
+    }
+
+    /// Rewrite the boxes that follow from the one just edited.
+    fn follow(&mut self, edited: usize) {
+        let Some(spec) = C::FIELDS.get(edited) else {
+            return;
+        };
+        for (key, text) in C::linked_fields(spec.key, &|key| self.number(key)) {
+            if let Some(i) = C::FIELDS.iter().position(|f| f.key == key) {
+                self.texts[i] = text;
+            }
+        }
     }
 
     /// The voltage and frequency fields' display text, in that order. Every circuit has one
@@ -571,6 +627,40 @@ impl<C: Circuit> CalcState<C> {
                 sweep_hz,
             },
         ))
+    }
+
+    /// What a simulate button needs: the netlist above, and the filled-in drawing for QSPICE
+    /// to netlist in its place.
+    pub fn sim_job(&self, analysis: Analysis) -> Result<SimJob, String> {
+        let builtin = self.netlist(analysis)?;
+        let gap = self.parsed.and_then(|(input, _)| C::drawing_gap(&input));
+        let drawing = match gap {
+            Some(why) => Err(why.to_string()),
+            None => self.drawing_for(analysis),
+        };
+        Ok(SimJob { builtin, drawing })
+    }
+
+    fn drawing_for(&self, analysis: Analysis) -> Result<Vec<u8>, String> {
+        let mut values = self.roll_values();
+        // For a sweep the source is its AC magnitude, the entered voltage as RMS.
+        if analysis == Analysis::Ac {
+            let (voltage, _) = self.source_display();
+            if let Some(v) = parse_si(&voltage) {
+                let ac = format!("AC ={}", self.voltage_kind.to_rms(v.value));
+                for (key, value) in &mut values {
+                    if key == "source" {
+                        value.clone_from(&ac);
+                    }
+                }
+            }
+        }
+        let refs: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        crate::schematic::roll(self.current_drawing(), &refs)
+            .map_err(|_| "there is no usable drawing for this circuit yet".to_string())
     }
 
     fn parse_fields(&self) -> Result<Fields, String> {
@@ -639,6 +729,19 @@ fn schematic_text(spec: &FieldSpec, typed: &str) -> String {
     }
 }
 
+/// Engineering notation as QSPICE reads it. SPICE ignores case, so `M` would be milli and mega
+/// has to be `Meg`; micro is written `u`.
+fn qspice_text(value: &str) -> String {
+    let words: Vec<String> = value
+        .split(' ')
+        .map(|word| match word.strip_suffix('M') {
+            Some(number) if number.parse::<f64>().is_ok() => format!("{number}Meg"),
+            _ => word.replace('µ', "u"),
+        })
+        .collect();
+    words.join(" ")
+}
+
 /// The diode type a field box holds, read back from its drop.
 fn diode_kind_of(text: &str) -> Option<DiodeKind> {
     parse_si(text).and_then(|p| DiodeKind::from_drop(p.value))
@@ -655,6 +758,30 @@ fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::
     .spacing(6)
     .align_y(Alignment::Center)
     .into()
+}
+
+/// A switch between the two entries of `OUTPUTS`.
+fn output_switch<'a, C: Circuit>(
+    label: &'static str,
+    selected: C::Output,
+) -> Element<'a, CalcMsg<C::Output>> {
+    toggler(C::OUTPUTS.get(1) == Some(&selected))
+        .label(label)
+        .text_size(13)
+        .on_toggle(|on| CalcMsg::Output(C::OUTPUTS[usize::from(on)]))
+        .into()
+}
+
+/// A switch between the two entries of `OUTPUTS`.
+fn output_switch<'a, C: Circuit>(
+    label: &'static str,
+    selected: C::Output,
+) -> Element<'a, CalcMsg<C::Output>> {
+    toggler(C::OUTPUTS.get(1) == Some(&selected))
+        .label(label)
+        .text_size(13)
+        .on_toggle(|on| CalcMsg::Output(C::OUTPUTS[usize::from(on)]))
+        .into()
 }
 
 fn choice_picker<'a, O: Copy + PartialEq + 'static>(
@@ -735,8 +862,8 @@ pub fn view<'a, C: Circuit>(
     }
     let source = state.source_text();
     values.push(("source", source.as_str()));
-    let timing = state.timing_values();
-    values.extend(timing.iter().map(|(key, value)| (*key, value.as_str())));
+    let derived = state.derived_values();
+    values.extend(derived.iter().map(|(key, value)| (*key, value.as_str())));
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
     let schematic = schematic_view(drawing, theme, &values);
@@ -750,7 +877,9 @@ pub fn view<'a, C: Circuit>(
             inputs = inputs.push(text(spec.group).size(17));
             if group.is_empty() {
                 let pickers = C::pickers(state.output);
-                if pickers.is_empty() && C::OUTPUTS.len() > 1 {
+                if let Some(label) = C::SWITCH_LABEL {
+                    inputs = inputs.push(output_switch::<C>(label, state.output));
+                } else if pickers.is_empty() && C::OUTPUTS.len() > 1 {
                     inputs = inputs.push(output_picker::<C>(state.output));
                 }
                 for picker in pickers {
@@ -761,6 +890,9 @@ pub fn view<'a, C: Circuit>(
                 }
             }
             group = spec.group;
+        }
+        if !C::shows_field(state.output, spec.key) {
+            continue;
         }
         let on_change = move |v: String| CalcMsg::Field(i, v);
         inputs = inputs.push(match spec.kind {
@@ -816,6 +948,7 @@ pub fn view<'a, C: Circuit>(
         text("QSPICE").size(13),
         row![ac_sweep, run("Waveform", Analysis::Transient), roll].spacing(8),
         text(status).size(12).style(text::secondary),
+        text(sim.source).size(12).style(text::secondary),
     ]
     .spacing(6);
 
@@ -838,9 +971,18 @@ pub fn view<'a, C: Circuit>(
 mod tests {
     use super::*;
     use crate::pages::{
-        bjt_page::BjtPage, caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage,
-        lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
-        transformer_page::TransformerPage, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
+        bjt_page::{BjtPage, Timing},
+        caps_page::CapsPage,
+        coupled_page::CoupledPage,
+        inds_page::IndsPage,
+        lcr_page::LcrPage,
+        rc_page::RcPage,
+        rl_page::RlPage,
+        supply_page::SupplyPage,
+        transformer_page::TransformerPage,
+        xc_page::XcPage,
+        xl_page::XlPage,
+        xlcr_page::XlcrPage,
     };
 
     fn healthy<C: Circuit>() {
@@ -891,7 +1033,7 @@ mod tests {
                         name == "voltage_kind"
                             || name == "diode_type"
                             || name == "source"
-                            || C::timing_values(None).iter().any(|(k, _)| *k == name)
+                            || C::derived_values(&|_| None).iter().any(|(k, _)| *k == name)
                             || in_use.contains(name.as_str()),
                         "{file} uses {{{name}}}, which the page does not supply \
                          for {output} with {parts} parts"
@@ -911,6 +1053,94 @@ mod tests {
         }
         // And every file that is loaded is the drawing of something.
         assert_eq!(s.schematics.len(), CalcState::<C>::drawings().len());
+    }
+
+    #[test]
+    fn frequency_duty_and_on_off_times_stay_in_step() {
+        let mut s = CalcState::<BjtPage>::new();
+        let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
+        let mut edit = |key: &str, text: &str| {
+            s.update(CalcMsg::Field(at(key), text.into()));
+            ["frequency", "duty", "on_time", "off_time"].map(|k| s.number(k).unwrap())
+        };
+        let close = |got: [f64; 4], want: [f64; 4]| {
+            let ok = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-3 * w);
+            assert!(ok, "{got:?} is not {want:?}");
+        };
+        close(edit("duty", "25"), [1000.0, 25.0, 250e-6, 750e-6]);
+        close(edit("frequency", "2k"), [2000.0, 25.0, 125e-6, 375e-6]);
+        close(edit("on_time", "625u"), [1000.0, 62.5, 625e-6, 375e-6]);
+        close(edit("off_time", "1.875m"), [400.0, 25.0, 625e-6, 1.875e-3]);
+        // A duty cycle of 100 % is not a square wave: the times stay and the page says so.
+        close(edit("duty", "100"), [400.0, 100.0, 625e-6, 1.875e-3]);
+        assert!(s.error.is_some());
+    }
+
+    #[test]
+    fn switching_between_the_two_timing_entries_converts_each_way() {
+        let mut s = CalcState::<BjtPage>::new();
+        let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
+        let values = |s: &CalcState<BjtPage>| {
+            ["frequency", "duty", "on_time", "off_time"].map(|k| s.number(k).unwrap())
+        };
+        let close = |got: [f64; 4], want: [f64; 4]| {
+            let ok = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-3 * w);
+            assert!(ok, "{got:?} is not {want:?}");
+        };
+        s.update(CalcMsg::Output(Timing::OnOff));
+        close(values(&s), [1000.0, 50.0, 500e-6, 500e-6]);
+        s.update(CalcMsg::Field(at("on_time"), "300u".into()));
+        s.update(CalcMsg::Field(at("off_time"), "100u".into()));
+        s.update(CalcMsg::Output(Timing::FrequencyDuty));
+        close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
+        // A box left unusable is worked out again, not left to fail out of sight.
+        s.update(CalcMsg::Field(at("duty"), "100".into()));
+        s.update(CalcMsg::Output(Timing::OnOff));
+        close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
+        assert!(s.error.is_none(), "{:?}", s.error);
+        s.update(CalcMsg::Field(at("on_time"), "".into()));
+        s.update(CalcMsg::Output(Timing::FrequencyDuty));
+        close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
+        assert!(s.error.is_none(), "{:?}", s.error);
+    }
+
+    #[test]
+    fn rolled_values_are_spelled_for_qspice() {
+        assert_eq!(qspice_text("1M"), "1Meg");
+        assert_eq!(qspice_text("SIN 0 1.4 2.5M"), "SIN 0 1.4 2.5Meg");
+        assert_eq!(qspice_text("4.7µ"), "4.7u");
+        assert_eq!(qspice_text("10m"), "10m");
+    }
+
+    #[test]
+    fn the_drawing_is_netlisted_only_when_it_shows_the_whole_circuit() {
+        let text = |job: SimJob| {
+            job.drawing
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+        };
+        let mut rc = CalcState::<RcPage>::new();
+        rc.update(CalcMsg::Field(2, "1M".into()));
+        let sweep = text(rc.sim_job(Analysis::Ac).unwrap()).unwrap();
+        assert!(
+            sweep.contains("\"AC =1\"") && sweep.contains("\"1Meg\""),
+            "{sweep}"
+        );
+        let wave = text(rc.sim_job(Analysis::Transient).unwrap()).unwrap();
+        assert!(wave.contains("SIN 0 1.414214 1k"), "{wave}");
+
+        assert!(text(
+            CalcState::<BjtPage>::new()
+                .sim_job(Analysis::Transient)
+                .unwrap()
+        )
+        .is_ok());
+        for gap in [
+            CalcState::<RlPage>::new().sim_job(Analysis::Ac),
+            CalcState::<SupplyPage>::new().sim_job(Analysis::Transient),
+            CalcState::<LcrPage>::new().sim_job(Analysis::Ac),
+        ] {
+            assert!(gap.unwrap().drawing.is_err());
+        }
     }
 
     #[test]

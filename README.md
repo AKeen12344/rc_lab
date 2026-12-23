@@ -75,7 +75,8 @@ src/
                   and theme; one implementation, used by the app and by schematic_tool
   qsch/           QSpice `.qsch`/`.qsym` reader and renderer (parse, scene, SVG/PNG
                   export, embedded font, iced viewer)
-  netlist.rs      SPICE netlists built from the calculator values
+  netlist.rs      SPICE netlists built from the calculator values (analysis lines, and the
+                  whole circuit where no drawing can be used)
   simulator/      QSPICE link: protocol session, and the Windows message window
   qspice.rs       Detects a local QSPICE install
   ui.rs           Widgets shared by every page
@@ -135,7 +136,9 @@ The worksheets use two to four inductors and ask the same questions as the capac
 
 ## QSPICE integration
 
-Each calculator page (RC, RL, LCR, AC+DC) has a **QSPICE** box with two buttons, **AC sweep** and **Waveform**. They build a SPICE netlist from the values currently typed on the page and run it in QSPICE, with QSPICE's own waveform viewer opening beside the app.
+Each calculator page (RC, RL, LCR, AC+DC) has a **QSPICE** box with two buttons, **AC sweep** and **Waveform**. They run the values currently typed on the page in QSPICE, with QSPICE's own waveform viewer opening beside the app.
+
+Where the page's drawing shows the whole circuit, QSPICE makes the netlist from it: the app fills in the drawing and runs `QUX.exe -Netlist`, then adds its own analysis and plot lines. That covers the RC filters, the transistor switch, and the RL low-pass with 0 Ω winding resistance. Other circuits, or a failed netlisting, use the netlist in `netlist.rs`. A line under the buttons says which was used.
 
 * **AC sweep**: the Bode response over the span the plot shows, with the source set to the entered voltage (RMS).
 * **Waveform**: ten cycles of the entered frequency, as a sine of the entered voltage, so the viewer shows the circuit in the time domain.
