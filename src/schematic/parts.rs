@@ -23,18 +23,30 @@ pub enum Kind {
     Diode,
     BipolarTransistor,
     Subcircuit,
-    /// The `×`-device transformer, the one kind whose designator is not a letter.
+    /// The `×`-device transformer, one kind whose designator is not a letter.
     Transformer,
+    /// The arbitrary behavioral source, whose value is a `V=`, `I=` or `R=` expression.
+    BehavioralSource,
+    /// The dependent sources: E senses a voltage and sources a voltage, F senses a
+    /// current and sources a current, G senses a voltage and sources a current, and H
+    /// senses a current and sources a voltage.
+    VoltageDependentVoltageSource,
+    CurrentDependentCurrentSource,
+    VoltageDependentCurrentSource,
+    CurrentDependentVoltageSource,
+    /// The `€`-device, a 12-bit DAC whose designator is the euro sign.
+    Dac,
     /// Any designator that is not the kind letter followed by digits (`RL`, `Vout`).
     Other,
 }
 
 /// The element kind of `name`, from the documented `Xnnn` designator syntax: the kind
 /// letter in either case, followed by digits. A designator of any other shape — a load
-/// called `RL`, a net called `Vout` — is [`Kind::Other`]. `value_for`'s defaults
-/// deliberately key on the exact first-of-kind designators (`R1`, `C1`, `L1`, `V1`)
-/// rather than on this classification, so a network with several parts of one kind is
-/// never filled with a single value.
+/// called `RL`, a net called `Vout` — is [`Kind::Other`]. The `×` and `€` designators
+/// are the kinds that are not letters. `value_for`'s defaults deliberately key on the
+/// exact first-of-kind designators (`R1`, `C1`, `L1`, `V1`) rather than on this
+/// classification, so a network with several parts of one kind is never filled with a
+/// single value.
 pub fn kind_of(name: &str) -> Kind {
     let mut chars = name.chars();
     let Some(first) = chars.next() else {
@@ -49,7 +61,13 @@ pub fn kind_of(name: &str) -> Kind {
         'D' | 'd' => Kind::Diode,
         'Q' | 'q' => Kind::BipolarTransistor,
         'X' | 'x' => Kind::Subcircuit,
+        'B' | 'b' => Kind::BehavioralSource,
+        'E' | 'e' => Kind::VoltageDependentVoltageSource,
+        'F' | 'f' => Kind::CurrentDependentCurrentSource,
+        'G' | 'g' => Kind::VoltageDependentCurrentSource,
+        'H' | 'h' => Kind::CurrentDependentVoltageSource,
         '×' => Kind::Transformer,
+        '€' => Kind::Dac,
         _ => return Kind::Other,
     };
     let rest = chars.as_str();
@@ -242,6 +260,12 @@ mod tests {
         assert_eq!(kind_of("Q1"), Kind::BipolarTransistor);
         assert_eq!(kind_of("X1"), Kind::Subcircuit);
         assert_eq!(kind_of("×1"), Kind::Transformer);
+        assert_eq!(kind_of("B1"), Kind::BehavioralSource);
+        assert_eq!(kind_of("E1"), Kind::VoltageDependentVoltageSource);
+        assert_eq!(kind_of("F1"), Kind::CurrentDependentCurrentSource);
+        assert_eq!(kind_of("G1"), Kind::VoltageDependentCurrentSource);
+        assert_eq!(kind_of("H1"), Kind::CurrentDependentVoltageSource);
+        assert_eq!(kind_of("€1"), Kind::Dac);
         // QSpice designators are case-insensitive.
         assert_eq!(kind_of("r1"), Kind::Resistor);
         // Anything that is not the kind letter followed by digits is not of that kind.
@@ -287,5 +311,27 @@ mod tests {
         assert_eq!(value_for("D1", &named), Some("1N4148"));
         assert_eq!(value_for("Q1", &named), Some("NPN"));
         assert_eq!(value_for("X1", &named), Some("OPAMP"));
+    }
+
+    #[test]
+    fn dependent_and_behavioral_kinds_take_no_quantity_default() {
+        // The docs give the dependent sources a gain or a sense-device name and gain,
+        // the behavioral source an expression, and the DAC instance parameters, so none
+        // of them takes a quantity default from the page's values. The current source
+        // likewise gets no default: only V1 takes the source value.
+        let values = [
+            ("resistance", "1k"),
+            ("capacitance", "1u"),
+            ("inductance", "10m"),
+            ("source", "SIN 0 1 1k"),
+            ("current", "1a"),
+        ];
+        for name in ["B1", "E1", "F1", "G1", "H1", "I1", "€1"] {
+            assert_eq!(value_for(name, &values), None, "{name}");
+        }
+        // An explicit value under the part's own name fills any kind.
+        let named = [("E1", "2"), ("B1", "V=2*v(1)")];
+        assert_eq!(value_for("E1", &named), Some("2"));
+        assert_eq!(value_for("B1", &named), Some("V=2*v(1)"));
     }
 }
