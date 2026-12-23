@@ -22,7 +22,7 @@ use crate::schematic::{parts, Schematic};
 use crate::simulator::netlister::SimJob;
 use crate::ui::{
     diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
-    voltage_row, wave_panel, ERROR_RED, LABEL_WIDTH,
+    voltage_row, wave_panel, SchematicCache, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
     widget::{button, column, container, pick_list, row, text, toggler, Column},
@@ -365,6 +365,8 @@ pub struct CalcState<C: Circuit> {
     schematics: HashMap<&'static str, Result<Schematic, String>>,
     /// Shown if a drawing is somehow not in `schematics`.
     missing: Result<Schematic, String>,
+    /// Caches the rendered drawing handle between frames.
+    schematic_cache: SchematicCache,
 }
 
 impl<C: Circuit> CalcState<C> {
@@ -386,6 +388,7 @@ impl<C: Circuit> CalcState<C> {
                 .collect(),
             schematics: HashMap::new(),
             missing: Err("There is no drawing for this circuit.".into()),
+            schematic_cache: SchematicCache::new(),
         };
         s.refresh();
         s
@@ -916,7 +919,7 @@ pub fn view<'a, C: Circuit>(
     }
     let file = C::schematic_for(state.output, state.parts_now());
     let drawing = state.schematics.get(file).unwrap_or(&state.missing);
-    let schematic = schematic_view(drawing, theme, &values);
+    let schematic = schematic_view(&state.schematic_cache, drawing, theme, &values);
 
     // Inputs
     let mut inputs: Column<'a, CalcMsg<C::Output>> = column![].spacing(8).width(Fill);

@@ -13,7 +13,7 @@ use crate::practice::quiz::{
 use crate::practice::{Rng, Verdict};
 use crate::registry::WorksheetId;
 use crate::schematic::Schematic;
-use crate::ui::{page_shell, schematic_view, side_panel, ERROR_RED, LABEL_WIDTH};
+use crate::ui::{page_shell, schematic_view, side_panel, SchematicCache, ERROR_RED, LABEL_WIDTH};
 use iced::{
     widget::{button, checkbox, column, container, row, scrollable, text, text_input, Space},
     Alignment, Border, Color, Element, Fill, Length, Theme,
@@ -85,6 +85,8 @@ pub struct State {
     rng: Rng,
     /// Loaded once per drawing file, however many questions use it.
     schematics: HashMap<&'static str, Result<Schematic, String>>,
+    /// Caches the rendered drawing handle between frames.
+    schematic_cache: SchematicCache,
 }
 
 impl Default for State {
@@ -106,6 +108,7 @@ impl State {
             now: Instant::now(),
             rng: Rng::from_clock(),
             schematics: HashMap::new(),
+            schematic_cache: SchematicCache::new(),
         }
     }
 
@@ -376,7 +379,7 @@ fn drawing<'a>(state: &'a State, item: &'a Item, theme: &Theme) -> Element<'a, M
         .map(|(k, v)| (*k, v.as_str()))
         .collect();
     let schematic = match state.schematics.get(item.sheet.drawing.file) {
-        Some(s) => schematic_view(s, theme, &values),
+        Some(s) => schematic_view(&state.schematic_cache, s, theme, &values),
         None => Space::new().into(),
     };
     container(schematic)

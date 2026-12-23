@@ -6,7 +6,7 @@
 //! question. What to ask, and the right answers, live in `practice/`.
 use crate::practice::{Body, Generator, GridRow, Rng, Verdict, Worksheet};
 use crate::schematic::Schematic;
-use crate::ui::{page_shell, schematic_view, side_panel, ERROR_RED, LABEL_WIDTH};
+use crate::ui::{page_shell, schematic_view, side_panel, SchematicCache, ERROR_RED, LABEL_WIDTH};
 use iced::{
     widget::{button, column, container, row, text, text_input, Space, TextInput},
     Alignment, Color, Element, Fill, Length, Theme,
@@ -38,6 +38,8 @@ pub struct State {
     unlocked: usize,
     /// Loaded once per drawing file, however many problems use it.
     schematics: HashMap<&'static str, Result<Schematic, String>>,
+    /// Caches the rendered drawing handle between frames.
+    schematic_cache: SchematicCache,
 }
 
 impl State {
@@ -64,6 +66,7 @@ impl State {
             verdicts: Vec::new(),
             unlocked: 1,
             schematics: HashMap::new(),
+            schematic_cache: SchematicCache::new(),
         };
         state.prepare();
         state
@@ -337,7 +340,7 @@ pub fn view_with<'a, M: Clone + 'a>(
         .map(|(k, v)| (*k, v.as_str()))
         .collect();
     let schematic = match state.schematics.get(sheet.drawing.file) {
-        Some(s) => schematic_view(s, theme, &values),
+        Some(s) => schematic_view(&state.schematic_cache, s, theme, &values),
         None => Space::new().into(),
     };
     let main = container(schematic).padding(12).width(Fill).height(Fill);

@@ -1,6 +1,8 @@
 //! Widgets and layout pieces shared by every page. Nothing in here knows about a particular
 //! circuit and nothing about the application's own `M` type: every widget is generic
 //! over the message `M` its caller wants back.
+use std::cell::RefCell;
+
 use crate::model::supply::DiodeKind;
 use crate::model::units::VoltageKind;
 use crate::plot::{BodePlot, Model, PlanePlot, PlotEvent, PlotView, Wave, WavePlot};
@@ -277,21 +279,136 @@ pub fn push_vout_lines<'a, M: 'a>(
         )
 }
 
+/// How many rendered schematic handles the cache keeps. Typing produces a new value per
+/// edit and the quiz results browse one question at a time, so a few entries cover both
+/// without growing without bound.
+const SCHEMATIC_CACHE_ENTRIES: usize = 8;
+
+/// One cached render: the theme and values it was made from, and the handle.
+type CachedSchematic = (Theme, Vec<(String, String)>, svg::Handle);
+
+/// Caches rendered schematic SVG handles, so an unchanged page does not rebuild the
+/// scene and re-serialize the drawing on every frame.
+///
+/// A handle's id is a hash of its bytes, so while the theme and values are unchanged
+/// iced's own cache skips re-rasterizing the picture as well.
+#[derive(Default)]
+pub struct SchematicCache {
+    entries: RefCell<Vec<CachedSchematic>>,
+}
+
+impl SchematicCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The handle of `schematic` filled with `values` under `theme`, reusing the previous
+    /// render while the theme and values are unchanged.
+    pub fn handle(
+        &self,
+        schematic: &Schematic,
+        theme: &Theme,
+        values: &[(&str, &str)],
+    ) -> svg::Handle {
+        let mut entries = self.entries.borrow_mut();
+        if let Some((_, _, handle)) = entries
+            .iter()
+            .find(|(t, v, _)| t == theme && same_values(v, values))
+        {
+            return handle.clone();
+        }
+        let handle = svg::Handle::from_memory(schematic.render(theme, values).into_bytes());
+        entries.insert(0, (theme.clone(), owned_values(values), handle.clone()));
+        entries.truncate(SCHEMATIC_CACHE_ENTRIES);
+        handle
+    }
+}
+
+/// Whether a stored value list is exactly the given one.
+fn same_values(stored: &[(String, String)], values: &[(&str, &str)]) -> bool {
+    stored.len() == values.len()
+        && stored
+            .iter()
+            .zip(values)
+            .all(|((sk, sv), (k, v))| sk.as_str() == *k && sv.as_str() == *v)
+}
+
+fn owned_values(values: &[(&str, &str)]) -> Vec<(String, String)> {
+    values
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
+/// The schematic panel, with the rendered handle cached so an unchanged page does no
+/// drawing work per frame. Shows the error text when the drawing cannot be loaded.
 pub fn schematic_view<'a, M: 'a>(
+    cache: &SchematicCache,
     s: &'a Result<Schematic, String>,
     theme: &Theme,
     values: &[(&str, &str)],
 ) -> Element<'a, M> {
     match s {
-        Err(e) => container(text(e.as_str()).size(12).color(ERROR_RED))
-            .padding(12)
-            .into(),
-        Ok(s) => {
-            let doc = s.render(theme, values);
-            container(svg(svg::Handle::from_memory(doc.into_bytes())).width(Fill))
-                .padding(12)
-                .width(Fill)
-                .into()
+        Err(e) => schematic_error(e),
+        Ok(s) => schematic_handle(cache.handle(s, theme, values)),
+    }
+}
+
+/// The panel shown when a drawing cannot be loaded.
+pub fn schematic_error<'a, M: 'a>(e: &'a str) -> Element<'a, M> {
+    container(text(e).size(12).color(ERROR_RED))
+        .padding(12)
+        .into()
+}
+
+/// The schematic panel from an already-rendered SVG handle.
+pub fn schematic_handle<'a, M: 'a>(handle: svg::Handle) -> Element<'a, M> {
+    container(svg(handle).width(Fill))
+        .padding(12)
+        .width(Fill)
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loading() -> Schematic {
+        Schematic::load("rc_lowpass.qsch").unwrap()
+    }
+
+    #[test]
+    fn the_handle_is_reused_while_the_theme_and_values_are_unchanged() {
+        let cache = SchematicCache::new();
+        let schematic = loading();
+        let values = [("r", "1k")];
+        let first = cache.handle(&schematic, &Theme::Dark, &values);
+        let second = cache.handle(&schematic, &Theme::Dark, &values);
+        assert!(
+            std::ptr::eq(first.data(), second.data()),
+            "the cached handle is reused instead of re-rendered"
+        );
+    }
+
+    #[test]
+    fn changed_values_or_theme_render_a_fresh_handle() {
+        let cache = SchematicCache::new();
+        let schematic = loading();
+        let first = cache.handle(&schematic, &Theme::Dark, &[("r", "1k")]);
+        let new_values = cache.handle(&schematic, &Theme::Dark, &[("r", "2k")]);
+        assert!(!std::ptr::eq(first.data(), new_values.data()));
+        let new_theme = cache.handle(&schematic, &Theme::Light, &[("r", "2k")]);
+        assert!(!std::ptr::eq(new_values.data(), new_theme.data()));
+    }
+
+    #[test]
+    fn the_cache_keeps_a_bounded_number_of_entries() {
+        let cache = SchematicCache::new();
+        let schematic = loading();
+        for i in 1..20 {
+            let value = format!("{i}k");
+            let _ = cache.handle(&schematic, &Theme::Dark, &[("r", value.as_str())]);
         }
+        assert!(cache.entries.borrow().len() <= SCHEMATIC_CACHE_ENTRIES);
     }
 }
