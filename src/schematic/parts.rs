@@ -31,6 +31,9 @@ pub enum Kind {
     Mosfet,
     /// The `O`-device lossy transmission line, whose value is an LTRA model name.
     LossyTransmissionLine,
+    /// The `T`-device lossless transmission line, whose value is a `Zo=`/`Td=` parameter
+    /// list.
+    LosslessTransmissionLine,
     Subcircuit,
     /// The `×`-device transformer.
     Transformer,
@@ -53,13 +56,16 @@ pub enum Kind {
     GmBlock,
     /// The `Ø`-device, a link to a module defined in a .DLL, whose value names the module.
     DllModule,
+    /// The `£`-device (sterling), 64-pin mostly digital blocks whose value is a TYPE name
+    /// such as `MULTIPLEXER` or `3STATE`.
+    DigitalBlock,
     /// Any designator that is not the kind letter followed by digits (`RL`, `Vout`).
     Other,
 }
 
 /// The element kind of `name`, from the documented `Xnnn` designator syntax: the kind
 /// letter in either case, followed by digits. A designator of any other shape — a load
-/// called `RL`, a net called `Vout` — is [`Kind::Other`]. The `×`, `€`, `¥`, `Ã` and `Ø`
+/// called `RL`, a net called `Vout` — is [`Kind::Other`]. The `×`, `€`, `£`, `¥`, `Ã` and `Ø`
 /// designators are the kinds that are not letters. `value_for`'s defaults deliberately key on the
 /// exact first-of-kind designators (`R1`, `C1`, `L1`, `V1`) rather than on this
 /// classification, so a network with several parts of one kind is never filled with a
@@ -81,6 +87,7 @@ pub fn kind_of(name: &str) -> Kind {
         'J' | 'j' => Kind::Jfet,
         'M' | 'm' => Kind::Mosfet,
         'O' | 'o' => Kind::LossyTransmissionLine,
+        'T' | 't' => Kind::LosslessTransmissionLine,
         'X' | 'x' => Kind::Subcircuit,
         'B' | 'b' => Kind::BehavioralSource,
         'E' | 'e' => Kind::VoltageDependentVoltageSource,
@@ -92,6 +99,7 @@ pub fn kind_of(name: &str) -> Kind {
         '¥' => Kind::FunctionalBlock,
         'Ã' | 'ã' => Kind::GmBlock,
         'Ø' | 'ø' => Kind::DllModule,
+        '£' => Kind::DigitalBlock,
         _ => return Kind::Other,
     };
     let rest = chars.as_str();
@@ -285,6 +293,7 @@ mod tests {
         assert_eq!(kind_of("J1"), Kind::Jfet);
         assert_eq!(kind_of("M1"), Kind::Mosfet);
         assert_eq!(kind_of("O1"), Kind::LossyTransmissionLine);
+        assert_eq!(kind_of("T1"), Kind::LosslessTransmissionLine);
         assert_eq!(kind_of("K1"), Kind::MutualInductance);
         assert_eq!(kind_of("X1"), Kind::Subcircuit);
         assert_eq!(kind_of("×1"), Kind::Transformer);
@@ -297,17 +306,13 @@ mod tests {
         assert_eq!(kind_of("¥1"), Kind::FunctionalBlock);
         assert_eq!(kind_of("Ã1"), Kind::GmBlock);
         assert_eq!(kind_of("Ø1"), Kind::DllModule);
+        assert_eq!(kind_of("£1"), Kind::DigitalBlock);
         // QSpice designators are case-insensitive.
         assert_eq!(kind_of("r1"), Kind::Resistor);
         assert_eq!(kind_of("ã1"), Kind::GmBlock);
         assert_eq!(kind_of("ø1"), Kind::DllModule);
         // Anything that is not the kind letter followed by digits is not of that kind.
         for name in ["RL", "RB", "R", "Vout", "VCC", "N01", ""] {
-            assert_eq!(kind_of(name), Kind::Other, "{name}");
-        }
-        // The `T`-device (lossless transmission line) and the `£`-device (sterling) have
-        // their own doc pages and are not classified yet.
-        for name in ["T1", "£1"] {
             assert_eq!(kind_of(name), Kind::Other, "{name}");
         }
     }
@@ -365,9 +370,10 @@ mod tests {
     fn dependent_and_behavioral_kinds_take_no_quantity_default() {
         // The docs give the dependent sources a gain or a sense-device name and gain,
         // the behavioral source an expression, the K-device a coupling coefficient, the
-        // ¥ and Ã blocks and the DAC their TYPE instance parameters, and the Ø-device a
-        // module name, so none of them takes a quantity default from the page's values.
-        // The current source likewise gets no default: only V1 takes the source value.
+        // T-device a Zo=/Td= parameter list, the ¥, Ã and £ blocks and the DAC their TYPE
+        // instance parameters, and the Ø-device a module name, so none of them takes a
+        // quantity default from the page's values. The current source likewise gets no
+        // default: only V1 takes the source value.
         let values = [
             ("resistance", "1k"),
             ("capacitance", "1u"),
@@ -376,7 +382,7 @@ mod tests {
             ("current", "1a"),
         ];
         for name in [
-            "B1", "E1", "F1", "G1", "H1", "I1", "K1", "€1", "¥1", "Ã1", "Ø1",
+            "B1", "E1", "F1", "G1", "H1", "I1", "K1", "T1", "€1", "¥1", "Ã1", "Ø1", "£1",
         ] {
             assert_eq!(value_for(name, &values), None, "{name}");
         }
