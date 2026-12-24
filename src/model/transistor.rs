@@ -61,8 +61,10 @@ pub fn short(x: f64) -> String {
 #[derive(Debug, Clone, Copy)]
 pub struct SwitchInput {
     pub supply_v: f64,
-    /// The drive's high level; its low level is 0 V.
+    /// The drive's high level.
     pub drive_v: f64,
+    /// The drive's low level.
+    pub drive_low_v: f64,
     pub load_ohm: f64,
     pub base_ohm: f64,
     pub beta: f64,
@@ -73,6 +75,7 @@ impl Default for SwitchInput {
         Self {
             supply_v: 12.0,
             drive_v: 5.0,
+            drive_low_v: 0.0,
             load_ohm: 120.0,
             base_ohm: 1000.0,
             beta: 100.0,

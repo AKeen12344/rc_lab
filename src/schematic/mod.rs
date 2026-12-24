@@ -8,13 +8,18 @@
 //! A part QSPICE has not been given a value for is filled by its name (see [`parts`]).
 //! Text in a drawing may also hold `{placeholders}`. [`Schematic::placeholders`] lists what a
 //! drawing asks for, and [`Schematic::render`] fills them in from the page's current
-//! values before the scene is built, so labels follow the typed numbers.
+//! values before the scene is built, so labels follow the typed numbers. Labels whose
+//! boxes would overlap are nudged apart when the scene is built (see [`arrange`]); the
+//! drawing on disk keeps QSPICE's own coordinates. The app's viewport instead shows the
+//! static schematic: [`Schematic::viewport_render`] hides those input-driven labels, while
+//! `roll` still fills them into a file QSpice can open.
 
+pub mod arrange;
 pub mod parts;
 
 use iced::Theme;
 use include_dir::{include_dir, Dir};
-use qs_viewer::model::{Document, Root, Text};
+use qs_viewer::model::{Document, Root, Symbol, Text};
 use qs_viewer::theme::Rgba;
 use qs_viewer::{svg, Scene, Theme as QschTheme};
 use std::collections::BTreeSet;
@@ -63,7 +68,28 @@ impl Schematic {
         for w in &doc.warnings {
             eprintln!("{}: {w}", self.name);
         }
-        Scene::build(&doc, &qsch_theme(theme))
+        let mut scene = Scene::build(&doc, &qsch_theme(theme));
+        arrange::arrange_labels(&mut scene);
+        scene
+    }
+
+    /// The drawing as the app's viewport shows it: the static schematic, with every label
+    /// that takes its text from user input hidden. Colors from the theme.
+    pub fn viewport_render(&self, theme: &Theme) -> String {
+        svg::to_svg(&self.viewport_scene(theme), &Default::default())
+    }
+
+    /// The backend-neutral scene for the viewport: the static schematic without the labels
+    /// that update themselves from user input, with any remaining overlaps nudged apart.
+    pub fn viewport_scene(&self, theme: &Theme) -> Scene {
+        let mut doc = self.doc.clone();
+        hide_dynamic(&mut doc);
+        for w in &doc.warnings {
+            eprintln!("{}: {w}", self.name);
+        }
+        let mut scene = Scene::build(&doc, &qsch_theme(theme));
+        arrange::arrange_labels(&mut scene);
+        scene
     }
 }
 
@@ -193,6 +219,46 @@ fn scan_placeholders(text: &str, found: &mut BTreeSet<String>) {
             found.insert(name.to_string());
         }
         rest = &after[close + 1..];
+    }
+}
+
+/// Whether a text takes its content from user input: it holds a `{placeholder}`.
+fn has_placeholder(text: &str) -> bool {
+    let mut found = BTreeSet::new();
+    scan_placeholders(text, &mut found);
+    !found.is_empty()
+}
+
+/// Hides the labels that update themselves from user input, on the cloned document the
+/// viewport renders: every `{placeholder}` text and every part's stand-in value. The
+/// parsed document and the `.qsch` bytes are not modified, and `roll` still fills them.
+fn hide_dynamic(doc: &mut Document) {
+    match &mut doc.root {
+        Root::Schematic(s) => {
+            // Schematic-level texts always render, so drop the dynamic ones outright.
+            s.texts.retain(|t| !has_placeholder(&t.text));
+            for c in &mut s.components {
+                hide_dynamic_symbol(&mut c.symbol);
+            }
+        }
+        Root::Symbol(s) => {
+            for t in &mut s.texts {
+                if has_placeholder(&t.text) {
+                    t.flags |= 2;
+                }
+            }
+        }
+    }
+}
+
+/// Hides a placed symbol's input-driven labels: its stand-in value (the second text) and
+/// any text holding a `{placeholder}`. Symbol texts honor the hidden flag when the scene
+/// is built; the name text and plain annotations stay.
+fn hide_dynamic_symbol(symbol: &mut Symbol) {
+    for (i, t) in symbol.texts.iter_mut().enumerate() {
+        if has_placeholder(&t.text) || (i == 1 && parts::is_stand_in(&t.text)) {
+            t.flags |= 2;
+        }
     }
 }
 
@@ -403,5 +469,85 @@ mod tests {
             let report = s.render(&Theme::Light, &[]);
             assert!(report.trim_end().ends_with("</svg>"), "{name}");
         }
+    }
+
+    fn text(value: &str) -> Text {
+        Text {
+            pos: IPt::new(0, 0),
+            size: 1.0,
+            align: 0,
+            flags: 0,
+            color: 0,
+            links: Links {
+                lookup: -1,
+                pin: -1,
+            },
+            text: value.to_owned(),
+        }
+    }
+
+    fn component(texts: &[&str]) -> Component {
+        Component {
+            pos: IPt::new(0, 0),
+            rotation: 0,
+            stuffing: 0,
+            symbol: Symbol {
+                texts: texts.iter().map(|t| text(t)).collect(),
+                ..Default::default()
+            },
+        }
+    }
+
+    #[test]
+    fn viewport_hides_input_driven_labels() {
+        let mut doc = Document {
+            root: Root::Schematic(ModelSchematic {
+                texts: vec![text("R = {resistance} Ω"), text("Static note")],
+                components: vec![
+                    component(&["R1", "<val>"]),
+                    component(&["V1", "SIN Vdc Vamp Freq"]),
+                    component(&["C1", "{capacitance}"]),
+                ],
+                ..Default::default()
+            }),
+            had_header: true,
+            warnings: Vec::new(),
+        };
+        hide_dynamic(&mut doc);
+        let Root::Schematic(s) = &doc.root else {
+            panic!("expected a schematic");
+        };
+        // The dynamic schematic-level text is gone; the plain annotation stays.
+        assert_eq!(s.texts.len(), 1);
+        assert_eq!(s.texts[0].text, "Static note");
+        // Symbol texts stay in place but the input-driven ones are hidden.
+        let hidden = |c: &Component, i: usize| c.symbol.texts[i].is_hidden();
+        assert!(!hidden(&s.components[0], 0), "the name R1 stays visible");
+        assert!(hidden(&s.components[0], 1), "the <val> stand-in is hidden");
+        assert!(hidden(&s.components[1], 1), "the source stand-in is hidden");
+        assert!(hidden(&s.components[2], 1), "the placeholder is hidden");
+        assert!(!hidden(&s.components[2], 0), "the name C1 stays visible");
+    }
+
+    #[test]
+    fn every_shipped_drawing_renders_a_static_viewport() {
+        let count_text = |scene: &Scene| {
+            scene
+                .prims
+                .iter()
+                .filter(|p| matches!(p, qs_viewer::scene::Prim::Text(_)))
+                .count()
+        };
+        let mut any_hidden = false;
+        for name in names() {
+            let s = Schematic::load(&name).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let report = s.viewport_render(&Theme::Light);
+            assert!(report.trim_end().ends_with("</svg>"), "{name}");
+            let filled = count_text(&s.scene(&Theme::Light, &[]));
+            let viewport = count_text(&s.viewport_scene(&Theme::Light));
+            assert!(viewport <= filled, "{name}");
+            any_hidden |= viewport < filled;
+        }
+        assert!(any_hidden, "some drawing has input-driven labels to hide");
     }
 }

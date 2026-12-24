@@ -70,7 +70,8 @@ pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
         "* Transistor switch".to_string(),
         format!("VCC VCC 0 {}", n(s.supply_v)),
         format!(
-            "VIN N01 0 PULSE(0 {} 0 {edge} {edge} {} {})",
+            "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
+            n(s.drive_low_v),
             n(s.drive_v),
             n(t.on_s),
             n(t.period_s)
@@ -440,6 +441,20 @@ mod tests {
         ] {
             assert!(deck.contains(part), "{part}: {deck}");
         }
+    }
+
+    #[test]
+    fn the_transistor_switch_deck_uses_the_drives_low_level() {
+        let timing = super::PwmTiming::square(1000.0);
+        let input = crate::model::transistor::SwitchInput {
+            drive_low_v: 1.0,
+            ..Default::default()
+        };
+        let deck = super::transistor_switch(&input, &timing);
+        assert!(
+            deck.contains(&format!("PULSE({} ", super::n(1.0))),
+            "{deck}"
+        );
     }
 
     use super::*;
