@@ -117,21 +117,16 @@ pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
         + "\n"
 }
 
-/// A capacitor charging or discharging through a resistor. The pulse starts at the
-/// capacitor's starting voltage, so the operating point charges it to that before the step.
+/// A capacitor charging or discharging through a resistor from a DC supply. `.ic` holds the
+/// capacitor at its starting voltage for the operating point and lets go at t = 0; without
+/// it, a DC source would start with the capacitor already settled.
 pub fn capacitor_charge(s: &ChargeInput, stop_s: f64) -> String {
-    let edge = n(stop_s / 10_000.0);
     [
         "* Capacitor charge".to_string(),
-        format!(
-            "V1 N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
-            n(s.start_v),
-            n(s.supply_v),
-            n(stop_s),
-            n(2.0 * stop_s)
-        ),
+        format!("V1 N01 0 {}", n(s.supply_v)),
         format!("R1 N01 Vout {}", n(s.resistance_ohm)),
         format!("C1 Vout 0 {}", n(s.capacitance_f)),
+        format!(".ic V(Vout)={}", n(s.start_v)),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
         format!(".tran {}", n(stop_s)),

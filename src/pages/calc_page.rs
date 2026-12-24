@@ -1259,6 +1259,20 @@ mod tests {
     }
 
     #[test]
+    fn the_charge_circuit_is_a_dc_source_with_an_initial_condition() {
+        use crate::pages::charge_page::ChargePage;
+        let job = CalcState::<ChargePage>::new()
+            .sim_job(Analysis::Transient)
+            .unwrap();
+        let drawing = String::from_utf8_lossy(&job.drawing.unwrap()).into_owned();
+        assert!(drawing.contains(".ic V(Vout)=0"), "{drawing}");
+        for deck in [&drawing, &job.builtin] {
+            assert!(!deck.contains("PULSE"), "{deck}");
+        }
+        assert!(job.builtin.contains("V1 N01 0 1.2e1\n"), "{}", job.builtin);
+    }
+
+    #[test]
     fn rolled_values_are_spelled_for_qspice() {
         assert_eq!(qspice_text("1M"), "1Meg");
         assert_eq!(qspice_text("SIN 0 1.4 2.5M"), "SIN 0 1.4 2.5Meg");

@@ -46,11 +46,7 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         "RC FILTER LAB / PRACTICE / CHARGE",
         ChargePage::subtitle(Fixed::Only),
         vec![
-            format!(
-                "V1 steps from {} to {} at t = 0",
-                si(s.start_v, "V"),
-                si(s.supply_v, "V")
-            ),
+            format!("V1 = {} DC, connected at t = 0", si(s.supply_v, "V")),
             format!("C1 starts at {}", si(s.start_v, "V")),
             format!("R1 = {}", si(s.resistance_ohm, "Ω")),
             format!("C1 = {}", si(s.capacitance_f, "F")),

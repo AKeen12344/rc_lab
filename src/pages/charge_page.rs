@@ -18,14 +18,10 @@ fn span_s(tau_s: f64, time_s: f64) -> f64 {
     (SETTLED_TAUS * tau_s).max(time_s)
 }
 
-/// The `{names}` the drawing's pulse and directives use. Micro is written `u`.
-pub fn drawing_timing(span_s: Option<f64>) -> [(&'static str, String); 3] {
-    let show = |s: Option<f64>| s.map_or_else(|| "?".into(), |s| short(s).replace('µ', "u"));
-    [
-        ("edge", show(span_s.map(|s| s / 10_000.0))),
-        ("stop", show(span_s)),
-        ("period", show(span_s.map(|s| 2.0 * s))),
-    ]
+/// The `.tran` length the drawing's directives use. Micro is written `u`.
+pub fn drawing_timing(span_s: Option<f64>) -> [(&'static str, String); 1] {
+    let stop = span_s.map_or_else(|| "?".into(), |s| short(s).replace('µ', "u"));
+    [("stop", stop)]
 }
 
 impl Circuit for ChargePage {
@@ -112,18 +108,14 @@ impl Circuit for ChargePage {
                 (t, s.voltage_at(t))
             })
             .collect();
-        let step = vec![
-            (0.0, s.start_v),
-            (0.0, s.supply_v),
-            (duration_s, s.supply_v),
-        ];
+        let supply = vec![(0.0, s.supply_v), (duration_s, s.supply_v)];
         Some(Wave {
             duration_s,
             traces: vec![
                 WaveTrace {
                     name: "V1",
                     role: TraceRole::Source,
-                    points: step,
+                    points: supply,
                 },
                 WaveTrace {
                     name: "VC",
