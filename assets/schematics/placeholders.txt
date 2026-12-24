@@ -12,6 +12,11 @@ rc_highpass.qsch
   text (370,-200) 1 109 | {capacitance}
   text (150,-150) 1 7 | {resistance}
   text (-190,-150) 1 11 | {source}
+cap_charge.qsch
+  text (-1000,-420) 1 7 | PULSE {v0} {vin} 0 {edge} {edge} {stop} {period}
+  text (-600,-1200) 1 7 | .plot V(N01) V(Vout)\n.tran {stop}
+  text (-420,200) 1 75 | {capacitance}
+  text (-300,50) 1 45 | {resistance}
 rc_lowpass.qsch
   text (-670,100) 1 75 | {capacitance}
   text (-300,50) 1 45 | {resistance}

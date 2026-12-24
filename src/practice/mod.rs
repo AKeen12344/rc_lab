@@ -8,6 +8,7 @@
 //! worksheet, so a new circuit only needs a new generator.
 pub mod bjt_problem;
 pub mod caps_problem;
+pub mod charge_problem;
 pub mod color_problem;
 pub mod coupled_problem;
 pub mod csv;
@@ -336,6 +337,14 @@ impl Question {
         Self::new(label, "Ω", Tolerance::Relative(0.003), answer)
     }
 
+    pub fn seconds(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "s", Tolerance::Relative(0.03), answer)
+    }
+
+    pub fn joules(label: &'static str, answer: f64) -> Self {
+        Self::new(label, "J", Tolerance::Relative(0.03), answer)
+    }
+
     pub fn percent(label: &'static str, answer: f64) -> Self {
         Self::new(label, "%", Tolerance::Absolute(0.01), answer)
     }
@@ -625,7 +634,7 @@ pub fn source_value(voltage_rms: f64, frequency: &str) -> String {
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 11] = [
+    pub const GENERATORS: [(&str, Generator); 12] = [
         ("rc", rc_problem::generate),
         ("rl", rl_problem::generate),
         ("lcr", lcr_problem::generate),
@@ -637,6 +646,7 @@ mod tests {
         ("xfmr", transformer_problem::generate),
         ("supply", supply_problem::generate),
         ("bjt", bjt_problem::generate),
+        ("charge", charge_problem::generate),
     ];
 
     fn sheets() -> Vec<(&'static str, Worksheet)> {
@@ -722,7 +732,8 @@ mod tests {
 
     #[test]
     fn drawings_have_a_frequency_in_range() {
-        for (name, ws) in sheets() {
+        // The capacitor charge circuit is a DC step: it has no frequency.
+        for (name, ws) in sheets().into_iter().filter(|(name, _)| *name != "charge") {
             let f = ws
                 .drawing
                 .values

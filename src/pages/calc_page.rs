@@ -161,13 +161,13 @@ impl Fields {
         self.parts
     }
 
+    /// The frequency to mark on the plot. A circuit with no frequency field (a DC step) gets
+    /// 1 Hz, which nothing it shows depends on.
     fn frequency(&self) -> f64 {
-        let i = self
-            .specs
+        self.specs
             .iter()
             .position(|s| s.kind == FieldKind::Frequency)
-            .expect("every circuit has a frequency field");
-        self.values[i]
+            .map_or(1.0, |i| self.values[i])
     }
 }
 
@@ -1067,7 +1067,7 @@ mod tests {
         let keys: std::collections::HashSet<_> = C::FIELDS.iter().map(|f| f.key).collect();
         assert_eq!(keys.len(), C::FIELDS.len());
         let count = |kind| C::FIELDS.iter().filter(|f| f.kind == kind).count();
-        assert_eq!(count(FieldKind::Frequency), 1);
+        assert!(count(FieldKind::Frequency) <= 1);
         // A DC circuit has plain fields for its voltages, so no RMS/peak choice.
         assert!(count(FieldKind::Voltage) <= 1);
         // The output always comes from OUTPUTS: the default, the pickers and the switch.
@@ -1367,6 +1367,7 @@ mod tests {
         healthy::<CapsPage>();
         healthy::<SupplyPage>();
         healthy::<BjtPage>();
+        healthy::<crate::pages::charge_page::ChargePage>();
         healthy::<IndsPage>();
         healthy::<TransformerPage>();
     }

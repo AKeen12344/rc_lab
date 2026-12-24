@@ -462,7 +462,8 @@ mod tests {
         answer_all_right(&mut q);
         let boxes = q.items[0].answers.len();
         // One wrong box: the question is not perfect, the rest still count.
-        q.items[0].answers[0] = "0.123456789".into();
+        // No answer is negative and this large; a small number could be a real time constant.
+        q.items[0].answers[0] = "-123456789".into();
         let s = q.score();
         assert_eq!(s.total, boxes);
         assert_eq!(s.correct, boxes - 1);

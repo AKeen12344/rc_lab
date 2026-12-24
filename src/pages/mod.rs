@@ -3,6 +3,7 @@
 pub mod bjt_page;
 pub mod calc_page;
 pub mod caps_page;
+pub mod charge_page;
 pub mod color_practice_page;
 pub mod colorcode_page;
 pub mod coupled_page;

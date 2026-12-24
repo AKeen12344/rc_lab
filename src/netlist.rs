@@ -4,6 +4,7 @@
 //! `Vout` the tap). The tests below solve each netlist as a small AC circuit and compare it with
 //! the calculator model, so a wrong topology fails here rather than in QSPICE.
 use crate::model::capnet::{CapTopology, CapacitorNetwork};
+use crate::model::charge::ChargeInput;
 use crate::model::coupled::CoupledInput;
 use crate::model::indnet::{IndTopology, InductorNetwork};
 use crate::model::lcr::{LcrInput, LcrOutput};
@@ -110,6 +111,30 @@ pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
         format!(".tran {}", n(5.0 * t.period_s)),
+        ".end".to_string(),
+    ]
+    .join("\n")
+        + "\n"
+}
+
+/// A capacitor charging or discharging through a resistor. The pulse starts at the
+/// capacitor's starting voltage, so the operating point charges it to that before the step.
+pub fn capacitor_charge(s: &ChargeInput, stop_s: f64) -> String {
+    let edge = n(stop_s / 10_000.0);
+    [
+        "* Capacitor charge".to_string(),
+        format!(
+            "V1 N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
+            n(s.start_v),
+            n(s.supply_v),
+            n(stop_s),
+            n(2.0 * stop_s)
+        ),
+        format!("R1 N01 Vout {}", n(s.resistance_ohm)),
+        format!("C1 Vout 0 {}", n(s.capacitance_f)),
+        ".plot v(Vout)".to_string(),
+        ".plot v(N01)".to_string(),
+        format!(".tran {}", n(stop_s)),
         ".end".to_string(),
     ]
     .join("\n")

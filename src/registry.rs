@@ -9,9 +9,10 @@ use crate::netlist::Analysis;
 use crate::pages::bjt_page::BjtPage;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
-    caps_page::CapsPage, coupled_page::CoupledPage, inds_page::IndsPage, lcr_page::LcrPage,
-    rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage, transformer_page::TransformerPage,
-    worksheet_page, xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
+    caps_page::CapsPage, charge_page::ChargePage, coupled_page::CoupledPage, inds_page::IndsPage,
+    lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
+    transformer_page::TransformerPage, worksheet_page, xc_page::XcPage, xl_page::XlPage,
+    xlcr_page::XlcrPage,
 };
 use crate::practice::{self, Generator};
 use crate::simulator::netlister::SimJob;
@@ -134,6 +135,7 @@ calculators! {
     Xfmr => xfmr: TransformerPage, "XFMR", "Centre-tapped transformer";
     Supply => supply: SupplyPage, "SUPPLY", "Rectifier power supplies";
     Bjt => bjt: BjtPage, "BJT", "Transistor as a switch";
+    Charge => charge: ChargePage, "CHARGE", "Capacitor charge (tau)";
 }
 
 macro_rules! worksheets {
@@ -198,6 +200,7 @@ worksheets! {
     Xfmr => xfmr: practice::transformer_problem::generate;
     Supply => supply: practice::supply_problem::generate;
     Bjt => bjt: practice::bjt_problem::generate;
+    Charge => charge: practice::charge_problem::generate;
 }
 
 #[cfg(test)]
