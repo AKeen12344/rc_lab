@@ -40,14 +40,11 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
     } else {
         Mode::Discharge
     };
-    let source = if charging {
-        format!("V1 = {} DC, connected at t = 0", si(s.supply_v, "V"))
-    } else {
-        "No source: C1 discharges through R1 from t = 0".to_string()
-    };
+    let source = format!("V1 = {} DC, connected at t = 0", si(s.supply_v, "V"));
     let mut values = vec![
         ("vin", format_prefixed(s.supply_v)),
         ("v0", format_prefixed(s.start_v)),
+        ("vd", format_prefixed(s.supply_v)),
         ("vc0", format_prefixed(s.start_v)),
         ("resistance", format_prefixed(s.resistance_ohm)),
         ("capacitance", format_prefixed(s.capacitance_f)),

@@ -18,7 +18,8 @@ cap_charge.qsch
   text (-420,200) 1 75 | {capacitance}
   text (-300,50) 1 45 | {resistance}
 cap_discharge.qsch
-  text (-600,-1200) 1 7 | .ic V(Vout)={vc0}\n.plot V(Vout)\n.tran {stop}
+  text (-350,-150) 1 7 | {vd}
+  text (-600,-1200) 1 7 | .ic V(Vout)={vc0}\n.plot V(N01) V(Vout)\n.tran {stop}
   text (-420,200) 1 75 | {capacitance}
   text (-300,50) 1 45 | {resistance}
 rc_lowpass.qsch

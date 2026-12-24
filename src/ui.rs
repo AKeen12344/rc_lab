@@ -120,23 +120,19 @@ pub fn plot_panel<M: Clone + 'static>(
     .into()
 }
 
-/// The panel that hosts a waveform plot: a title and the picture, with nothing to zoom or pan.
-pub fn wave_panel<M: 'static>(wave: Option<Wave>) -> Element<'static, M> {
-    container(
-        column![
-            text("WAVEFORMS").size(18),
-            Canvas::new(WavePlot {
-                wave,
-                message: std::marker::PhantomData::<M>,
-            })
-            .width(Fill)
-            .height(Fill),
-        ]
-        .spacing(8)
-        .width(Fill)
-        .height(Fill),
-    )
-    .padding(12)
+/// The waveform picture, with the same cursor, zoom and pan as the plots over frequency. It
+/// goes in [`plot_panel`] like they do.
+pub fn wave_canvas<M: 'static>(
+    wave: Option<Wave>,
+    ui: PlotView,
+    on_event: fn(PlotEvent) -> M,
+) -> Element<'static, M> {
+    Canvas::new(WavePlot {
+        wave,
+        view: ui.view,
+        hover: ui.hover,
+        on_event,
+    })
     .width(Fill)
     .height(Fill)
     .into()

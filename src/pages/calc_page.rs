@@ -22,7 +22,7 @@ use crate::schematic::{parts, Schematic};
 use crate::simulator::netlister::SimJob;
 use crate::ui::{
     diode_row, inline_field, page_shell, plot_canvas, plot_panel, schematic_view, side_panel,
-    voltage_row, wave_panel, SchematicCache, ERROR_RED, LABEL_WIDTH,
+    voltage_row, wave_canvas, SchematicCache, ERROR_RED, LABEL_WIDTH,
 };
 use iced::{
     widget::{button, column, container, pick_list, row, text, toggler, Column},
@@ -890,7 +890,14 @@ pub fn view<'a, C: Circuit>(
 ) -> Element<'a, CalcMsg<C::Output>> {
     // Plot: the response over frequency, or for a rectifier the waveforms over time.
     let plot = if C::WAVEFORM {
-        wave_panel(state.parsed.and_then(|(input, _)| C::waveform(&input)))
+        let wave = state.parsed.and_then(|(input, _)| C::waveform(&input));
+        plot_panel(
+            wave_canvas(wave, state.plot_ui, CalcMsg::Plot),
+            "WAVEFORMS",
+            state.plot_ui,
+            crate::MAX_STEP,
+            CalcMsg::Plot(PlotEvent::View(None)),
+        )
     } else {
         let model = state.parsed.and_then(|(input, _)| C::model(input));
         let canvas = plot_canvas(
@@ -1259,7 +1266,7 @@ mod tests {
     }
 
     #[test]
-    fn the_discharge_mode_has_its_own_boxes_drawing_and_no_source() {
+    fn the_discharge_mode_has_its_own_boxes_drawing_and_a_dc_source() {
         use crate::pages::charge_page::{ChargePage, Mode};
         let mut s = CalcState::<ChargePage>::new();
         let shown = |s: &CalcState<ChargePage>| -> Vec<&str> {
@@ -1271,7 +1278,7 @@ mod tests {
         let charge = ["vin", "v0", "resistance", "capacitance", "time", "target"];
         assert_eq!(shown(&s), charge);
         s.update(CalcMsg::Output(Mode::Discharge));
-        let discharge = ["vc0", "resistance", "capacitance", "time", "target_d"];
+        let discharge = ["vd", "vc0", "resistance", "capacitance", "time", "target_d"];
         assert_eq!(shown(&s), discharge);
         assert_eq!(s.current_drawing(), "cap_discharge.qsch");
         let point = s.operating_point.unwrap().point;
@@ -1280,8 +1287,8 @@ mod tests {
         let job = s.sim_job(Analysis::Transient).unwrap();
         let drawing = String::from_utf8_lossy(&job.drawing.unwrap()).into_owned();
         assert!(drawing.contains(".ic V(Vout)=12"), "{drawing}");
-        assert!(!drawing.contains("symbol V"), "{drawing}");
-        assert!(!job.builtin.contains("V1 "), "{}", job.builtin);
+        assert!(drawing.contains("symbol Vsin"), "{drawing}");
+        assert!(job.builtin.contains("V1 N01 0 0e0\n"), "{}", job.builtin);
     }
 
     #[test]

@@ -136,21 +136,6 @@ pub fn capacitor_charge(s: &ChargeInput, stop_s: f64) -> String {
         + "\n"
 }
 
-/// A charged capacitor emptying through a resistor: no source, only the starting voltage.
-pub fn capacitor_discharge(s: &ChargeInput, stop_s: f64) -> String {
-    [
-        "* Capacitor discharge".to_string(),
-        format!("R1 Vout 0 {}", n(s.resistance_ohm)),
-        format!("C1 Vout 0 {}", n(s.capacitance_f)),
-        format!(".ic V(Vout)={}", n(s.start_v)),
-        ".plot v(Vout)".to_string(),
-        format!(".tran {}", n(stop_s)),
-        ".end".to_string(),
-    ]
-    .join("\n")
-        + "\n"
-}
-
 /// An inductor with its winding resistance in series, from `a` to `b`. No resistor is written
 /// when the winding is 0, because SPICE rejects a 0 Ω resistor.
 fn inductor(tag: &str, a: &str, b: &str, l: f64, winding: f64) -> Vec<String> {

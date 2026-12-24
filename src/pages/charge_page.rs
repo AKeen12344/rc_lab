@@ -12,7 +12,7 @@ use std::fmt;
 
 pub struct ChargePage;
 
-const SAMPLES: usize = 500;
+const SAMPLES: usize = 2000;
 /// Where a discharge starts, and the voltage it is timed down to.
 const DISCHARGE_FROM_V: f64 = 12.0;
 const DISCHARGE_TO_V: f64 = 3.0;
@@ -32,7 +32,7 @@ impl fmt::Display for Mode {
     }
 }
 
-/// What the page works out: which way, and the values. A discharge has a supply of 0 V.
+/// What the page works out: which way, and the values. A discharge has V1 below the start.
 #[derive(Debug, Clone, Copy)]
 pub struct Run {
     pub mode: Mode,
@@ -73,6 +73,7 @@ impl Circuit for ChargePage {
         FieldSpec::new("v0", "Start voltage", "C1 Start voltage (V)", || {
             ChargeInput::default().start_v
         }),
+        FieldSpec::new("vd", "Supply", "V1 Supply (V)", || 0.0),
         FieldSpec::new("vc0", "Start voltage", "C1 Start voltage (V)", || {
             DISCHARGE_FROM_V
         }),
@@ -108,7 +109,7 @@ impl Circuit for ChargePage {
     fn hides_box(output: Mode, key: &str) -> bool {
         match key {
             "vin" | "v0" | "target" => output != Mode::Charge,
-            "vc0" | "target_d" => output != Mode::Discharge,
+            "vd" | "vc0" | "target_d" => output != Mode::Discharge,
             _ => false,
         }
     }
@@ -138,7 +139,7 @@ impl Circuit for ChargePage {
     fn build(f: &Fields, output: Mode) -> Run {
         let (supply_v, start_v, target) = match output {
             Mode::Charge => (f.get("vin"), f.get("v0"), "target"),
-            Mode::Discharge => (0.0, f.get("vc0"), "target_d"),
+            Mode::Discharge => (f.get("vd"), f.get("vc0"), "target_d"),
         };
         Run {
             mode: output,
@@ -159,8 +160,8 @@ impl Circuit for ChargePage {
             Mode::Charge if run.input.supply_v <= run.input.start_v => {
                 Err("The supply must be above the start voltage to charge.".into())
             }
-            Mode::Discharge if run.input.start_v <= 0.0 => {
-                Err("The start voltage must be above 0 V to discharge.".into())
+            Mode::Discharge if run.input.start_v <= run.input.supply_v => {
+                Err("The start voltage must be above the supply to discharge.".into())
             }
             _ => Ok(()),
         }
@@ -187,23 +188,19 @@ impl Circuit for ChargePage {
                 (t, s.voltage_at(t))
             })
             .collect();
-        let mut traces = vec![WaveTrace {
-            name: "VC",
-            role: TraceRole::Output,
-            points: curve,
-        }];
-        // A discharge has no source to show.
-        if run.mode == Mode::Charge {
-            let supply = vec![(0.0, s.supply_v), (duration_s, s.supply_v)];
-            traces.insert(
-                0,
-                WaveTrace {
-                    name: "V1",
-                    role: TraceRole::Source,
-                    points: supply,
-                },
-            );
-        }
+        let supply = vec![(0.0, s.supply_v), (duration_s, s.supply_v)];
+        let traces = vec![
+            WaveTrace {
+                name: "V1",
+                role: TraceRole::Source,
+                points: supply,
+            },
+            WaveTrace {
+                name: "VC",
+                role: TraceRole::Output,
+                points: curve,
+            },
+        ];
         Some(Wave {
             duration_s,
             tau_s: Some(s.tau_s()),
@@ -218,11 +215,7 @@ impl Circuit for ChargePage {
 
     fn netlist(run: &Run, _: &Plan) -> String {
         let s = &run.input;
-        let stop_s = span_s(s.tau_s(), s.time_s);
-        match run.mode {
-            Mode::Charge => netlist::capacitor_charge(s, stop_s),
-            Mode::Discharge => netlist::capacitor_discharge(s, stop_s),
-        }
+        netlist::capacitor_charge(s, span_s(s.tau_s(), s.time_s))
     }
 
     fn result_lines<'a, M: 'a>(
