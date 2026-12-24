@@ -60,27 +60,30 @@ impl Circuit for BjtPage {
     const WAVEFORM: bool = true;
     const AC_SWEEP: bool = false;
     const FIELDS: &'static [FieldSpec] = &[
-        FieldSpec::frequency(|| START_HZ),
-        FieldSpec::new("duty", "Duty cycle", "Duty cycle (%)", || START_DUTY),
-        FieldSpec::new("on_time", "On time", "On time (s)", || {
+        FieldSpec::frequency(|| START_HZ).labeled("V1 Frequency (Hz)"),
+        FieldSpec::new("duty", "Duty cycle", "V1 Duty cycle (%)", || START_DUTY),
+        FieldSpec::new("on_time", "On time", "V1 On time (s)", || {
             START_DUTY / 100.0 / START_HZ
         }),
-        FieldSpec::new("off_time", "Off time", "Off time (s)", || {
+        FieldSpec::new("off_time", "Off time", "V1 Off time (s)", || {
             (1.0 - START_DUTY / 100.0) / START_HZ
         }),
-        FieldSpec::new("vcc", "Vcc", "Supply Vcc (V)", || {
+        FieldSpec::new("vcc", "Vcc", "V2 Supply Vcc (V)", || {
             SwitchInput::default().supply_v
         }),
-        FieldSpec::new("vin", "Vin", "Drive high Vin (V)", || {
+        FieldSpec::new("vin", "Vin", "V1 Drive high Vin (V)", || {
             SwitchInput::default().drive_v
         }),
-        FieldSpec::new("load", "Load", "Load RL (Ω)", || {
+        FieldSpec::new("vlow", "Low voltage", "V1 Low voltage (V)", || {
+            SwitchInput::default().drive_low_v
+        }),
+        FieldSpec::new("load", "Load", "RL Load (Ω)", || {
             SwitchInput::default().load_ohm
         }),
-        FieldSpec::new("base", "Base resistor", "Base RB (Ω)", || {
+        FieldSpec::new("base", "Base resistor", "RB Base (Ω)", || {
             SwitchInput::default().base_ohm
         }),
-        FieldSpec::new("beta", "Beta", "Current gain β", || {
+        FieldSpec::new("beta", "Beta", "Q1 Current gain β", || {
             SwitchInput::default().beta
         }),
     ];
@@ -171,6 +174,7 @@ impl Circuit for BjtPage {
             input: SwitchInput {
                 supply_v: f.get("vcc"),
                 drive_v: f.get("vin"),
+                drive_low_v: f.get("vlow"),
                 load_ohm: f.get("load"),
                 base_ohm: f.get("base"),
                 beta: f.get("beta"),
@@ -224,7 +228,7 @@ impl Circuit for BjtPage {
                 WaveTrace {
                     name: "Vin",
                     role: TraceRole::Source,
-                    points: trace(s.input.drive_v, 0.0),
+                    points: trace(s.input.drive_v, s.input.drive_low_v),
                 },
                 WaveTrace {
                     name: "VCE",
