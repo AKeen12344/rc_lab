@@ -1,7 +1,8 @@
 //! The impedance plane: Z = R + jX drawn as a phasor from the origin, for the reactance pages
 //! (XL, XC and XLCR). Wheel = zoom the X axis, drag = pan it, double-click = reset.
+use super::input::Gesture;
 use super::ticks::{fmt_tick, linear_ticks};
-use super::{fade, label, plot_area, Colors, Drag, Model, PlotEvent, PlotState};
+use super::{fade, label, plot_area, Colors, Model, PlotEvent, PlotState};
 use crate::model::units::engineering_parts;
 use crate::practice::si;
 use iced::{
@@ -9,7 +10,6 @@ use iced::{
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke},
     Color, Point, Rectangle, Renderer, Size, Theme,
 };
-use std::time::{Duration, Instant};
 
 // ---------------------------------------------------------------------------
 // The impedance-plane program (XL, XC and XLCR pages)
@@ -181,26 +181,11 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         // it is computed once here for every arm.
         let (auto_lo, auto_hi) = self.auto_window(aspect);
         let auto_span = auto_hi - auto_lo;
-        let rel = cursor
-            .position()
-            .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y));
-        let inside = rel.filter(|p| area.contains(*p));
         let emit = |e: PlotEvent| iced::widget::Action::publish((self.on_event)(e));
+        let view = |range| Some(emit(PlotEvent::View(range)).and_capture());
 
-        let canvas::Event::Mouse(mouse_event) = event else {
-            return None;
-        };
-
-        match mouse_event {
-            mouse::Event::WheelScrolled { delta } => {
-                let p = inside?;
-                let notches = match delta {
-                    mouse::ScrollDelta::Lines { y, .. } => *y,
-                    mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
-                } as f64;
-                if notches == 0.0 {
-                    return None;
-                }
+        match state.gesture(event, bounds, cursor, (lo, hi))? {
+            Gesture::Wheel { at, notches } => {
                 // Span limits are relative to the automatic window, so a coil in the
                 // milliohms and one in the megohms both get a usable zoom range. The
                 // pan floor is the automatic window's lower edge (the real axis when
@@ -209,58 +194,29 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
                     (span * 0.8f64.powf(notches)).clamp(auto_span * 1e-4, auto_span * 1000.0);
                 // The cursor anchors the Im value under it; y grows downward, so the
                 // fraction from the top maps to Im from the top.
-                let t = ((p.y - area.y) / area.height) as f64;
+                let t = ((at.y - area.y) / area.height) as f64;
                 let anchor = hi - t * span;
                 let new_lo = (anchor - (1.0 - t) * new_span).max(auto_lo.min(0.0));
-                Some(emit(PlotEvent::View(Some((new_lo, new_lo + new_span)))).and_capture())
+                view(Some((new_lo, new_lo + new_span)))
             }
-
-            mouse::Event::ButtonPressed(mouse::Button::Left) => {
-                let p = inside?;
-                let now = Instant::now();
-                let double = state
-                    .last_click
-                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(350));
-                if double {
-                    state.last_click = None;
-                    state.drag = None;
-                    return Some(emit(PlotEvent::View(None)).and_capture());
-                }
-                state.last_click = Some(now);
-                state.drag = Some(Drag {
-                    start_x: p.x,
-                    start_y: p.y,
-                    range: (lo, hi),
-                });
-                Some(iced::widget::Action::capture())
+            Gesture::Press => Some(iced::widget::Action::capture()),
+            Gesture::DoubleClick => view(None),
+            Gesture::Drag { range, by } => {
+                let s = range.1 - range.0;
+                let dy = (by.y / area.height) as f64;
+                let new_lo = (range.0 + dy * s).max(auto_lo.min(0.0));
+                view(Some((new_lo, new_lo + s)))
             }
-
-            mouse::Event::ButtonReleased(mouse::Button::Left) => {
-                state.drag = None;
-                None
-            }
-
-            mouse::Event::CursorMoved { .. } => {
-                if let Some(drag) = state.drag {
-                    let p = rel?;
-                    let s = drag.range.1 - drag.range.0;
-                    let dy = ((p.y - drag.start_y) / area.height) as f64;
-                    let new_lo = (drag.range.0 + dy * s).max(auto_lo.min(0.0));
-                    return Some(emit(PlotEvent::View(Some((new_lo, new_lo + s)))).and_capture());
-                }
-                // The coordinate readout (where a model asks for one) reads the
-                // cursor's position directly in draw, so every move needs a repaint
-                // to keep tracking it — the canvas only redraws when an update
-                // returns an action. The Bode plot gets the same effect by
-                // publishing a hover message on every move; this just asks for the
-                // frame directly, with no message and no hover state.
-                if self.model.is_some_and(|m| m.reads_cursor()) {
-                    return Some(iced::widget::Action::request_redraw());
-                }
-                None
-            }
-
-            _ => None,
+            // The coordinate readout (where a model asks for one) reads the cursor's
+            // position directly in draw, so every move needs a repaint to keep tracking
+            // it — the canvas only redraws when an update returns an action. The Bode plot
+            // gets the same effect by publishing a hover message on every move; this just
+            // asks for the frame directly, with no message and no hover state.
+            Gesture::Move(_) => self
+                .model
+                .is_some_and(|m| m.reads_cursor())
+                .then(iced::widget::Action::request_redraw),
+            Gesture::Left => None,
         }
     }
 
@@ -640,7 +596,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         // sits on the plane, in both rectangular and polar form — pure coordinates,
         // no snapping to the locus and no frequency, the way the Bode plot's readout
         // answers the cursor. ----
-        if state.drag.is_none() && model.reads_cursor() {
+        if !state.dragging() && model.reads_cursor() {
             let at = cursor
                 .position()
                 .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y))
@@ -687,13 +643,7 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if state.drag.is_some() {
-            mouse::Interaction::Grabbing
-        } else if cursor.is_over(bounds) {
-            mouse::Interaction::Crosshair
-        } else {
-            mouse::Interaction::default()
-        }
+        state.interaction(bounds, cursor)
     }
 }
 

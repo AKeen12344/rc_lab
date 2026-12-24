@@ -1,15 +1,15 @@
 //! The Bode plot: gain and phase against log frequency, drawn on an Iced canvas.
 //! Wheel = zoom at cursor, drag = pan, double-click = reset, hover = readout.
+use super::input::AlongX;
 use super::ticks::{fmt_hz, fmt_tick, freq_ticks, pick_step, ticks};
 use super::{
-    fade, label, plot_area, Colors, Drag, Model, PlotEvent, PlotState, MAX_LOG, MIN_LOG, MIN_SPAN,
+    fade, label, plot_area, Colors, Model, PlotEvent, PlotState, MAX_LOG, MIN_LOG, MIN_SPAN,
 };
 use iced::{
     alignment, mouse,
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke},
     Color, Point, Rectangle, Renderer, Size, Theme,
 };
-use std::time::{Duration, Instant};
 
 // ---------------------------------------------------------------------------
 // The canvas program
@@ -43,6 +43,30 @@ impl<M> BodePlot<M> {
     }
 }
 
+/// The x axis is log10 of the frequency.
+impl<M> AlongX<M> for BodePlot<M> {
+    fn x_range(&self) -> Option<(f64, f64)> {
+        Some(self.range())
+    }
+
+    fn zoomed(&self, (lo, hi): (f64, f64), at: f64, notches: f64) -> (f64, f64) {
+        let span = hi - lo;
+        let new_span = (span * 0.8f64.powf(notches)).clamp(MIN_SPAN, MAX_LOG - MIN_LOG - 0.1);
+        let anchor = lo + at * span;
+        let new_lo = (anchor - at * new_span).clamp(MIN_LOG, MAX_LOG - new_span);
+        (new_lo, new_lo + new_span)
+    }
+
+    fn panned(&self, from: f64, span: f64) -> (f64, f64) {
+        let lo = from.clamp(MIN_LOG, MAX_LOG - span);
+        (lo, lo + span)
+    }
+
+    fn publish(&self, event: PlotEvent) -> M {
+        (self.on_event)(event)
+    }
+}
+
 impl<M> canvas::Program<M> for BodePlot<M> {
     type State = PlotState;
 
@@ -53,91 +77,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<iced::widget::Action<M>> {
-        let area = plot_area(bounds.size());
-        let (lo, hi) = self.range();
-        let span = hi - lo;
-        let rel = cursor
-            .position()
-            .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y));
-        let inside = rel.filter(|p| area.contains(*p));
-        let emit = |e: PlotEvent| iced::widget::Action::publish((self.on_event)(e));
-
-        let canvas::Event::Mouse(mouse_event) = event else {
-            return None;
-        };
-
-        match mouse_event {
-            mouse::Event::WheelScrolled { delta } => {
-                let p = inside?;
-                let notches = match delta {
-                    mouse::ScrollDelta::Lines { y, .. } => *y,
-                    mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
-                } as f64;
-                if notches == 0.0 {
-                    return None;
-                }
-                let t = ((p.x - area.x) / area.width) as f64;
-                let new_span =
-                    (span * 0.8f64.powf(notches)).clamp(MIN_SPAN, MAX_LOG - MIN_LOG - 0.1);
-                let anchor = lo + t * span;
-                let new_lo = (anchor - t * new_span).clamp(MIN_LOG, MAX_LOG - new_span);
-                Some(emit(PlotEvent::View(Some((new_lo, new_lo + new_span)))).and_capture())
-            }
-
-            mouse::Event::ButtonPressed(mouse::Button::Left) => {
-                let p = inside?;
-                let now = Instant::now();
-                let double = state
-                    .last_click
-                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(350));
-                if double {
-                    state.last_click = None;
-                    state.drag = None;
-                    return Some(emit(PlotEvent::View(None)).and_capture());
-                }
-                state.last_click = Some(now);
-                state.drag = Some(Drag {
-                    start_x: p.x,
-                    start_y: p.y,
-                    range: (lo, hi),
-                });
-                Some(iced::widget::Action::capture())
-            }
-
-            mouse::Event::ButtonReleased(mouse::Button::Left) => {
-                state.drag = None;
-                None
-            }
-
-            mouse::Event::CursorMoved { .. } => {
-                if let Some(drag) = state.drag {
-                    let p = rel?;
-                    let s = drag.range.1 - drag.range.0;
-                    let dx = ((p.x - drag.start_x) / area.width) as f64;
-                    let new_lo = (drag.range.0 - dx * s).clamp(MIN_LOG, MAX_LOG - s);
-                    return Some(emit(PlotEvent::View(Some((new_lo, new_lo + s)))).and_capture());
-                }
-                match inside {
-                    Some(p) => {
-                        state.hovering = true;
-                        let t = ((p.x - area.x) / area.width) as f64;
-                        Some(emit(PlotEvent::Hover(Some(lo + t * span))))
-                    }
-                    None if state.hovering => {
-                        state.hovering = false;
-                        Some(emit(PlotEvent::Hover(None)))
-                    }
-                    None => None,
-                }
-            }
-
-            mouse::Event::CursorLeft if state.hovering => {
-                state.hovering = false;
-                Some(emit(PlotEvent::Hover(None)))
-            }
-
-            _ => None,
-        }
+        self.handle(state, event, bounds, cursor)
     }
 
     fn draw(
@@ -436,7 +376,7 @@ impl<M> canvas::Program<M> for BodePlot<M> {
         }
 
         // ---- hover crosshair + readout (hidden while dragging) ----
-        if state.drag.is_none() {
+        if !state.dragging() {
             if let Some(hl) = self.hover.filter(|h| *h >= lo && *h <= hi) {
                 let x = x_of(hl);
                 frame.stroke(
@@ -479,12 +419,6 @@ impl<M> canvas::Program<M> for BodePlot<M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if state.drag.is_some() {
-            mouse::Interaction::Grabbing
-        } else if cursor.is_over(bounds) {
-            mouse::Interaction::Crosshair
-        } else {
-            mouse::Interaction::default()
-        }
+        state.interaction(bounds, cursor)
     }
 }

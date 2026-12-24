@@ -1,13 +1,12 @@
 //! Plots drawn on an Iced canvas (vector graphics, so they stay sharp): the Bode plot in
 //! `bode`, the impedance plane in `plane` (both interactive) and the plain voltage-against-time
 //! waveforms in `wave`. This module holds what they share: the theme colors, the plot margins,
-//! the events and view state the app owns, and the drag state.
+//! and the events and view state the app owns. The mouse handling is in `input`.
 use iced::{
     alignment,
     widget::canvas::{Frame, Text},
     Color, Point, Rectangle, Size, Theme,
 };
-use std::time::Instant;
 
 pub(super) const MIN_LOG: f64 = -6.0;
 pub(super) const MAX_LOG: f64 = 12.0;
@@ -60,12 +59,14 @@ impl Colors {
 }
 
 mod bode;
+mod input;
 mod model;
 mod plane;
 mod ticks;
 mod wave;
 
 pub use bode::BodePlot;
+pub use input::PlotState;
 pub use model::Model;
 pub use plane::PlanePlot;
 pub use wave::{TraceRole, Wave, WavePlot, WaveTrace};
@@ -95,22 +96,6 @@ impl PlotView {
             PlotEvent::Hover(h) => self.hover = h,
         }
     }
-}
-
-#[derive(Default)]
-pub struct PlotState {
-    drag: Option<Drag>,
-    last_click: Option<Instant>,
-    hovering: bool,
-}
-
-#[derive(Clone, Copy)]
-struct Drag {
-    // The Bode plot pans horizontally, the impedance plane vertically; each program
-    // reads only the axis it pans, so both fields are always written but one is idle.
-    start_x: f32,
-    start_y: f32,
-    range: (f64, f64),
 }
 
 fn plot_area(size: Size) -> Rectangle {

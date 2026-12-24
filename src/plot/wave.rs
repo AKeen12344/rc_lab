@@ -1,15 +1,16 @@
 //! A plain voltage-against-time plot for the pages whose answer is a waveform rather than a
 //! response over frequency. It has the Bode plot's controls, along the time axis: the cursor
 //! reads the traces, the wheel zooms, dragging pans and a double-click shows it all again.
+use super::input::AlongX;
 use super::ticks::{fmt_tick, linear_ticks};
-use super::{fade, label, plot_area, Colors, Drag, PlotEvent, PlotState};
+use super::{fade, label, plot_area, Colors, PlotEvent, PlotState};
 use crate::model::units::engineering_parts;
 use iced::{
-    alignment, mouse,
+    alignment::{Horizontal as H, Vertical as V},
+    mouse,
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke},
-    Point, Rectangle, Renderer, Size, Theme,
+    Color, Point, Rectangle, Renderer, Size, Theme,
 };
-use std::time::{Duration, Instant};
 
 /// The furthest in the wheel goes, as a share of the whole duration.
 const MIN_SHARE: f64 = 0.01;
@@ -155,6 +156,28 @@ pub struct WavePlot<M> {
     pub on_event: fn(PlotEvent) -> M,
 }
 
+impl<M> AlongX<M> for WavePlot<M> {
+    fn x_range(&self) -> Option<(f64, f64)> {
+        let wave = self.wave.as_ref().filter(|w| w.duration_s > 0.0)?;
+        Some(wave.range(self.view))
+    }
+
+    fn zoomed(&self, range: (f64, f64), at: f64, notches: f64) -> (f64, f64) {
+        self.wave
+            .as_ref()
+            .map_or(range, |w| w.zoomed(range, at, notches))
+    }
+
+    fn panned(&self, from: f64, span: f64) -> (f64, f64) {
+        let range = (from, from + span);
+        self.wave.as_ref().map_or(range, |w| w.range(Some(range)))
+    }
+
+    fn publish(&self, event: PlotEvent) -> M {
+        (self.on_event)(event)
+    }
+}
+
 impl<M> canvas::Program<M> for WavePlot<M> {
     type State = PlotState;
 
@@ -165,81 +188,7 @@ impl<M> canvas::Program<M> for WavePlot<M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<iced::widget::Action<M>> {
-        let wave = self.wave.as_ref().filter(|w| w.duration_s > 0.0)?;
-        let area = plot_area(bounds.size());
-        let (lo, hi) = wave.range(self.view);
-        let rel = cursor
-            .position()
-            .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y));
-        let inside = rel.filter(|p| area.contains(*p));
-        let across = |p: Point| ((p.x - area.x) / area.width) as f64;
-        let emit = |e: PlotEvent| iced::widget::Action::publish((self.on_event)(e));
-        let canvas::Event::Mouse(mouse_event) = event else {
-            return None;
-        };
-
-        match mouse_event {
-            mouse::Event::WheelScrolled { delta } => {
-                let p = inside?;
-                let notches = match delta {
-                    mouse::ScrollDelta::Lines { y, .. } => *y,
-                    mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
-                } as f64;
-                if notches == 0.0 {
-                    return None;
-                }
-                let view = wave.zoomed((lo, hi), across(p), notches);
-                Some(emit(PlotEvent::View(Some(view))).and_capture())
-            }
-            mouse::Event::ButtonPressed(mouse::Button::Left) => {
-                let p = inside?;
-                let now = Instant::now();
-                let double = state
-                    .last_click
-                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(350));
-                if double {
-                    state.last_click = None;
-                    state.drag = None;
-                    return Some(emit(PlotEvent::View(None)).and_capture());
-                }
-                state.last_click = Some(now);
-                state.drag = Some(Drag {
-                    start_x: p.x,
-                    start_y: p.y,
-                    range: (lo, hi),
-                });
-                Some(iced::widget::Action::capture())
-            }
-            mouse::Event::ButtonReleased(mouse::Button::Left) => {
-                state.drag = None;
-                None
-            }
-            mouse::Event::CursorMoved { .. } => {
-                if let Some(drag) = state.drag {
-                    let span = drag.range.1 - drag.range.0;
-                    let dx = ((rel?.x - drag.start_x) / area.width) as f64;
-                    let from = drag.range.0 - dx * span;
-                    let view = wave.range(Some((from, from + span)));
-                    return Some(emit(PlotEvent::View(Some(view))).and_capture());
-                }
-                match inside {
-                    Some(p) => {
-                        state.hovering = true;
-                        Some(emit(PlotEvent::Hover(Some(lo + across(p) * (hi - lo)))))
-                    }
-                    None if state.hovering => {
-                        state.hovering = false;
-                        Some(emit(PlotEvent::Hover(None)))
-                    }
-                    None => None,
-                }
-            }
-            mouse::Event::CursorLeft if state.hovering => {
-                state.hovering = false;
-                Some(emit(PlotEvent::Hover(None)))
-            }
-            _ => None,
-        }
+        self.handle(state, event, bounds, cursor)
     }
 
     fn mouse_interaction(
@@ -248,13 +197,7 @@ impl<M> canvas::Program<M> for WavePlot<M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if state.drag.is_some() {
-            mouse::Interaction::Grabbing
-        } else if cursor.is_over(bounds) {
-            mouse::Interaction::Crosshair
-        } else {
-            mouse::Interaction::default()
-        }
+        state.interaction(bounds, cursor)
     }
 
     fn draw(
@@ -265,8 +208,6 @@ impl<M> canvas::Program<M> for WavePlot<M> {
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
-        use alignment::{Horizontal as H, Vertical as V};
-
         let c = Colors::from_theme(theme);
         let size = bounds.size();
         if size.width < 200.0 || size.height < 140.0 {
@@ -275,8 +216,6 @@ impl<M> canvas::Program<M> for WavePlot<M> {
         let mut frame = Frame::new(renderer, size);
         frame.fill_rectangle(Point::ORIGIN, size, c.bg);
         let area = plot_area(size);
-        let right = area.x + area.width;
-        let bottom = area.y + area.height;
         frame.fill_rectangle(area.position(), area.size(), c.panel);
 
         let valid = self
@@ -284,67 +223,133 @@ impl<M> canvas::Program<M> for WavePlot<M> {
             .as_ref()
             .filter(|w| w.duration_s.is_finite() && w.duration_s > 0.0);
         let Some(wave) = valid else {
-            frame.stroke(
-                &Path::rectangle(area.position(), area.size()),
-                Stroke::default().with_color(c.frame).with_width(1.0),
-            );
-            label(
-                &mut frame,
-                "Enter valid values to see the waveforms".into(),
-                Point::new(area.x + area.width / 2.0, area.y + area.height / 2.0),
-                c.dim,
-                14.0,
-                H::Center,
-                V::Center,
-            );
+            empty(&mut frame, area, c);
             return vec![frame.into_geometry()];
         };
+        let chart = Chart::new(wave, self.view, area, c);
+        // Later pieces draw over earlier ones.
+        chart.voltage_grid(&mut frame);
+        chart.time_axes(&mut frame);
+        chart.levels(&mut frame);
+        chart.traces(&mut frame);
+        chart.titles(&mut frame, size);
+        chart.legend(&mut frame);
+        if let Some(at) = self.hover.filter(|_| !state.dragging()) {
+            chart.cursor(&mut frame, at);
+        }
+        vec![frame.into_geometry()]
+    }
+}
 
-        let (_, unit_name) = wave.time_unit();
-        let (y_lo, y_hi) = wave.y_range();
-        let (lo, hi) = wave.range(self.view);
-        let x_of = |t: f64| area.x + ((t - lo) / (hi - lo)) as f32 * area.width;
-        let y_of = |v: f64| area.y + ((y_hi - v) / (y_hi - y_lo)) as f32 * area.height;
-        let role_color = |role: TraceRole| match role {
-            TraceRole::Source => c.phase,
-            TraceRole::Output => c.gain,
-        };
+/// The plot with no wave to show: an empty frame that says why.
+fn empty(frame: &mut Frame, area: Rectangle, c: Colors) {
+    frame.stroke(
+        &Path::rectangle(area.position(), area.size()),
+        Stroke::default().with_color(c.frame).with_width(1.0),
+    );
+    label(
+        frame,
+        "Enter valid values to see the waveforms".into(),
+        Point::new(area.x + area.width / 2.0, area.y + area.height / 2.0),
+        c.dim,
+        14.0,
+        H::Center,
+        V::Center,
+    );
+}
 
-        // ---- grid and tick labels ----
-        for v in linear_ticks(y_lo, y_hi, 8.0) {
-            let y = y_of(v);
+/// One wave laid out on the canvas; each method draws one piece of the picture.
+struct Chart<'a> {
+    wave: &'a Wave,
+    c: Colors,
+    area: Rectangle,
+    /// The times in view.
+    view: (f64, f64),
+    y_range: (f64, f64),
+    /// Set when the bottom axis counts time constants and time moves to the top.
+    tau: Option<f64>,
+}
+
+impl<'a> Chart<'a> {
+    fn new(wave: &'a Wave, view: Option<(f64, f64)>, area: Rectangle, c: Colors) -> Self {
+        Self {
+            wave,
+            c,
+            area,
+            view: wave.range(view),
+            y_range: wave.y_range(),
+            tau: wave.tau_s.filter(|t| t.is_finite() && *t > 0.0),
+        }
+    }
+
+    fn x(&self, t: f64) -> f32 {
+        let (lo, hi) = self.view;
+        self.area.x + ((t - lo) / (hi - lo)) as f32 * self.area.width
+    }
+
+    fn y(&self, v: f64) -> f32 {
+        let (lo, hi) = self.y_range;
+        self.area.y + ((hi - v) / (hi - lo)) as f32 * self.area.height
+    }
+
+    fn right(&self) -> f32 {
+        self.area.x + self.area.width
+    }
+
+    fn bottom(&self) -> f32 {
+        self.area.y + self.area.height
+    }
+
+    fn color(&self, role: TraceRole) -> Color {
+        match role {
+            TraceRole::Source => self.c.phase,
+            TraceRole::Output => self.c.gain,
+        }
+    }
+
+    fn voltage_grid(&self, frame: &mut Frame) {
+        for v in linear_ticks(self.y_range.0, self.y_range.1, 8.0) {
+            let y = self.y(v);
             let strong = v == 0.0;
             frame.stroke(
-                &Path::line(Point::new(area.x, y), Point::new(right, y)),
+                &Path::line(Point::new(self.area.x, y), Point::new(self.right(), y)),
                 Stroke::default()
-                    .with_color(if strong { c.grid_major } else { c.grid })
+                    .with_color(if strong {
+                        self.c.grid_major
+                    } else {
+                        self.c.grid
+                    })
                     .with_width(1.0),
             );
             label(
-                &mut frame,
+                frame,
                 fmt_tick(v),
-                Point::new(area.x - 8.0, y),
-                c.dim,
+                Point::new(self.area.x - 8.0, y),
+                self.c.dim,
                 11.0,
                 H::Right,
                 V::Center,
             );
         }
+    }
+
+    /// The vertical grid and the time scale or scales.
+    fn time_axes(&self, frame: &mut Frame) {
         // The grid follows the bottom axis: time constants if there is one, else time.
-        let tau_ticks = wave.tau_ticks((lo, hi));
-        let time_ticks = wave.time_ticks((lo, hi));
-        let has_tau = !tau_ticks.is_empty();
+        let tau_ticks = self.wave.tau_ticks(self.view);
+        let time_ticks = self.wave.time_ticks(self.view);
+        let has_tau = self.tau.is_some();
         for (t, text) in if has_tau { &tau_ticks } else { &time_ticks } {
-            let x = x_of(*t);
+            let x = self.x(*t);
             frame.stroke(
-                &Path::line(Point::new(x, area.y), Point::new(x, bottom)),
-                Stroke::default().with_color(c.grid).with_width(1.0),
+                &Path::line(Point::new(x, self.area.y), Point::new(x, self.bottom())),
+                Stroke::default().with_color(self.c.grid).with_width(1.0),
             );
             label(
-                &mut frame,
+                frame,
                 text.clone(),
-                Point::new(x, bottom + 6.0),
-                c.dim,
+                Point::new(x, self.bottom() + 6.0),
+                self.c.dim,
                 11.0,
                 H::Center,
                 V::Top,
@@ -353,58 +358,61 @@ impl<M> canvas::Program<M> for WavePlot<M> {
         if has_tau {
             // The time scale along the top, with its own marks: it need not line up with τ.
             for (t, text) in &time_ticks {
-                let x = x_of(*t);
+                let x = self.x(*t);
                 frame.stroke(
-                    &Path::line(Point::new(x, area.y), Point::new(x, area.y + 5.0)),
-                    Stroke::default().with_color(c.frame).with_width(1.0),
+                    &Path::line(Point::new(x, self.area.y), Point::new(x, self.area.y + 5.0)),
+                    Stroke::default().with_color(self.c.frame).with_width(1.0),
                 );
                 label(
-                    &mut frame,
+                    frame,
                     text.clone(),
-                    Point::new(x, area.y - 3.0),
-                    c.dim,
+                    Point::new(x, self.area.y - 3.0),
+                    self.c.dim,
                     11.0,
                     H::Center,
                     V::Bottom,
                 );
             }
         }
+    }
 
-        // ---- reference levels, dashed, labeled at the right edge ----
-        for (value, name) in &wave.levels {
-            if !(*value > y_lo && *value < y_hi) {
+    /// Dashed reference lines, labeled at the right edge.
+    fn levels(&self, frame: &mut Frame) {
+        for (value, name) in &self.wave.levels {
+            if !(*value > self.y_range.0 && *value < self.y_range.1) {
                 continue;
             }
-            let y = y_of(*value);
+            let y = self.y(*value);
             frame.stroke(
-                &Path::line(Point::new(area.x, y), Point::new(right, y)),
+                &Path::line(Point::new(self.area.x, y), Point::new(self.right(), y)),
                 Stroke {
                     line_dash: LineDash {
                         segments: &[6.0, 4.0],
                         offset: 0,
                     },
                     ..Stroke::default()
-                        .with_color(fade(c.text, 0.55))
+                        .with_color(fade(self.c.text, 0.55))
                         .with_width(1.0)
                 },
             );
             label(
-                &mut frame,
+                frame,
                 name.clone(),
-                Point::new(right + 6.0, y),
-                c.dim,
+                Point::new(self.right() + 6.0, y),
+                self.c.dim,
                 11.0,
                 H::Left,
                 V::Center,
             );
         }
+    }
 
-        // ---- the traces, clipped to the plot by the frame's own bounds ----
-        for trace in &wave.traces {
+    fn traces(&self, frame: &mut Frame) {
+        for trace in &self.wave.traces {
             let path = Path::new(|b| {
                 let mut started = false;
-                for (t, v) in &trace.within(lo, hi) {
-                    let p = Point::new(x_of(*t), y_of(*v));
+                for (t, v) in &trace.within(self.view.0, self.view.1) {
+                    let p = Point::new(self.x(*t), self.y(*v));
                     if !(p.x.is_finite() && p.y.is_finite()) {
                         continue;
                     }
@@ -419,118 +427,128 @@ impl<M> canvas::Program<M> for WavePlot<M> {
             frame.stroke(
                 &path,
                 Stroke::default()
-                    .with_color(role_color(trace.role))
+                    .with_color(self.color(trace.role))
                     .with_width(2.0),
             );
         }
+    }
 
-        // ---- frame, axis titles and the legend ----
+    /// The frame around the plot and the axis titles.
+    fn titles(&self, frame: &mut Frame, size: Size) {
         frame.stroke(
-            &Path::rectangle(area.position(), area.size()),
-            Stroke::default().with_color(c.frame).with_width(1.0),
+            &Path::rectangle(self.area.position(), self.area.size()),
+            Stroke::default().with_color(self.c.frame).with_width(1.0),
         );
         label(
-            &mut frame,
+            frame,
             "Voltage (V)".into(),
-            Point::new(10.0, if has_tau { 10.0 } else { 16.0 }),
-            c.dim,
+            Point::new(10.0, if self.tau.is_some() { 10.0 } else { 16.0 }),
+            self.c.dim,
             12.0,
             H::Left,
             V::Center,
         );
-        let bottom_title = match wave.tau_s.filter(|_| has_tau) {
+        let (_, unit_name) = self.wave.time_unit();
+        let bottom_title = match self.tau {
             Some(tau) => {
                 let (mantissa, prefix) = engineering_parts(tau, 3);
                 format!("Time constants (τ = {mantissa} {prefix}s)")
             }
             None => format!("Time ({unit_name})"),
         };
-        if has_tau {
+        if self.tau.is_some() {
             label(
-                &mut frame,
+                frame,
                 format!("Time ({unit_name})"),
-                Point::new(right, 10.0),
-                c.dim,
+                Point::new(self.right(), 10.0),
+                self.c.dim,
                 12.0,
                 H::Right,
                 V::Center,
             );
         }
         label(
-            &mut frame,
+            frame,
             bottom_title,
-            Point::new(area.x + area.width / 2.0, size.height - 10.0),
-            c.dim,
+            Point::new(self.area.x + self.area.width / 2.0, size.height - 10.0),
+            self.c.dim,
             12.0,
             H::Center,
             V::Center,
         );
-        // The legend sits just above the plot, or higher to leave room for a top scale.
-        let (mut x, y) = if has_tau {
-            (area.x + 30.0, 10.0)
+    }
+
+    fn legend(&self, frame: &mut Frame) {
+        let (mut x, y) = if self.tau.is_some() {
+            (self.area.x + 30.0, 10.0)
         } else {
-            (area.x + 10.0, area.y - 16.0)
+            (self.area.x + 10.0, self.area.y - 16.0)
         };
-        for trace in &wave.traces {
+        for trace in &self.wave.traces {
             frame.stroke(
                 &Path::line(Point::new(x, y), Point::new(x + 22.0, y)),
                 Stroke::default()
-                    .with_color(role_color(trace.role))
+                    .with_color(self.color(trace.role))
                     .with_width(3.0),
             );
             label(
-                &mut frame,
+                frame,
                 trace.name.to_string(),
                 Point::new(x + 28.0, y),
-                c.text,
+                self.c.text,
                 12.0,
                 H::Left,
                 V::Center,
             );
             x += 28.0 + 7.0 * trace.name.chars().count() as f32 + 24.0;
         }
-        // ---- the cursor: a line, a dot on each trace and what they read there ----
-        let hover = self.hover.filter(|t| *t >= lo && *t <= hi);
-        if let Some(at) = hover.filter(|_| state.drag.is_none()) {
-            let x = x_of(at);
-            frame.stroke(
-                &Path::line(Point::new(x, area.y), Point::new(x, bottom)),
-                Stroke::default()
-                    .with_color(fade(c.text, 0.8))
-                    .with_width(1.0),
-            );
-            let mut readout = vec![format!("t = {}", with_unit(at, "s"))];
-            if let Some(tau) = wave.tau_s.filter(|_| has_tau) {
-                readout.push(format!("{:.2}τ", at / tau));
-            }
-            for trace in &wave.traces {
-                let Some(v) = trace.value_at(at) else {
-                    continue;
-                };
-                let dot = Path::circle(Point::new(x, y_of(v)), 5.0);
-                frame.fill(&dot, role_color(trace.role));
-                frame.stroke(&dot, Stroke::default().with_color(c.frame).with_width(1.5));
-                readout.push(format!("{} {}", trace.name, with_unit(v, "V")));
-            }
-            let readout = readout.join("   |   ");
-            // Along the bottom edge, clear of the top scale and of most curves' starts.
-            let width = (7.0 * readout.chars().count() as f32 + 16.0).min(area.width - 12.0);
-            frame.fill_rectangle(
-                Point::new(area.x + 6.0, bottom - 28.0),
-                Size::new(width, 22.0),
-                c.hover_bg,
-            );
-            label(
-                &mut frame,
-                readout,
-                Point::new(area.x + 14.0, bottom - 17.0),
-                c.text,
-                12.0,
-                H::Left,
-                V::Center,
-            );
+    }
+
+    /// A line at `at`, a dot on each trace and what they read there.
+    fn cursor(&self, frame: &mut Frame, at: f64) {
+        if at < self.view.0 || at > self.view.1 {
+            return;
         }
-        vec![frame.into_geometry()]
+        let x = self.x(at);
+        frame.stroke(
+            &Path::line(Point::new(x, self.area.y), Point::new(x, self.bottom())),
+            Stroke::default()
+                .with_color(fade(self.c.text, 0.8))
+                .with_width(1.0),
+        );
+        let mut readout = vec![format!("t = {}", with_unit(at, "s"))];
+        if let Some(tau) = self.tau {
+            readout.push(format!("{:.2}τ", at / tau));
+        }
+        for trace in &self.wave.traces {
+            let Some(v) = trace.value_at(at) else {
+                continue;
+            };
+            let dot = Path::circle(Point::new(x, self.y(v)), 5.0);
+            frame.fill(&dot, self.color(trace.role));
+            frame.stroke(
+                &dot,
+                Stroke::default().with_color(self.c.frame).with_width(1.5),
+            );
+            readout.push(format!("{} {}", trace.name, with_unit(v, "V")));
+        }
+        let readout = readout.join("   |   ");
+        // Along the bottom edge, clear of the top scale and of most curves' starts.
+        let width = (7.0 * readout.chars().count() as f32 + 16.0).min(self.area.width - 12.0);
+        frame.fill_rectangle(
+            Point::new(self.area.x + 6.0, self.bottom() - 28.0),
+            Size::new(width, 22.0),
+            self.c.hover_bg,
+        );
+        label(
+            frame,
+            readout,
+            Point::new(self.area.x + 14.0, self.bottom() - 17.0),
+            self.c.text,
+            12.0,
+            H::Left,
+            V::Center,
+        );
     }
 }
 
