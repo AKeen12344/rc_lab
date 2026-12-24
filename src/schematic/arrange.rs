@@ -209,6 +209,19 @@ mod tests {
     }
 
     #[test]
+    fn every_shipped_drawing_viewport_arranges_without_overlaps() {
+        for name in super::super::names() {
+            let s = super::super::Schematic::load(&name).unwrap();
+            let scene = s.viewport_scene(&iced::Theme::Light);
+            assert!(
+                overlaps(&scene).is_empty(),
+                "{name}: {:?}",
+                overlaps(&scene)
+            );
+        }
+    }
+
+    #[test]
     fn every_shipped_drawing_arranges_without_overlaps() {
         for name in super::super::names() {
             let bytes = super::super::read(&name).unwrap();

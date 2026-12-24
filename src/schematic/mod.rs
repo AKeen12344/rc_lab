@@ -80,14 +80,16 @@ impl Schematic {
     }
 
     /// The backend-neutral scene for the viewport: the static schematic without the labels
-    /// that update themselves from user input.
+    /// that update themselves from user input, with any remaining overlaps nudged apart.
     pub fn viewport_scene(&self, theme: &Theme) -> Scene {
         let mut doc = self.doc.clone();
         hide_dynamic(&mut doc);
         for w in &doc.warnings {
             eprintln!("{}: {w}", self.name);
         }
-        Scene::build(&doc, &qsch_theme(theme))
+        let mut scene = Scene::build(&doc, &qsch_theme(theme));
+        arrange::arrange_labels(&mut scene);
+        scene
     }
 }
 
