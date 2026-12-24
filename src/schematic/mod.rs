@@ -45,6 +45,11 @@ impl Schematic {
         })
     }
 
+    /// The file this drawing was loaded from.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The `{names}` the drawing's texts ask the page to fill in.
     pub fn placeholders(&self) -> BTreeSet<String> {
         let mut found = BTreeSet::new();

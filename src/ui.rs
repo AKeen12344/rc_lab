@@ -285,13 +285,13 @@ pub fn push_vout_lines<'a, M: 'a>(
 const SCHEMATIC_CACHE_ENTRIES: usize = 8;
 
 /// One cached render: the theme it was made from, and the handle.
-type CachedSchematic = (Theme, svg::Handle);
+type CachedSchematic = (String, Theme, svg::Handle);
 
 /// Caches rendered schematic SVG handles, so an unchanged page does not rebuild the
 /// scene and re-serialize the drawing on every frame.
 ///
 /// The viewport shows the static schematic: labels that take their text from user input
-/// are hidden, so the picture depends on the theme alone. A handle's id is a hash of its
+/// are hidden, so the picture depends only on which drawing it is and the theme. A handle's id is a hash of its
 /// bytes, so while the theme is unchanged iced's own cache skips re-rasterizing the
 /// picture as well.
 #[derive(Default)]
@@ -305,7 +305,7 @@ impl SchematicCache {
     }
 
     /// The handle of `schematic`'s static viewport under `theme`, reusing the previous
-    /// render while the theme is unchanged. `values` is accepted so callers can pass their
+    /// render while the drawing and theme are unchanged. `values` is accepted so callers can pass their
     /// current inputs, but it does not change the picture.
     pub fn handle(
         &self,
@@ -314,11 +314,12 @@ impl SchematicCache {
         _values: &[(&str, &str)],
     ) -> svg::Handle {
         let mut entries = self.entries.borrow_mut();
-        if let Some((_, handle)) = entries.iter().find(|(t, _)| t == theme) {
+        let name = schematic.name();
+        if let Some((.., handle)) = entries.iter().find(|(n, t, _)| n == name && t == theme) {
             return handle.clone();
         }
         let handle = svg::Handle::from_memory(schematic.viewport_render(theme).into_bytes());
-        entries.insert(0, (theme.clone(), handle.clone()));
+        entries.insert(0, (name.to_owned(), theme.clone(), handle.clone()));
         entries.truncate(SCHEMATIC_CACHE_ENTRIES);
         handle
     }
@@ -360,6 +361,18 @@ mod tests {
 
     fn loading() -> Schematic {
         Schematic::load("rc_lowpass.qsch").unwrap()
+    }
+
+    #[test]
+    fn another_drawing_gets_its_own_picture() {
+        let cache = SchematicCache::new();
+        let load = |name| Schematic::load(name).unwrap();
+        let npn = load("bjt_switch.qsch");
+        let pnp = load("bjt_switch_pnp.qsch");
+        let first = cache.handle(&npn, &Theme::Dark, &[]);
+        let second = cache.handle(&pnp, &Theme::Dark, &[]);
+        assert_ne!(first.id(), second.id());
+        assert_eq!(first.id(), cache.handle(&npn, &Theme::Dark, &[]).id());
     }
 
     #[test]
