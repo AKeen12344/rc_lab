@@ -176,6 +176,17 @@ impl SwitchInput {
         })
     }
 
+    /// The same supply, parts and drive seen by a PNP high-side switch with its base drive
+    /// at `level`: the emitter is at Vcc, so what turns it on is how far `level` is below
+    /// Vcc. The currents and voltages of an NPN driven by that difference are the PNP's, with
+    /// VCE and VBE read as VEC and VEB.
+    pub fn high_side(&self, level: f64) -> Self {
+        Self {
+            drive_v: (self.supply_v - level).max(0.0),
+            ..*self
+        }
+    }
+
     /// The base resistor that drives the transistor `overdrive` times as hard as saturation
     /// needs. `None` if the drive cannot turn it on at all.
     pub fn base_ohm_for(&self, overdrive: f64) -> Option<f64> {
@@ -191,6 +202,21 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() <= 1e-9 * b.abs().max(1.0)
+    }
+
+    #[test]
+    fn a_high_side_switch_is_on_when_driven_low_and_off_at_the_supply() {
+        let input = SwitchInput::default();
+        let on = input.high_side(0.0).operating_point().unwrap();
+        assert_eq!(on.region, Region::Saturated);
+        assert!(close(on.base_a, 11.3e-3));
+        for level in [12.0, 15.0, 11.5] {
+            let off = input.high_side(level).operating_point().unwrap();
+            assert_eq!(off.region, Region::Cutoff, "{level}");
+        }
+        // A 5 V logic level cannot turn off a 12 V high-side switch.
+        let stuck = input.high_side(5.0).operating_point().unwrap();
+        assert_ne!(stuck.region, Region::Cutoff);
     }
 
     #[test]

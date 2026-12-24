@@ -276,6 +276,15 @@ pub trait Circuit: Sized + 'static {
     /// When set, `OUTPUTS` holds two ways of entering the same circuit and the page offers
     /// a switch with this label, on meaning the second, in place of the output list.
     const SWITCH_LABEL: Option<&'static str> = None;
+    /// The two entries of `OUTPUTS` the switch moves between, off first. A page that also
+    /// picks between circuits gives the pair for the one `output` is showing.
+    fn switch_pair(_output: Self::Output) -> Option<(Self::Output, Self::Output)> {
+        Some((*Self::OUTPUTS.first()?, *Self::OUTPUTS.get(1)?))
+    }
+    /// The heading over the results.
+    fn results_title(_output: Self::Output) -> &'static str {
+        Self::RESULTS_TITLE
+    }
     /// Called on changing to `output`. If the boxes being hidden no longer hold usable
     /// values, the key to work them out again from, through `linked_fields`.
     fn convert_from(
@@ -823,12 +832,12 @@ fn output_picker<'a, C: Circuit>(selected: C::Output) -> Element<'a, CalcMsg<C::
     .into()
 }
 
-/// A switch between the two entries of `OUTPUTS`.
+/// A switch between the two entries of [`Circuit::switch_pair`].
 fn output_switch<'a, C: Circuit>(
     label: &'static str,
     selected: C::Output,
 ) -> Element<'a, CalcMsg<C::Output>> {
-    let (Some(&first), Some(&second)) = (C::OUTPUTS.first(), C::OUTPUTS.get(1)) else {
+    let Some((first, second)) = C::switch_pair(selected) else {
         // SWITCH_LABEL on a page without two outputs: a disabled switch, never a panic.
         return toggler(false).label(label).text_size(13).into();
     };
@@ -968,7 +977,7 @@ pub fn view<'a, C: Circuit>(
     }
 
     // Results
-    let mut lines = column![text(C::RESULTS_TITLE).size(13)].spacing(5);
+    let mut lines = column![text(C::results_title(state.output)).size(13)].spacing(5);
     if let Some(err) = &state.error {
         lines = lines.push(text(err).size(12).color(ERROR_RED));
     } else if let Some(op) = state.operating_point {
@@ -1032,7 +1041,7 @@ mod tests {
     use super::*;
     use crate::model::lcr::LcrOutput;
     use crate::pages::{
-        bjt_page::{BjtPage, Timing},
+        bjt_page::{BjtPage, Polarity, Setup, Timing},
         caps_page::CapsPage,
         coupled_page::CoupledPage,
         inds_page::IndsPage,
@@ -1079,7 +1088,14 @@ mod tests {
             }
         }
         if C::SWITCH_LABEL.is_some() {
-            assert!(C::OUTPUTS.len() >= 2, "SWITCH_LABEL needs two outputs");
+            for output in C::OUTPUTS {
+                let (off, on) = C::switch_pair(*output).expect("SWITCH_LABEL needs a pair");
+                assert!(
+                    *output == off || *output == on,
+                    "{output} is not in its pair"
+                );
+                assert!(C::OUTPUTS.contains(&off) && C::OUTPUTS.contains(&on));
+            }
         }
         // Every drawing loads, and every {placeholder} in it is something this page fills in.
         // This is what keeps the layouts and the field tables from drifting apart. A drawing
@@ -1152,8 +1168,39 @@ mod tests {
         };
         let rest = ["vcc", "vin", "vlow", "load", "base", "beta"];
         assert_eq!(shown(&s), [&["frequency", "duty"][..], &rest].concat());
-        s.update(CalcMsg::Output(Timing::OnOff));
+        s.update(CalcMsg::Output(Setup::new(Polarity::Npn, Timing::OnOff)));
         assert_eq!(shown(&s), [&["on_time", "off_time"][..], &rest].concat());
+    }
+
+    #[test]
+    fn picking_pnp_shows_its_drawing_and_a_drive_high_that_follows_vcc() {
+        use crate::model::transistor::Region;
+        let mut s = CalcState::<BjtPage>::new();
+        let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
+        s.update(CalcMsg::Output(Setup::new(
+            Polarity::Pnp,
+            Timing::FrequencyDuty,
+        )));
+        assert_eq!(s.current_drawing(), "bjt_switch_pnp.qsch");
+        assert!(s.box_shown(at("vhigh")) && !s.box_shown(at("vin")));
+        assert!(s.error.is_none(), "{:?}", s.error);
+        let off = |s: &CalcState<BjtPage>| s.operating_point.unwrap().off.unwrap().region;
+        assert_eq!(off(&s), Region::Cutoff);
+
+        s.update(CalcMsg::Field(at("vcc"), "24".into()));
+        assert_eq!(s.number("vhigh"), Some(24.0));
+        assert_eq!(off(&s), Region::Cutoff);
+        s.update(CalcMsg::Field(at("vhigh"), "5".into()));
+        assert_ne!(off(&s), Region::Cutoff);
+
+        // The load is on while V1 is low.
+        s.update(CalcMsg::Field(at("duty"), "25".into()));
+        assert!((s.operating_point.unwrap().duty - 0.75).abs() < 1e-3);
+
+        let job = s.sim_job(Analysis::Transient).unwrap();
+        let drawing = String::from_utf8_lossy(&job.drawing.unwrap()).into_owned();
+        assert!(drawing.contains("PNP(BF=100)"), "{drawing}");
+        assert!(job.builtin.contains("Q1 Vout B VCC QSW"), "{}", job.builtin);
     }
 
     #[test]
@@ -1188,19 +1235,25 @@ mod tests {
             let ok = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-3 * w);
             assert!(ok, "{got:?} is not {want:?}");
         };
-        s.update(CalcMsg::Output(Timing::OnOff));
+        s.update(CalcMsg::Output(Setup::new(Polarity::Npn, Timing::OnOff)));
         close(values(&s), [1000.0, 50.0, 500e-6, 500e-6]);
         s.update(CalcMsg::Field(at("on_time"), "300u".into()));
         s.update(CalcMsg::Field(at("off_time"), "100u".into()));
-        s.update(CalcMsg::Output(Timing::FrequencyDuty));
+        s.update(CalcMsg::Output(Setup::new(
+            Polarity::Npn,
+            Timing::FrequencyDuty,
+        )));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         // A box left unusable is worked out again, not left to fail out of sight.
         s.update(CalcMsg::Field(at("duty"), "100".into()));
-        s.update(CalcMsg::Output(Timing::OnOff));
+        s.update(CalcMsg::Output(Setup::new(Polarity::Npn, Timing::OnOff)));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         assert!(s.error.is_none(), "{:?}", s.error);
         s.update(CalcMsg::Field(at("on_time"), "".into()));
-        s.update(CalcMsg::Output(Timing::FrequencyDuty));
+        s.update(CalcMsg::Output(Setup::new(
+            Polarity::Npn,
+            Timing::FrequencyDuty,
+        )));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         assert!(s.error.is_none(), "{:?}", s.error);
     }

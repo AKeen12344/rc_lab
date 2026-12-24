@@ -89,6 +89,33 @@ pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
         + "\n"
 }
 
+/// A PNP high-side switch: the emitter on the supply, the load from the collector to ground,
+/// driven by a PWM square wave. It conducts while the drive is low.
+pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
+    let edge = n(t.edge_s);
+    [
+        "* PNP high-side switch".to_string(),
+        format!("VCC VCC 0 {}", n(s.supply_v)),
+        format!(
+            "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
+            n(s.drive_low_v),
+            n(s.drive_v),
+            n(t.on_s),
+            n(t.period_s)
+        ),
+        format!("RB N01 B {}", n(s.base_ohm)),
+        "Q1 Vout B VCC QSW".to_string(),
+        format!("RL Vout 0 {}", n(s.load_ohm)),
+        format!(".model QSW PNP(BF={})", n(s.beta)),
+        ".plot v(Vout)".to_string(),
+        ".plot v(N01)".to_string(),
+        format!(".tran {}", n(5.0 * t.period_s)),
+        ".end".to_string(),
+    ]
+    .join("\n")
+        + "\n"
+}
+
 /// An inductor with its winding resistance in series, from `a` to `b`. No resistor is written
 /// when the winding is 0, because SPICE rejects a 0 Ω resistor.
 fn inductor(tag: &str, a: &str, b: &str, l: f64, winding: f64) -> Vec<String> {

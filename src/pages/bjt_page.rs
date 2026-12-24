@@ -1,7 +1,8 @@
-//! Transistor switch page: an NPN low-side switch driven by a PWM signal. It gives the currents,
-//! VCE, the region and the power while the drive is high, and plots the drive and collector
-//! voltages over two PWM cycles.
-use super::calc_page::{Circuit, FieldSpec, Fields};
+//! Transistor switch page: an NPN low-side or a PNP high-side switch driven by a PWM signal.
+//! It gives the currents, the voltage across the transistor, the region and the power while
+//! the switch is meant to be on (drive high for the NPN, low for the PNP), and plots the drive
+//! and collector voltages over two PWM cycles. The PNP side is a first draft.
+use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
 use crate::model::transistor::{short, PwmTiming, Region, SwitchInput, SwitchOperatingPoint};
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
@@ -32,27 +33,82 @@ impl fmt::Display for Timing {
     }
 }
 
+/// Which transistor, and so which side of the load the switch is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Polarity {
+    Npn,
+    Pnp,
+}
+
+/// What the page is showing: the circuit, and how its square wave is entered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Setup {
+    pub polarity: Polarity,
+    pub timing: Timing,
+}
+
+impl Setup {
+    pub const fn new(polarity: Polarity, timing: Timing) -> Self {
+        Self { polarity, timing }
+    }
+}
+
+impl fmt::Display for Setup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.polarity {
+            Polarity::Npn => "NPN low-side",
+            Polarity::Pnp => "PNP high-side",
+        })
+    }
+}
+
 /// The switch and how fast it is being switched.
 #[derive(Debug, Clone, Copy)]
 pub struct PwmSwitch {
+    pub polarity: Polarity,
+    /// `drive_v` is the high level of the V1 pulse for either transistor.
     pub input: SwitchInput,
     pub duty_percent: f64,
     pub on_s: f64,
     pub off_s: f64,
 }
 
-/// The operating point with the drive high, and how much of the time that is.
+/// The operating point with the switch driven on, and how much of the time that is.
 #[derive(Debug, Clone, Copy)]
 pub struct SwitchResult {
-    pub high: SwitchOperatingPoint,
+    pub polarity: Polarity,
+    pub on: SwitchOperatingPoint,
+    /// The other half of the cycle, for a PNP: not cut off when the drive's high level is
+    /// too far below Vcc.
+    pub off: Option<SwitchOperatingPoint>,
     pub duty: f64,
     pub period_s: f64,
+}
+
+impl PwmSwitch {
+    /// The operating points with the drive high and with it low.
+    fn levels(&self) -> Result<(SwitchOperatingPoint, SwitchOperatingPoint), String> {
+        let s = self.input;
+        let at = |level: f64| match self.polarity {
+            Polarity::Npn => SwitchInput {
+                drive_v: level,
+                ..s
+            },
+            Polarity::Pnp => s.high_side(level),
+        };
+        let low = match self.polarity {
+            // The NPN's low level only shows in the plot: it is taken to be off.
+            Polarity::Npn => at(0.0),
+            Polarity::Pnp => at(s.drive_low_v),
+        };
+        Ok((at(s.drive_v).operating_point()?, low.operating_point()?))
+    }
 }
 
 impl Circuit for BjtPage {
     type Input = PwmSwitch;
     type Op = SwitchResult;
-    type Output = Timing;
+    type Output = Setup;
 
     const BREADCRUMB: &'static str = "RC FILTER LAB / CALCULATE / BJT";
     const RESULTS_TITLE: &'static str = "DRIVE HIGH";
@@ -74,6 +130,9 @@ impl Circuit for BjtPage {
         FieldSpec::new("vin", "Vin", "V1 Drive high Vin (V)", || {
             SwitchInput::default().drive_v
         }),
+        FieldSpec::new("vhigh", "Vin", "V1 Drive high Vin (V)", || {
+            SwitchInput::default().supply_v
+        }),
         FieldSpec::new("vlow", "Low voltage", "V1 Low voltage (V)", || {
             SwitchInput::default().drive_low_v
         }),
@@ -87,24 +146,53 @@ impl Circuit for BjtPage {
             SwitchInput::default().beta
         }),
     ];
-    const OUTPUTS: &'static [Timing] = &[Timing::FrequencyDuty, Timing::OnOff];
+    const OUTPUTS: &'static [Setup] = &[
+        Setup::new(Polarity::Npn, Timing::FrequencyDuty),
+        Setup::new(Polarity::Npn, Timing::OnOff),
+        Setup::new(Polarity::Pnp, Timing::FrequencyDuty),
+        Setup::new(Polarity::Pnp, Timing::OnOff),
+    ];
     const SWITCH_LABEL: Option<&'static str> = Some("Enter on time and off time");
 
-    fn default_output() -> Timing {
-        Timing::FrequencyDuty
+    fn default_output() -> Setup {
+        Setup::new(Polarity::Npn, Timing::FrequencyDuty)
     }
 
-    fn hides_box(output: Timing, key: &str) -> bool {
+    fn pickers(output: Setup) -> Vec<Picker<Setup>> {
+        let choices = [Polarity::Npn, Polarity::Pnp]
+            .map(|polarity| {
+                let value = Setup::new(polarity, output.timing);
+                Choice {
+                    label: match polarity {
+                        Polarity::Npn => "NPN low-side",
+                        Polarity::Pnp => "PNP high-side",
+                    },
+                    value,
+                }
+            })
+            .to_vec();
+        vec![("Transistor", choices)]
+    }
+
+    fn switch_pair(output: Setup) -> Option<(Setup, Setup)> {
+        let with = |timing| Setup::new(output.polarity, timing);
+        Some((with(Timing::FrequencyDuty), with(Timing::OnOff)))
+    }
+
+    fn hides_box(output: Setup, key: &str) -> bool {
         match key {
-            "frequency" | "duty" => output != Timing::FrequencyDuty,
-            "on_time" | "off_time" => output != Timing::OnOff,
+            "frequency" | "duty" => output.timing != Timing::FrequencyDuty,
+            "on_time" | "off_time" => output.timing != Timing::OnOff,
+            // Each transistor keeps its own drive high: 5 V logic cannot turn a PNP off.
+            "vin" => output.polarity != Polarity::Npn,
+            "vhigh" => output.polarity != Polarity::Pnp,
             _ => false,
         }
     }
 
-    fn convert_from(output: Timing, value: &dyn Fn(&str) -> Option<f64>) -> Option<&'static str> {
+    fn convert_from(output: Setup, value: &dyn Fn(&str) -> Option<f64>) -> Option<&'static str> {
         let positive = |key| value(key).is_some_and(|x| x.is_finite() && x > 0.0);
-        let (hidden_ok, source) = match output {
+        let (hidden_ok, source) = match output.timing {
             Timing::FrequencyDuty => (positive("on_time") && positive("off_time"), "duty"),
             Timing::OnOff => (
                 positive("frequency")
@@ -116,12 +204,25 @@ impl Circuit for BjtPage {
         (!hidden_ok).then_some(source)
     }
 
-    fn schematic_file(_: Timing) -> &'static str {
-        "bjt_switch.qsch"
+    fn schematic_file(output: Setup) -> &'static str {
+        match output.polarity {
+            Polarity::Npn => "bjt_switch.qsch",
+            Polarity::Pnp => "bjt_switch_pnp.qsch",
+        }
     }
 
-    fn subtitle(_: Timing) -> &'static str {
-        "NPN transistor as a low-side switch"
+    fn subtitle(output: Setup) -> &'static str {
+        match output.polarity {
+            Polarity::Npn => "NPN transistor as a low-side switch",
+            Polarity::Pnp => "PNP transistor as a high-side switch (draft)",
+        }
+    }
+
+    fn results_title(output: Setup) -> &'static str {
+        match output.polarity {
+            Polarity::Npn => Self::RESULTS_TITLE,
+            Polarity::Pnp => "DRIVE LOW (SWITCH ON)",
+        }
     }
 
     fn derived_values(value: &dyn Fn(&str) -> Option<f64>) -> Vec<(&'static str, String)> {
@@ -145,6 +246,9 @@ impl Circuit for BjtPage {
     ) -> Vec<(&'static str, String)> {
         let positive = |key| value(key).filter(|x| x.is_finite() && *x > 0.0);
         match changed {
+            "vcc" => positive("vcc")
+                .map(|vcc| vec![("vhigh", short(vcc))])
+                .unwrap_or_default(),
             "frequency" | "duty" => {
                 let duty = positive("duty").filter(|d| *d < 100.0);
                 let Some((hz, duty)) = positive("frequency").zip(duty) else {
@@ -169,11 +273,15 @@ impl Circuit for BjtPage {
         }
     }
 
-    fn build(f: &Fields, _: Timing) -> PwmSwitch {
+    fn build(f: &Fields, output: Setup) -> PwmSwitch {
         PwmSwitch {
+            polarity: output.polarity,
             input: SwitchInput {
                 supply_v: f.get("vcc"),
-                drive_v: f.get("vin"),
+                drive_v: f.get(match output.polarity {
+                    Polarity::Npn => "vin",
+                    Polarity::Pnp => "vhigh",
+                }),
                 drive_low_v: f.get("vlow"),
                 load_ohm: f.get("load"),
                 base_ohm: f.get("base"),
@@ -192,14 +300,27 @@ impl Circuit for BjtPage {
         if !(s.on_s > 0.0 && s.off_s > 0.0) {
             return Err("On time and off time must be greater than zero.".into());
         }
+        if s.polarity == Polarity::Pnp
+            && !(s.input.drive_low_v.is_finite() && s.input.drive_v > s.input.drive_low_v)
+        {
+            return Err("Drive high must be above the low voltage.".into());
+        }
         s.input.validate()
     }
 
     fn operating_point(s: &PwmSwitch, _hz: f64) -> Result<SwitchResult, String> {
         let period_s = s.on_s + s.off_s;
+        let (high, low) = s.levels()?;
+        // The V1 pulse is high for the on time, which is when a PNP is off.
+        let (on, off, on_s) = match s.polarity {
+            Polarity::Npn => (high, None, s.on_s),
+            Polarity::Pnp => (low, Some(high), s.off_s),
+        };
         Ok(SwitchResult {
-            high: s.input.operating_point()?,
-            duty: s.on_s / period_s,
+            polarity: s.polarity,
+            on,
+            off,
+            duty: on_s / period_s,
             period_s,
         })
     }
@@ -209,7 +330,7 @@ impl Circuit for BjtPage {
     }
 
     fn waveform(s: &PwmSwitch) -> Option<Wave> {
-        let op = s.input.operating_point().ok()?;
+        let (high, low) = s.levels().ok()?;
         let period = s.on_s + s.off_s;
         let on_samples = (s.on_s / period * SAMPLES_PER_CYCLE as f64).round() as usize;
         let steps = 2 * SAMPLES_PER_CYCLE;
@@ -230,10 +351,17 @@ impl Circuit for BjtPage {
                     role: TraceRole::Source,
                     points: trace(s.input.drive_v, s.input.drive_low_v),
                 },
-                WaveTrace {
-                    name: "VCE",
-                    role: TraceRole::Output,
-                    points: trace(op.vce, s.input.supply_v),
+                match s.polarity {
+                    Polarity::Npn => WaveTrace {
+                        name: "VCE",
+                        role: TraceRole::Output,
+                        points: trace(high.vce, s.input.supply_v),
+                    },
+                    Polarity::Pnp => WaveTrace {
+                        name: "Vout",
+                        role: TraceRole::Output,
+                        points: trace(high.load_v, low.load_v),
+                    },
                 },
             ],
             levels: Vec::new(),
@@ -241,7 +369,11 @@ impl Circuit for BjtPage {
     }
 
     fn netlist(s: &PwmSwitch, _: &Plan) -> String {
-        netlist::transistor_switch(&s.input, &PwmTiming::new(s.on_s, s.off_s))
+        let timing = PwmTiming::new(s.on_s, s.off_s);
+        match s.polarity {
+            Polarity::Npn => netlist::transistor_switch(&s.input, &timing),
+            Polarity::Pnp => netlist::transistor_switch_pnp(&s.input, &timing),
+        }
     }
 
     fn result_lines<'a, M: 'a>(
@@ -250,13 +382,17 @@ impl Circuit for BjtPage {
         lines: Column<'a, M>,
     ) -> Column<'a, M> {
         let line = |s: String| text(s).size(12);
-        let op = result.high;
+        let op = result.on;
+        let across = match result.polarity {
+            Polarity::Npn => "VCE",
+            Polarity::Pnp => "VEC",
+        };
         let mut lines = lines
             .push(line(format!("Region: {}", op.region.label())))
             .push(line(format!("IB: {}", si(op.base_a, "A"))))
             .push(line(format!("IC(sat): {}", si(op.saturation_a, "A"))))
             .push(line(format!("IC: {}", si(op.collector_a, "A"))))
-            .push(line(format!("VCE: {}", si(op.vce, "V"))))
+            .push(line(format!("{across}: {}", si(op.vce, "V"))))
             .push(line(format!("Load voltage: {}", si(op.load_v, "V"))))
             .push(line(format!("P load: {}", si(op.load_w, "W"))))
             .push(line(format!("P collector: {}", si(op.collector_w, "W"))))
@@ -266,15 +402,28 @@ impl Circuit for BjtPage {
                 .push(line(format!("Forced β (IC/IB): {:.1}", op.forced_beta)))
                 .push(line(format!("Overdrive: {:.2} ×", op.overdrive)));
         }
+        if let Some(off) = result.off.filter(|off| off.region != Region::Cutoff) {
+            lines = lines.push(line(format!(
+                "Drive high does NOT turn it off (IC {}): raise it to Vcc.",
+                si(off.collector_a, "A")
+            )));
+        }
+        // Averages over the cycle include whatever still flows while it should be off.
+        let (off_a, off_w) = result
+            .off
+            .map_or((0.0, 0.0), |off| (off.collector_a, off.load_w));
         lines
             .push(line(format!("Period: {}", si(result.period_s, "s"))))
             .push(line(format!(
                 "Average IC: {}",
-                si(op.collector_a * result.duty, "A")
+                si(
+                    op.collector_a * result.duty + off_a * (1.0 - result.duty),
+                    "A"
+                )
             )))
             .push(line(format!(
                 "Average P load: {}",
-                si(op.load_w * result.duty, "W")
+                si(op.load_w * result.duty + off_w * (1.0 - result.duty), "W")
             )))
     }
 }

@@ -32,6 +32,13 @@ bjt_switch.qsch
   text (170,-101) 1 7 | {vcc}
   text (-800,-1420) 1 7 | ﻿.model NPN NPN(BF={beta})\n.plot V(N01) V(Vout)\n.tran {stop}
   text (-800,-750) 1 7 | ﻿V1 pulse, low 0 V to high {vin} V, delay 0\nRise time {edge}s, fall time {edge}s\nOn time {ton}s, period {period}s
+bjt_switch_pnp.qsch
+  text (-1000,-350) 1 7 | PULSE {vlow} {vhigh} 0 {edge} {edge} {ton} {period}
+  text (-140,0) 1 109 | {base}
+  text (100,-220) 1 7 | {load}
+  text (170,-101) 1 7 | {vcc}
+  text (-800,-1420) 1 7 | ﻿.model PNP PNP(BF={beta})\n.plot V(N01) V(Vout)\n.tran {stop}
+  text (-800,-750) 1 7 | ﻿V1 pulse, low 0 V to high {vhigh} V, delay 0\nRise time {edge}s, fall time {edge}s\nOn time {ton}s, period {period}s
 supply_bridge.qsch
   text (-190,-150) 1 11 | {source}
   text (-500,-908) 1 13 | Turns={ratio} 1
