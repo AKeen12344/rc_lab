@@ -946,7 +946,9 @@ pub fn view<'a, C: Circuit>(
             inputs = inputs.push(text(spec.group).size(17));
             if group.is_empty() {
                 let pickers = C::pickers(state.output);
-                if let Some(label) = C::SWITCH_LABEL {
+                if let Some(label) =
+                    C::SWITCH_LABEL.filter(|_| C::switch_pair(state.output).is_some())
+                {
                     inputs = inputs.push(output_switch::<C>(label, state.output));
                 } else if pickers.is_empty() && C::OUTPUTS.len() > 1 {
                     inputs = inputs.push(output_picker::<C>(state.output));
@@ -1041,7 +1043,7 @@ mod tests {
     use super::*;
     use crate::model::lcr::LcrOutput;
     use crate::pages::{
-        bjt_page::{BjtPage, Polarity, Setup, Timing},
+        bjt_page::{BjtPage, Setup, Timing},
         caps_page::CapsPage,
         coupled_page::CoupledPage,
         inds_page::IndsPage,
@@ -1089,7 +1091,9 @@ mod tests {
         }
         if C::SWITCH_LABEL.is_some() {
             for output in C::OUTPUTS {
-                let (off, on) = C::switch_pair(*output).expect("SWITCH_LABEL needs a pair");
+                let Some((off, on)) = C::switch_pair(*output) else {
+                    continue;
+                };
                 assert!(
                     *output == off || *output == on,
                     "{output} is not in its pair"
@@ -1158,7 +1162,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_page_shows_one_pair_of_timing_boxes_and_every_other_setting() {
+    fn the_npn_takes_a_dc_drive_and_the_pnp_one_pair_of_timing_boxes() {
         let mut s = CalcState::<BjtPage>::new();
         let shown = |s: &CalcState<BjtPage>| -> Vec<&str> {
             (0..BjtPage::FIELDS.len())
@@ -1166,9 +1170,16 @@ mod tests {
                 .map(|i| BjtPage::FIELDS[i].key)
                 .collect()
         };
-        let rest = ["vcc", "vin", "vlow", "load", "base", "beta"];
+        assert_eq!(shown(&s), ["vcc", "vin", "load", "base", "beta"]);
+        let job = s.sim_job(Analysis::Transient).unwrap();
+        assert!(job.builtin.contains("VIN N01 0 5e0\n"), "{}", job.builtin);
+        let drawing = String::from_utf8_lossy(&job.drawing.unwrap()).into_owned();
+        assert!(!drawing.contains("PULSE") && drawing.contains("NPN(BF=100)"));
+
+        let rest = ["vcc", "vhigh", "vlow", "load", "base", "beta"];
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         assert_eq!(shown(&s), [&["frequency", "duty"][..], &rest].concat());
-        s.update(CalcMsg::Output(Setup::new(Polarity::Npn, Timing::OnOff)));
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::OnOff)));
         assert_eq!(shown(&s), [&["on_time", "off_time"][..], &rest].concat());
     }
 
@@ -1177,10 +1188,7 @@ mod tests {
         use crate::model::transistor::Region;
         let mut s = CalcState::<BjtPage>::new();
         let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
-        s.update(CalcMsg::Output(Setup::new(
-            Polarity::Pnp,
-            Timing::FrequencyDuty,
-        )));
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         assert_eq!(s.current_drawing(), "bjt_switch_pnp.qsch");
         assert!(s.box_shown(at("vhigh")) && !s.box_shown(at("vin")));
         assert!(s.error.is_none(), "{:?}", s.error);
@@ -1206,6 +1214,7 @@ mod tests {
     #[test]
     fn frequency_duty_and_on_off_times_stay_in_step() {
         let mut s = CalcState::<BjtPage>::new();
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
         let mut edit = |key: &str, text: &str| {
             s.update(CalcMsg::Field(at(key), text.into()));
@@ -1227,6 +1236,7 @@ mod tests {
     #[test]
     fn switching_between_the_two_timing_entries_converts_each_way() {
         let mut s = CalcState::<BjtPage>::new();
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         let at = |key: &str| BjtPage::FIELDS.iter().position(|f| f.key == key).unwrap();
         let values = |s: &CalcState<BjtPage>| {
             ["frequency", "duty", "on_time", "off_time"].map(|k| s.number(k).unwrap())
@@ -1235,25 +1245,19 @@ mod tests {
             let ok = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1e-3 * w);
             assert!(ok, "{got:?} is not {want:?}");
         };
-        s.update(CalcMsg::Output(Setup::new(Polarity::Npn, Timing::OnOff)));
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::OnOff)));
         close(values(&s), [1000.0, 50.0, 500e-6, 500e-6]);
         s.update(CalcMsg::Field(at("on_time"), "300u".into()));
         s.update(CalcMsg::Field(at("off_time"), "100u".into()));
-        s.update(CalcMsg::Output(Setup::new(
-            Polarity::Npn,
-            Timing::FrequencyDuty,
-        )));
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         // A box left unusable is worked out again, not left to fail out of sight.
         s.update(CalcMsg::Field(at("duty"), "100".into()));
-        s.update(CalcMsg::Output(Setup::new(Polarity::Npn, Timing::OnOff)));
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::OnOff)));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         assert!(s.error.is_none(), "{:?}", s.error);
         s.update(CalcMsg::Field(at("on_time"), "".into()));
-        s.update(CalcMsg::Output(Setup::new(
-            Polarity::Npn,
-            Timing::FrequencyDuty,
-        )));
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         close(values(&s), [2500.0, 75.0, 300e-6, 100e-6]);
         assert!(s.error.is_none(), "{:?}", s.error);
     }
@@ -1302,8 +1306,9 @@ mod tests {
     }
 
     #[test]
-    fn the_bjt_drawing_rolls_a_complete_pulse_source() {
-        let s = CalcState::<BjtPage>::new();
+    fn the_pnp_drawing_rolls_a_complete_pulse_source() {
+        let mut s = CalcState::<BjtPage>::new();
+        s.update(CalcMsg::Output(Setup::Pnp(Timing::FrequencyDuty)));
         let (_, bytes) = s.roll().unwrap();
         let text = String::from_utf8_lossy(&bytes);
         let spec = text

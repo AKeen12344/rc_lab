@@ -62,27 +62,20 @@ fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
     out.join("\n") + "\n"
 }
 
-/// An NPN low-side switch driven by a PWM square wave from 0 V to Vin, run as a transient
-/// over five PWM cycles.
-pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
-    let edge = n(t.edge_s);
+/// An NPN low-side switch with a DC supply driving the base, run as a short transient so
+/// there is something to plot.
+pub fn transistor_switch(s: &SwitchInput, stop_s: f64) -> String {
     [
         "* Transistor switch".to_string(),
         format!("VCC VCC 0 {}", n(s.supply_v)),
-        format!(
-            "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
-            n(s.drive_low_v),
-            n(s.drive_v),
-            n(t.on_s),
-            n(t.period_s)
-        ),
+        format!("VIN N01 0 {}", n(s.drive_v)),
         format!("RB N01 B {}", n(s.base_ohm)),
         format!("RL VCC Vout {}", n(s.load_ohm)),
         "Q1 Vout B 0 QSW".to_string(),
         format!(".model QSW NPN(BF={})", n(s.beta)),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
-        format!(".tran {}", n(5.0 * t.period_s)),
+        format!(".tran {}", n(stop_s)),
         ".end".to_string(),
     ]
     .join("\n")
@@ -455,11 +448,11 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_transistor_switch_deck_drives_the_base_through_its_resistor() {
-        let timing = super::PwmTiming::square(1000.0);
-        let deck = super::transistor_switch(&Default::default(), &timing);
+    fn the_transistor_switch_deck_drives_the_base_with_dc() {
+        let deck = super::transistor_switch(&Default::default(), 5e-3);
         for part in [
             "VCC VCC 0 1.2e1",
+            "VIN N01 0 5e0",
             "RB N01 B 1e3",
             "RL VCC Vout 1.2e2",
             "Q1 Vout B 0 QSW",
@@ -468,16 +461,17 @@ mod tests {
         ] {
             assert!(deck.contains(part), "{part}: {deck}");
         }
+        assert!(!deck.contains("PULSE"), "{deck}");
     }
 
     #[test]
-    fn the_transistor_switch_deck_uses_the_drives_low_level() {
+    fn the_pnp_deck_pulses_between_the_drives_two_levels() {
         let timing = super::PwmTiming::square(1000.0);
         let input = crate::model::transistor::SwitchInput {
             drive_low_v: 1.0,
             ..Default::default()
         };
-        let deck = super::transistor_switch(&input, &timing);
+        let deck = super::transistor_switch_pnp(&input, &timing);
         assert!(
             deck.contains(&format!("PULSE({} ", super::n(1.0))),
             "{deck}"

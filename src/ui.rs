@@ -367,7 +367,7 @@ mod tests {
     fn another_drawing_gets_its_own_picture() {
         let cache = SchematicCache::new();
         let load = |name| Schematic::load(name).unwrap();
-        let npn = load("bjt_switch.qsch");
+        let npn = load("bjt_switch_npn.qsch");
         let pnp = load("bjt_switch_pnp.qsch");
         let first = cache.handle(&npn, &Theme::Dark, &[]);
         let second = cache.handle(&pnp, &Theme::Dark, &[]);

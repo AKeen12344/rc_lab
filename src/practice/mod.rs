@@ -722,7 +722,8 @@ mod tests {
 
     #[test]
     fn drawings_have_a_frequency_in_range() {
-        for (name, ws) in sheets() {
+        // The transistor switch is driven by DC: it has no frequency.
+        for (name, ws) in sheets().into_iter().filter(|(name, _)| *name != "bjt") {
             let f = ws
                 .drawing
                 .values
