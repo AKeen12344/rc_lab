@@ -344,6 +344,7 @@ impl Circuit for BjtPage {
                 .collect()
         };
         Some(Wave {
+            tau_s: None,
             duration_s: 2.0 * period,
             traces: vec![
                 WaveTrace {

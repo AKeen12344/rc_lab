@@ -3,6 +3,7 @@
 //! pan: two cycles of a mains waveform have nothing to zoom into.
 use super::ticks::{fmt_tick, linear_ticks};
 use super::{fade, label, plot_area, Colors};
+use crate::model::units::engineering_parts;
 use iced::{
     alignment, mouse,
     widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke},
@@ -34,6 +35,9 @@ pub struct Wave {
     pub traces: Vec<WaveTrace>,
     /// Dashed horizontal lines across the plot, as (volts, label).
     pub levels: Vec<(f64, String)>,
+    /// The circuit's time constant. When there is one, the bottom axis counts time constants
+    /// and the time scale moves to the top.
+    pub tau_s: Option<f64>,
 }
 
 impl Wave {
@@ -52,6 +56,36 @@ impl Wave {
             if lo < 0.0 { lo - 0.06 * span } else { 0.0 },
             hi + 0.1 * span,
         )
+    }
+
+    /// Round times along the axis, as (seconds, label in [`Wave::time_unit`]s).
+    fn time_ticks(&self) -> Vec<(f64, String)> {
+        let (unit_s, _) = self.time_unit();
+        // A hair past the end: 5τ can come out as 4.999999999999999 and lose its last tick.
+        linear_ticks(0.0, self.duration_s / unit_s * (1.0 + 1e-9), 8.0)
+            .into_iter()
+            .map(|t| (t * unit_s, fmt_tick(t)))
+            .collect()
+    }
+
+    /// The bottom axis of a plot with a time constant, as (seconds, "2τ"), in time order.
+    fn tau_ticks(&self) -> Vec<(f64, String)> {
+        let Some(tau) = self.tau_s.filter(|t| t.is_finite() && *t > 0.0) else {
+            return Vec::new();
+        };
+        linear_ticks(0.0, self.duration_s / tau * (1.0 + 1e-9), 6.0)
+            .into_iter()
+            .map(|n| {
+                // Rounded so that a step like 0.2 never prints as 0.6000000000000001.
+                let shown = (n * 1000.0).round() / 1000.0;
+                let text = if shown == 0.0 {
+                    "0".into()
+                } else {
+                    format!("{shown}τ")
+                };
+                (n * tau, text)
+            })
+            .collect()
     }
 
     /// The time axis as (seconds per label unit, unit name), so a 33 ms plot reads in ms.
@@ -116,7 +150,7 @@ impl<M> canvas::Program<M> for WavePlot<M> {
             return vec![frame.into_geometry()];
         };
 
-        let (unit_s, unit_name) = wave.time_unit();
+        let (_, unit_name) = wave.time_unit();
         let (y_lo, y_hi) = wave.y_range();
         let x_of = |t: f64| area.x + (t / wave.duration_s) as f32 * area.width;
         let y_of = |v: f64| area.y + ((y_hi - v) / (y_hi - y_lo)) as f32 * area.height;
@@ -145,21 +179,44 @@ impl<M> canvas::Program<M> for WavePlot<M> {
                 V::Center,
             );
         }
-        for t in linear_ticks(0.0, wave.duration_s / unit_s, 8.0) {
-            let x = x_of(t * unit_s);
+        // The grid follows the bottom axis: time constants if there is one, else time.
+        let tau_ticks = wave.tau_ticks();
+        let time_ticks = wave.time_ticks();
+        let has_tau = !tau_ticks.is_empty();
+        for (t, text) in if has_tau { &tau_ticks } else { &time_ticks } {
+            let x = x_of(*t);
             frame.stroke(
                 &Path::line(Point::new(x, area.y), Point::new(x, bottom)),
                 Stroke::default().with_color(c.grid).with_width(1.0),
             );
             label(
                 &mut frame,
-                fmt_tick(t),
+                text.clone(),
                 Point::new(x, bottom + 6.0),
                 c.dim,
                 11.0,
                 H::Center,
                 V::Top,
             );
+        }
+        if has_tau {
+            // The time scale along the top, with its own marks: it need not line up with τ.
+            for (t, text) in &time_ticks {
+                let x = x_of(*t);
+                frame.stroke(
+                    &Path::line(Point::new(x, area.y), Point::new(x, area.y + 5.0)),
+                    Stroke::default().with_color(c.frame).with_width(1.0),
+                );
+                label(
+                    &mut frame,
+                    text.clone(),
+                    Point::new(x, area.y - 3.0),
+                    c.dim,
+                    11.0,
+                    H::Center,
+                    V::Bottom,
+                );
+            }
         }
 
         // ---- reference levels, dashed, labeled at the right edge ----
@@ -224,24 +281,46 @@ impl<M> canvas::Program<M> for WavePlot<M> {
         label(
             &mut frame,
             "Voltage (V)".into(),
-            Point::new(10.0, 16.0),
+            Point::new(10.0, if has_tau { 10.0 } else { 16.0 }),
             c.dim,
             12.0,
             H::Left,
             V::Center,
         );
+        let bottom_title = match wave.tau_s.filter(|_| has_tau) {
+            Some(tau) => {
+                let (mantissa, prefix) = engineering_parts(tau, 3);
+                format!("Time constants (τ = {mantissa} {prefix}s)")
+            }
+            None => format!("Time ({unit_name})"),
+        };
+        if has_tau {
+            label(
+                &mut frame,
+                format!("Time ({unit_name})"),
+                Point::new(right, 10.0),
+                c.dim,
+                12.0,
+                H::Right,
+                V::Center,
+            );
+        }
         label(
             &mut frame,
-            format!("Time ({unit_name})"),
+            bottom_title,
             Point::new(area.x + area.width / 2.0, size.height - 10.0),
             c.dim,
             12.0,
             H::Center,
             V::Center,
         );
-        let mut x = area.x + 10.0;
+        // The legend sits just above the plot, or higher to leave room for a top scale.
+        let (mut x, y) = if has_tau {
+            (area.x + 30.0, 10.0)
+        } else {
+            (area.x + 10.0, area.y - 16.0)
+        };
         for trace in &wave.traces {
-            let y = area.y - 16.0;
             frame.stroke(
                 &Path::line(Point::new(x, y), Point::new(x + 22.0, y)),
                 Stroke::default()
@@ -276,6 +355,7 @@ mod tests {
                 points,
             }],
             levels,
+            tau_s: None,
         }
     }
 
@@ -300,6 +380,30 @@ mod tests {
         assert!(hi > lo, "{lo} {hi}");
         let (lo, hi) = wave(vec![(0.0, 0.0), (1.0, 0.0)], vec![], 1.0).y_range();
         assert!(hi > lo, "{lo} {hi}");
+    }
+
+    #[test]
+    fn a_time_constant_labels_the_bottom_axis_in_tau() {
+        let mut w = wave(vec![], vec![], 5.0);
+        assert!(w.tau_ticks().is_empty());
+        w.tau_s = Some(1.0);
+        let labels: Vec<String> = w.tau_ticks().into_iter().map(|t| t.1).collect();
+        assert_eq!(labels, ["0", "1τ", "2τ", "3τ", "4τ", "5τ"]);
+        // The ticks are placed in seconds, whatever τ is.
+        w.duration_s = 0.01;
+        w.tau_s = Some(0.002);
+        let (at, text) = w.tau_ticks().pop().unwrap();
+        assert!((at - 0.01).abs() < 1e-12 && text == "5τ", "{at} {text}");
+    }
+
+    #[test]
+    fn rounding_does_not_drop_the_last_tick_of_either_axis() {
+        // 10 kΩ × 100 µF, as the input boxes parse it, is a hair under 1 s.
+        let tau = 10e3 * (100.0 * 1e-6);
+        let mut w = wave(vec![], vec![], 5.0 * tau);
+        w.tau_s = Some(tau);
+        assert_eq!(w.tau_ticks().last().unwrap().1, "5τ");
+        assert_eq!(w.time_ticks().last().unwrap().1, "5");
     }
 
     #[test]

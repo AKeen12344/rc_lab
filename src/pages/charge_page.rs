@@ -111,6 +111,7 @@ impl Circuit for ChargePage {
         let supply = vec![(0.0, s.supply_v), (duration_s, s.supply_v)];
         Some(Wave {
             duration_s,
+            tau_s: Some(s.tau_s()),
             traces: vec![
                 WaveTrace {
                     name: "V1",

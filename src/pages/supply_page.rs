@@ -185,6 +185,7 @@ impl Circuit for SupplyPage {
         let w = input.waveforms().ok()?;
         let op = input.operating_point().ok()?;
         Some(Wave {
+            tau_s: None,
             duration_s: w.duration_s,
             traces: vec![
                 WaveTrace {
