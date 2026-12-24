@@ -38,6 +38,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
     let mut input = SwitchInput {
         supply_v: rng.pick(&SUPPLIES),
         drive_v: rng.pick(&DRIVES),
+        drive_low_v: 0.0,
         // 47 Ω to 820 Ω: a relay coil, small motor or LED string.
         load_ohm: resistor(rng, 2..=2),
         base_ohm: 1000.0,
@@ -68,15 +69,16 @@ pub fn sheet(s: &Setup) -> Worksheet {
         "RC FILTER LAB / PRACTICE / BJT",
         BjtPage::subtitle(Timing::FrequencyDuty),
         vec![
-            format!("Supply Vcc = {}", si(input.supply_v, "V")),
+            format!("V2 Supply Vcc = {}", si(input.supply_v, "V")),
             format!(
-                "Drive: square wave, 0 V to Vin = {}, {}",
+                "V1 Drive: square wave, {} to Vin = {}, {}",
+                si(input.drive_low_v, "V"),
                 si(input.drive_v, "V"),
                 si(PWM_HZ, "Hz")
             ),
-            format!("Load RL = {}", si(input.load_ohm, "Ω")),
-            format!("Base resistor RB = {}", si(input.base_ohm, "Ω")),
-            format!("Current gain β = {}", format_prefixed(input.beta)),
+            format!("RL Load = {}", si(input.load_ohm, "Ω")),
+            format!("RB Base resistor = {}", si(input.base_ohm, "Ω")),
+            format!("Q1 Current gain β = {}", format_prefixed(input.beta)),
             format!("Take VBE = {VBE} V and VCE(sat) = {VCE_SAT} V"),
         ],
         Drawing {
@@ -85,6 +87,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("frequency", format_prefixed(PWM_HZ)),
                 ("vcc", format_prefixed(input.supply_v)),
                 ("vin", format_prefixed(input.drive_v)),
+                ("vlow", format_prefixed(input.drive_low_v)),
                 ("load", format_prefixed(input.load_ohm)),
                 ("base", format_prefixed(input.base_ohm)),
                 ("beta", format_prefixed(input.beta)),

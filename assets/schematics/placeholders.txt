@@ -26,7 +26,7 @@ supply_half.qsch
   text (-500,-908) 1 13 | Turns={ratio} 1
   text (190,-150) 1 11 | {source}
 bjt_switch.qsch
-  text (-1000,-150) 1 7 | PULSE 0 {vin} 0 {edge} {edge} {ton} {period}
+  text (-1000,-150) 1 7 | PULSE {vlow} {vin} 0 {edge} {edge} {ton} {period}
   text (-60,800) 1 109 | {base}
   text (100,-100) 1 7 | {load}
   text (170,-101) 1 7 | {vcc}

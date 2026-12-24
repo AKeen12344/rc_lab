@@ -96,6 +96,13 @@ impl FieldSpec {
         }
     }
 
+    /// Overrides the row label, so a field can name the schematic element it drives
+    /// (for example `V1 Frequency (Hz)`).
+    pub const fn labeled(mut self, label: &'static str) -> Self {
+        self.label = label;
+        self
+    }
+
     /// `default_rms` is in volts RMS; the field starts out in RMS mode.
     pub const fn voltage(name: &'static str, default_rms: fn() -> f64) -> Self {
         Self {
@@ -1143,7 +1150,7 @@ mod tests {
                 .map(|i| BjtPage::FIELDS[i].key)
                 .collect()
         };
-        let rest = ["vcc", "vin", "load", "base", "beta"];
+        let rest = ["vcc", "vin", "vlow", "load", "base", "beta"];
         assert_eq!(shown(&s), [&["frequency", "duty"][..], &rest].concat());
         s.update(CalcMsg::Output(Timing::OnOff));
         assert_eq!(shown(&s), [&["on_time", "off_time"][..], &rest].concat());
