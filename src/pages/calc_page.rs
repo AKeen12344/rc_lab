@@ -1259,6 +1259,32 @@ mod tests {
     }
 
     #[test]
+    fn the_discharge_mode_has_its_own_boxes_drawing_and_no_source() {
+        use crate::pages::charge_page::{ChargePage, Mode};
+        let mut s = CalcState::<ChargePage>::new();
+        let shown = |s: &CalcState<ChargePage>| -> Vec<&str> {
+            (0..ChargePage::FIELDS.len())
+                .filter(|i| s.box_shown(*i))
+                .map(|i| ChargePage::FIELDS[i].key)
+                .collect()
+        };
+        let charge = ["vin", "v0", "resistance", "capacitance", "time", "target"];
+        assert_eq!(shown(&s), charge);
+        s.update(CalcMsg::Output(Mode::Discharge));
+        let discharge = ["vc0", "resistance", "capacitance", "time", "target_d"];
+        assert_eq!(shown(&s), discharge);
+        assert_eq!(s.current_drawing(), "cap_discharge.qsch");
+        let point = s.operating_point.unwrap().point;
+        assert!((point.capacitor_v - 12.0 * (-1.0f64).exp()).abs() < 1e-6);
+        assert!((point.to_target_s.unwrap() - 4f64.ln()).abs() < 1e-6);
+        let job = s.sim_job(Analysis::Transient).unwrap();
+        let drawing = String::from_utf8_lossy(&job.drawing.unwrap()).into_owned();
+        assert!(drawing.contains(".ic V(Vout)=12"), "{drawing}");
+        assert!(!drawing.contains("symbol V"), "{drawing}");
+        assert!(!job.builtin.contains("V1 "), "{}", job.builtin);
+    }
+
+    #[test]
     fn the_charge_circuit_is_a_dc_source_with_an_initial_condition() {
         use crate::pages::charge_page::ChargePage;
         let job = CalcState::<ChargePage>::new()

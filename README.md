@@ -200,7 +200,7 @@ Probably other than AC or DC module:
 * Wheatstone bridge
 * Mesh analysis
 * DC Diodes
-* Capacitor charge (Tau, etc): done, see the CHARGE calculator and worksheet
+* Capacitor charge (Tau, etc): done, see the CHARGE calculator (charge and discharge) and worksheet
 
 #### Quiz:
 * Quiz mode is in (see Features). A question is one section of a generated practice worksheet, scored per answer box.

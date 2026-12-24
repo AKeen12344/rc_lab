@@ -41,6 +41,7 @@ pub struct ChargePoint {
     pub start_current_a: f64,
     pub charge_c: f64,
     pub energy_j: f64,
+    pub start_energy_j: f64,
     pub final_energy_j: f64,
     /// `None` if the capacitor never gets to the target.
     pub to_target_s: Option<f64>,
@@ -96,6 +97,7 @@ impl ChargeInput {
             start_current_a: (self.supply_v - self.start_v) / self.resistance_ohm,
             charge_c: self.capacitance_f * v,
             energy_j: energy(v),
+            start_energy_j: energy(self.start_v),
             final_energy_j: energy(self.supply_v),
             to_target_s: self.time_to(self.target_v),
         })

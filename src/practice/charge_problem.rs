@@ -2,8 +2,8 @@
 //! to reach a voltage and the energy. One problem in three is a discharge.
 use super::*;
 use crate::model::charge::{ChargeInput, SETTLED_TAUS};
-use crate::pages::calc_page::{Circuit, Fixed};
-use crate::pages::charge_page::{drawing_timing, ChargePage};
+use crate::pages::calc_page::Circuit;
+use crate::pages::charge_page::{drawing_timing, ChargePage, Mode};
 
 const SUPPLIES: [f64; 4] = [5.0, 9.0, 12.0, 24.0];
 /// The moment asked about, in time constants.
@@ -35,24 +35,35 @@ pub fn setup(rng: &mut Rng) -> ChargeInput {
 pub fn sheet(s: &ChargeInput) -> Worksheet {
     let p = s.point().expect("generated problems are valid");
     let charging = s.supply_v > s.start_v;
+    let mode = if charging {
+        Mode::Charge
+    } else {
+        Mode::Discharge
+    };
+    let source = if charging {
+        format!("V1 = {} DC, connected at t = 0", si(s.supply_v, "V"))
+    } else {
+        "No source: C1 discharges through R1 from t = 0".to_string()
+    };
     let mut values = vec![
         ("vin", format_prefixed(s.supply_v)),
         ("v0", format_prefixed(s.start_v)),
+        ("vc0", format_prefixed(s.start_v)),
         ("resistance", format_prefixed(s.resistance_ohm)),
         ("capacitance", format_prefixed(s.capacitance_f)),
     ];
     values.extend(drawing_timing(Some(SETTLED_TAUS * s.tau_s())));
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / CHARGE",
-        ChargePage::subtitle(Fixed::Only),
+        ChargePage::subtitle(mode),
         vec![
-            format!("V1 = {} DC, connected at t = 0", si(s.supply_v, "V")),
+            source,
             format!("C1 starts at {}", si(s.start_v, "V")),
             format!("R1 = {}", si(s.resistance_ohm, "Ω")),
             format!("C1 = {}", si(s.capacitance_f, "F")),
         ],
         Drawing {
-            file: ChargePage::schematic_file(Fixed::Only),
+            file: ChargePage::schematic_file(mode),
             values,
         },
     );
@@ -66,7 +77,11 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
     );
     ws.rows(
         format!("AT t = {}", si(s.time_s, "s")),
-        Some("VC = V1 + (V0 − V1) × e^(−t / τ). The current is (V1 − VC) / R1."),
+        Some(if charging {
+            "VC = V1 + (V0 − V1) × e^(−t / τ). The current is (V1 − VC) / R1."
+        } else {
+            "VC = V0 × e^(−t / τ). The current is VC / R1."
+        }),
         [
             Question::volts("VC", p.capacitor_v),
             // Its size: which way it flows follows from charging or discharging.
@@ -79,12 +94,20 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
             if charging { "CHARGE" } else { "DISCHARGE" },
             si(s.target_v, "V")
         ),
-        Some("t = τ × ln((V1 − V0) / (V1 − VC))."),
+        Some(if charging {
+            "t = τ × ln((V1 − V0) / (V1 − VC))."
+        } else {
+            "t = τ × ln(V0 / VC)."
+        }),
         p.to_target_s.map(|t| Question::seconds("Time", t)),
     );
     let most = s.supply_v.max(s.start_v);
     ws.rows(
-        "FULLY CHARGED",
+        if charging {
+            "FULLY CHARGED"
+        } else {
+            "AT THE START"
+        },
         Some("The starting current is the largest. Energy = ½ × C × V²."),
         [
             Question::amps("Peak current", p.start_current_a.abs()),
