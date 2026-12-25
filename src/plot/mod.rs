@@ -4,7 +4,7 @@
 //! and the events and view state the app owns. The mouse handling is in `input`.
 use iced::{
     alignment,
-    widget::canvas::{Frame, Text},
+    widget::canvas::{Frame, LineDash, Path, Stroke, Text},
     Color, Point, Rectangle, Size, Theme,
 };
 
@@ -129,4 +129,23 @@ fn label(
         align_y: v,
         ..Text::default()
     });
+}
+
+fn dashed(color: Color) -> Stroke<'static> {
+    Stroke {
+        line_dash: LineDash {
+            segments: &[6.0, 4.0],
+            offset: 0,
+        },
+        ..Stroke::default().with_color(color).with_width(1.0)
+    }
+}
+
+/// A point marked on a curve: a filled circle with a ring in the frame color.
+fn dot(frame: &mut Frame, center: Point, color: Color, ring: Color) {
+    frame.fill(&Path::circle(center, 5.0), color);
+    frame.stroke(
+        &Path::circle(center, 5.0),
+        Stroke::default().with_color(ring).with_width(1.5),
+    );
 }
