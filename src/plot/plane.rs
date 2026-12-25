@@ -2,12 +2,13 @@
 //! (XL, XC and XLCR). Wheel = zoom the X axis, drag = pan it, double-click = reset.
 use super::input::Gesture;
 use super::ticks::{fmt_tick, linear_ticks};
-use super::{fade, label, plot_area, Colors, Model, PlotEvent, PlotState};
+use super::{dashed, dot, fade, label, plot_area, Colors, Model, PlotEvent, PlotState};
 use crate::model::units::engineering_parts;
 use crate::practice::si;
 use iced::{
-    alignment, mouse,
-    widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke},
+    alignment::{Horizontal as H, Vertical as V},
+    mouse,
+    widget::canvas::{self, Frame, Geometry, Path, Stroke},
     Color, Point, Rectangle, Renderer, Size, Theme,
 };
 
@@ -160,6 +161,391 @@ impl<M> PlanePlot<M> {
     }
 }
 
+/// The panel being drawn: its pixel area, the window in ohms it shows, and the colors.
+struct Chart {
+    c: Colors,
+    area: Rectangle,
+    re_lo: f64,
+    re_hi: f64,
+    im_lo: f64,
+    im_hi: f64,
+}
+
+impl Chart {
+    fn x_of(&self, re: f64) -> f32 {
+        self.area.x + (((re - self.re_lo) / (self.re_hi - self.re_lo)) as f32) * self.area.width
+    }
+
+    fn y_of(&self, im: f64) -> f32 {
+        self.area.y + (((self.im_hi - im) / (self.im_hi - self.im_lo)) as f32) * self.area.height
+    }
+
+    fn right(&self) -> f32 {
+        self.area.x + self.area.width
+    }
+
+    fn bottom(&self) -> f32 {
+        self.area.y + self.area.height
+    }
+
+    /// Labels hug the locus, flipping to its left when there is no room on the right.
+    fn beside(&self, frame: &mut Frame, text: String, p: Point, color: Color, size: f32) {
+        let (x, side) = if p.x < self.right() - 90.0 {
+            (p.x + 6.0, H::Left)
+        } else {
+            (p.x - 6.0, H::Right)
+        };
+        label(
+            frame,
+            text,
+            Point::new(x, p.y),
+            color,
+            size,
+            side,
+            V::Center,
+        );
+    }
+
+    fn grid(&self, frame: &mut Frame) {
+        // Im grid and left labels, read as signed multiples of j.
+        for im in linear_ticks(self.im_lo, self.im_hi, 8.0) {
+            let y = self.y_of(im);
+            frame.stroke(
+                &Path::line(Point::new(self.area.x, y), Point::new(self.right(), y)),
+                Stroke::default().with_color(self.c.grid).with_width(1.0),
+            );
+            label(
+                frame,
+                fmt_im(im),
+                Point::new(self.area.x - 8.0, y),
+                self.c.dim,
+                11.0,
+                H::Right,
+                V::Center,
+            );
+        }
+
+        // Re grid and bottom labels.
+        for re in linear_ticks(self.re_lo, self.re_hi, 6.0) {
+            let x = self.x_of(re);
+            frame.stroke(
+                &Path::line(Point::new(x, self.area.y), Point::new(x, self.bottom())),
+                Stroke::default().with_color(self.c.grid).with_width(1.0),
+            );
+            label(
+                frame,
+                fmt_tick(re),
+                Point::new(x, self.bottom() + 6.0),
+                self.c.dim,
+                11.0,
+                H::Center,
+                V::Top,
+            );
+        }
+    }
+
+    /// The border round the panel and the axis titles.
+    fn axes(&self, frame: &mut Frame, size: Size) {
+        frame.stroke(
+            &Path::rectangle(self.area.position(), self.area.size()),
+            Stroke::default().with_color(self.c.frame).with_width(1.0),
+        );
+        label(
+            frame,
+            "X (Ω)".into(),
+            Point::new(10.0, 16.0),
+            self.c.gain,
+            12.0,
+            H::Left,
+            V::Center,
+        );
+        label(
+            frame,
+            "R (Ω)".into(),
+            Point::new(self.area.x + self.area.width / 2.0, size.height - 10.0),
+            self.c.dim,
+            12.0,
+            H::Center,
+            V::Center,
+        );
+    }
+
+    /// Z itself: the green phasor from the origin to the operating point, clipped to the
+    /// visible window in data space. The phasor is the ray t·(R, X) for t in [0, 1]; each
+    /// window edge cuts a t range, and what survives is drawn, so the line stays partly
+    /// visible whenever any of it is on screen and never paints outside the panel, while
+    /// keeping its true angle.
+    fn phasor(&self, frame: &mut Frame, model: Model, mf: f64) {
+        let (re_op, im_op) = model.impedance(mf);
+        let (mut t0, mut t1) = (0.0f64, 1.0f64);
+        if re_op > 1e-12 {
+            t1 = t1.min(self.re_hi / re_op); // right edge
+        }
+        if im_op > 1e-12 {
+            t0 = t0.max(self.im_lo / im_op); // bottom edge
+            t1 = t1.min(self.im_hi / im_op); // top edge
+        } else if im_op < -1e-12 {
+            // Below the real axis the reactance is negative, so each division by
+            // it flips which window edge is near and which is far.
+            t0 = t0.max(self.im_hi / im_op); // top edge (the real axis side)
+            t1 = t1.min(self.im_lo / im_op); // bottom edge
+        }
+        if t0 <= t1 {
+            let tip = Point::new(self.x_of(re_op * t1), self.y_of(im_op * t1));
+            let start = Point::new(self.x_of(re_op * t0), self.y_of(im_op * t0));
+            frame.stroke(
+                &Path::line(start, tip),
+                Stroke::default().with_color(self.c.gain).with_width(2.0),
+            );
+
+            let dx = tip.x - start.x;
+            let dy = tip.y - start.y;
+            let len = (dx * dx + dy * dy).sqrt();
+            // Arrowhead only when the true tip is on screen (the clip left t = 1
+            // intact); a phasor poking in from an edge has no tip to decorate.
+            if len > 40.0 && t1 >= 1.0 {
+                // Two wings swept back 25° from the direction of travel, so the
+                // phasor reads as a directed vector out of the origin.
+                let (ux, uy) = (dx / len, dy / len);
+                let wing = |sweep: f32| {
+                    let (s, c_a) = sweep.to_radians().sin_cos();
+                    let (rx, ry) = (ux * c_a - uy * s, ux * s + uy * c_a);
+                    Point::new(tip.x - 10.0 * rx, tip.y - 10.0 * ry)
+                };
+                for sweep in [25.0, -25.0] {
+                    frame.stroke(
+                        &Path::line(tip, wing(sweep)),
+                        Stroke::default().with_color(self.c.gain).with_width(2.0),
+                    );
+                }
+            }
+
+            // The phasor's value in polar form at the midpoint of its visible
+            // part, offset perpendicular to the line on whichever side has room —
+            // it rides whatever segment is on panel, so it survives the tip or
+            // the origin leaving the window. The rectangular coordinates live at
+            // the point itself, where the drop lines are pointing.
+            if len > 40.0 {
+                let z_polar = format!(
+                    "Z = {} ∠ {:.1}°",
+                    si(re_op.hypot(im_op), "Ω"),
+                    model.phase_deg(mf)
+                );
+                let mid = Point::new((start.x + tip.x) / 2.0, (start.y + tip.y) / 2.0);
+                // The perpendicular of the travel direction; (uy, -ux) is the
+                // upper-left side of an up-right phasor in screen coordinates (y
+                // grows downward). Flip it when there is no room on that side: a
+                // phasor hugging the left edge labels itself on the right, on
+                // either side of the real axis — below the axis the travel is
+                // reversed, so the same flip mirrors.
+                let (ux, uy) = (dx / len, dy / len);
+                let above = im_op >= 0.0;
+                let (nx, ny) = match (mid.x - self.area.x > 150.0, above) {
+                    (true, true) | (false, false) => (uy, -ux),
+                    (false, true) | (true, false) => (-uy, ux),
+                };
+                let at = Point::new(mid.x + 14.0 * nx, mid.y + 14.0 * ny);
+                label(
+                    frame,
+                    z_polar,
+                    at,
+                    self.c.gain,
+                    12.0,
+                    if nx < 0.0 { H::Right } else { H::Left },
+                    V::Center,
+                );
+            }
+        }
+    }
+
+    /// The point where the locus crosses X = R (the corner the Bode plot calls fRw), named
+    /// by its geometry rather than by a frequency. Models whose corners say nothing opt
+    /// out; their key frequencies still fit the window.
+    fn corners(&self, frame: &mut Frame, model: Model) {
+        for (kf, _) in model.key_freqs() {
+            let (re, im) = model.impedance(kf);
+            if im < self.im_lo || im > self.im_hi {
+                continue;
+            }
+            let p = Point::new(self.x_of(re.clamp(self.re_lo, self.re_hi)), self.y_of(im));
+            dot(frame, p, self.c.gain, self.c.frame);
+            self.beside(frame, "X = R".to_string(), p, self.c.dim, 11.0);
+        }
+    }
+
+    /// The operating point with dashed projections onto both axes, so the phasor can be
+    /// read straight off the grid. Each projection is clipped to the window, so its
+    /// on-panel remainder stays visible when the point itself is not. No frequency text:
+    /// the plane shows where Z sits, and the operating frequency lives in the inputs and
+    /// results panel.
+    fn operating_point(&self, frame: &mut Frame, model: Model, mf: f64) {
+        let (re_op, im_op) = model.impedance(mf);
+        if let Some((xl, xc)) = model.reactance_parts(mf) {
+            self.reactance_lines(frame, re_op, xl, xc);
+        }
+        self.x_projection(frame, re_op, im_op);
+        self.r_projection(frame, re_op, im_op);
+        self.z_point(frame, re_op, im_op);
+    }
+
+    /// The two reactances that make up X, for a loop with both an L and a C: each gets its
+    /// own dim dashed line at its own height, above the axis for XL and below it for Xc, so
+    /// the net X reads as the space between them. Each exists on panel only while its
+    /// height is in the window.
+    fn reactance_lines(&self, frame: &mut Frame, re_op: f64, xl: f64, xc: f64) {
+        for (x_part, name) in [(xl, "XL"), (-xc, "Xc")] {
+            if x_part < self.im_lo || x_part > self.im_hi {
+                continue;
+            }
+            let y = self.y_of(x_part);
+            let x_end = self.x_of(re_op.clamp(self.re_lo, self.re_hi));
+            frame.stroke(
+                &Path::line(Point::new(self.area.x, y), Point::new(x_end, y)),
+                dashed(fade(self.c.dim, 0.8)),
+            );
+            // Named just inside the left end of its line, above it when the
+            // part is inductive and below it when capacitive, so the name
+            // never sits on the line itself.
+            let dy = if x_part >= 0.0 { -9.0 } else { 9.0 };
+            label(
+                frame,
+                name.to_string(),
+                Point::new(self.area.x + 6.0, y + dy),
+                self.c.dim,
+                11.0,
+                H::Left,
+                V::Center,
+            );
+        }
+    }
+
+    /// Horizontal projection at height X onto the imaginary axis, labelled with X where it
+    /// meets that axis (the left edge). It runs parallel to the R axis, so it exists on
+    /// panel only while that height is in the window; it ends at the point, or at the right
+    /// edge when R is beyond the window.
+    fn x_projection(&self, frame: &mut Frame, re_op: f64, im_op: f64) {
+        if im_op >= self.im_lo && im_op <= self.im_hi {
+            let y = self.y_of(im_op);
+            let x_end = self.x_of(re_op.clamp(self.re_lo, self.re_hi));
+            frame.stroke(
+                &Path::line(Point::new(self.area.x, y), Point::new(x_end, y)),
+                dashed(fade(self.c.phase, 0.6)),
+            );
+            // On the tick-label side of the axis, in the dim tick color and the
+            // same signed-j style: it is an axis reading, not part of the dashed
+            // projection itself.
+            label(
+                frame,
+                fmt_im(im_op),
+                Point::new(self.area.x - 8.0, y),
+                self.c.dim,
+                11.0,
+                H::Right,
+                V::Center,
+            );
+        }
+    }
+
+    /// Vertical projection at R. It spans between the point and the real axis (which side
+    /// of the axis that is depends on the sign of X), so whatever intersects the window is
+    /// drawn: a point outside the view still leaves its full-height guide, on either side of
+    /// the axis. Its foot is labelled with R in the tick-label row, whether that foot is the
+    /// real axis itself or just the window's edge while the axis is scrolled out of view.
+    fn r_projection(&self, frame: &mut Frame, re_op: f64, im_op: f64) {
+        let seg_lo = im_op.min(0.0).max(self.im_lo);
+        let seg_hi = im_op.max(0.0).min(self.im_hi);
+        if re_op <= self.re_hi && seg_lo < seg_hi {
+            let x = self.x_of(re_op);
+            frame.stroke(
+                &Path::line(
+                    Point::new(x, self.y_of(seg_hi)),
+                    Point::new(x, self.y_of(seg_lo)),
+                ),
+                dashed(fade(self.c.phase, 0.6)),
+            );
+            // Below the axis, in the row the R tick labels live in, dim like
+            // them — it is an axis reading, not part of the projection.
+            label(
+                frame,
+                fmt_tick(re_op),
+                Point::new(x, self.bottom() + 6.0),
+                self.c.dim,
+                11.0,
+                H::Center,
+                V::Top,
+            );
+        }
+    }
+
+    /// The point itself, only when it is actually on the panel, marked with its
+    /// rectangular coordinates just below the horizontal projection.
+    fn z_point(&self, frame: &mut Frame, re_op: f64, im_op: f64) {
+        if im_op >= self.im_lo && im_op <= self.im_hi && re_op <= self.re_hi {
+            let p = Point::new(self.x_of(re_op), self.y_of(im_op));
+            dot(frame, p, self.c.gain, self.c.frame);
+            let rect = fmt_z_rect(re_op, im_op, "Ω");
+            if p.x < self.right() - 130.0 {
+                label(
+                    frame,
+                    rect,
+                    Point::new(p.x + 10.0, p.y + 14.0),
+                    self.c.gain,
+                    11.0,
+                    H::Left,
+                    V::Center,
+                );
+            } else {
+                label(
+                    frame,
+                    rect,
+                    Point::new(p.x - 10.0, p.y + 14.0),
+                    self.c.gain,
+                    11.0,
+                    H::Right,
+                    V::Center,
+                );
+            }
+        }
+    }
+
+    /// Where the cursor sits on the plane, in rectangular and polar form: pure
+    /// coordinates, no snapping to the locus and no frequency, the way the Bode plot's
+    /// readout answers the cursor.
+    fn readout(&self, frame: &mut Frame, p: Point) {
+        let re =
+            self.re_lo + ((p.x - self.area.x) / self.area.width) as f64 * (self.re_hi - self.re_lo);
+        let im = self.im_hi
+            - ((p.y - self.area.y) / self.area.height) as f64 * (self.im_hi - self.im_lo);
+        frame.fill_rectangle(
+            Point::new(self.area.x + 6.0, self.area.y + 4.0),
+            Size::new(340.0, 40.0),
+            self.c.hover_bg,
+        );
+        label(
+            frame,
+            format!("Z = {}", fmt_z_rect(re, im, "Ω")),
+            Point::new(self.area.x + 14.0, self.area.y + 15.0),
+            self.c.text,
+            12.0,
+            H::Left,
+            V::Center,
+        );
+        label(
+            frame,
+            format!(
+                "  = {} ∠ {:.1}°",
+                si(re.hypot(im), "Ω"),
+                im.atan2(re).to_degrees()
+            ),
+            Point::new(self.area.x + 14.0, self.area.y + 33.0),
+            self.c.text,
+            12.0,
+            H::Left,
+            V::Center,
+        );
+    }
+}
+
 impl<M> canvas::Program<M> for PlanePlot<M> {
     type State = PlotState;
 
@@ -237,8 +623,6 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         frame.fill_rectangle(Point::ORIGIN, size, c.bg);
 
         let area = plot_area(size);
-        let right = area.x + area.width;
-        let bottom = area.y + area.height;
         frame.fill_rectangle(area.position(), area.size(), c.panel);
 
         let aspect = (area.width / area.height) as f64;
@@ -253,109 +637,16 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
         {
             return vec![frame.into_geometry()];
         }
-        let x_of = |re: f64| area.x + (((re - re_lo) / (re_hi - re_lo)) as f32) * area.width;
-        let y_of = |im: f64| area.y + (((im_hi - im) / (im_hi - im_lo)) as f32) * area.height;
-
-        use alignment::{Horizontal as H, Vertical as V};
-
-        let dashed = |c: Color| Stroke {
-            line_dash: LineDash {
-                segments: &[6.0, 4.0],
-                offset: 0,
-            },
-            ..Stroke::default().with_color(c).with_width(1.0)
+        let chart = Chart {
+            c,
+            area,
+            re_lo,
+            re_hi,
+            im_lo,
+            im_hi,
         };
-        let dot = |frame: &mut Frame, center: Point, color: Color| {
-            frame.fill(&Path::circle(center, 5.0), color);
-            frame.stroke(
-                &Path::circle(center, 5.0),
-                Stroke::default().with_color(c.frame).with_width(1.5),
-            );
-        };
-        // Labels hug the locus, flipping to its left when there is no room on the right.
-        let beside = |frame: &mut Frame, text: String, p: Point, color: Color, size: f32| {
-            if p.x < right - 90.0 {
-                label(
-                    frame,
-                    text,
-                    Point::new(p.x + 6.0, p.y),
-                    color,
-                    size,
-                    H::Left,
-                    V::Center,
-                );
-            } else {
-                label(
-                    frame,
-                    text,
-                    Point::new(p.x - 6.0, p.y),
-                    color,
-                    size,
-                    H::Right,
-                    V::Center,
-                );
-            }
-        };
-
-        // ---- Im grid + left labels, read as signed multiples of j ----
-        for im in linear_ticks(im_lo, im_hi, 8.0) {
-            let y = y_of(im);
-            frame.stroke(
-                &Path::line(Point::new(area.x, y), Point::new(right, y)),
-                Stroke::default().with_color(c.grid).with_width(1.0),
-            );
-            label(
-                &mut frame,
-                fmt_im(im),
-                Point::new(area.x - 8.0, y),
-                c.dim,
-                11.0,
-                H::Right,
-                V::Center,
-            );
-        }
-
-        // ---- Re grid + bottom labels ----
-        for re in linear_ticks(re_lo, re_hi, 6.0) {
-            let x = x_of(re);
-            frame.stroke(
-                &Path::line(Point::new(x, area.y), Point::new(x, bottom)),
-                Stroke::default().with_color(c.grid).with_width(1.0),
-            );
-            label(
-                &mut frame,
-                fmt_tick(re),
-                Point::new(x, bottom + 6.0),
-                c.dim,
-                11.0,
-                H::Center,
-                V::Top,
-            );
-        }
-
-        // ---- frame + axis titles ----
-        frame.stroke(
-            &Path::rectangle(area.position(), area.size()),
-            Stroke::default().with_color(c.frame).with_width(1.0),
-        );
-        label(
-            &mut frame,
-            "X (Ω)".into(),
-            Point::new(10.0, 16.0),
-            c.gain,
-            12.0,
-            H::Left,
-            V::Center,
-        );
-        label(
-            &mut frame,
-            "R (Ω)".into(),
-            Point::new(area.x + area.width / 2.0, size.height - 10.0),
-            c.dim,
-            12.0,
-            H::Center,
-            V::Center,
-        );
+        chart.grid(&mut frame);
+        chart.axes(&mut frame, size);
 
         let Some(model) = self.model else {
             label(
@@ -370,267 +661,24 @@ impl<M> canvas::Program<M> for PlanePlot<M> {
             return vec![frame.into_geometry()];
         };
 
-        // ---- Z itself: the green phasor from the origin (0, 0) to the operating
-        // point, clipped to the visible window in data space. The phasor is the ray
-        // t·(R, X) for t in [0, 1]; each window edge cuts a t range, and what survives
-        // is drawn — so the line stays partly visible whenever any of it is on screen,
-        // and never paints outside the panel, while keeping its true angle. ----
-        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
-            let (re_op, im_op) = model.impedance(mf);
-            let (mut t0, mut t1) = (0.0f64, 1.0f64);
-            if re_op > 1e-12 {
-                t1 = t1.min(re_hi / re_op); // right edge
-            }
-            if im_op > 1e-12 {
-                t0 = t0.max(im_lo / im_op); // bottom edge
-                t1 = t1.min(im_hi / im_op); // top edge
-            } else if im_op < -1e-12 {
-                // Below the real axis the reactance is negative, so each division by
-                // it flips which window edge is near and which is far.
-                t0 = t0.max(im_hi / im_op); // top edge (the real axis side)
-                t1 = t1.min(im_lo / im_op); // bottom edge
-            }
-            if t0 <= t1 {
-                let tip = Point::new(x_of(re_op * t1), y_of(im_op * t1));
-                let start = Point::new(x_of(re_op * t0), y_of(im_op * t0));
-                frame.stroke(
-                    &Path::line(start, tip),
-                    Stroke::default().with_color(c.gain).with_width(2.0),
-                );
-
-                let dx = tip.x - start.x;
-                let dy = tip.y - start.y;
-                let len = (dx * dx + dy * dy).sqrt();
-                // Arrowhead only when the true tip is on screen (the clip left t = 1
-                // intact); a phasor poking in from an edge has no tip to decorate.
-                if len > 40.0 && t1 >= 1.0 {
-                    // Two wings swept back 25° from the direction of travel, so the
-                    // phasor reads as a directed vector out of the origin.
-                    let (ux, uy) = (dx / len, dy / len);
-                    let wing = |sweep: f32| {
-                        let (s, c_a) = sweep.to_radians().sin_cos();
-                        let (rx, ry) = (ux * c_a - uy * s, ux * s + uy * c_a);
-                        Point::new(tip.x - 10.0 * rx, tip.y - 10.0 * ry)
-                    };
-                    for sweep in [25.0, -25.0] {
-                        frame.stroke(
-                            &Path::line(tip, wing(sweep)),
-                            Stroke::default().with_color(c.gain).with_width(2.0),
-                        );
-                    }
-                }
-
-                // The phasor's value in polar form at the midpoint of its visible
-                // part, offset perpendicular to the line on whichever side has room —
-                // it rides whatever segment is on panel, so it survives the tip or
-                // the origin leaving the window. The rectangular coordinates live at
-                // the point itself, where the drop lines are pointing.
-                if len > 40.0 {
-                    let z_polar = format!(
-                        "Z = {} ∠ {:.1}°",
-                        si(re_op.hypot(im_op), "Ω"),
-                        model.phase_deg(mf)
-                    );
-                    let mid = Point::new((start.x + tip.x) / 2.0, (start.y + tip.y) / 2.0);
-                    // The perpendicular of the travel direction; (uy, -ux) is the
-                    // upper-left side of an up-right phasor in screen coordinates (y
-                    // grows downward). Flip it when there is no room on that side: a
-                    // phasor hugging the left edge labels itself on the right, on
-                    // either side of the real axis — below the axis the travel is
-                    // reversed, so the same flip mirrors.
-                    let (ux, uy) = (dx / len, dy / len);
-                    let above = im_op >= 0.0;
-                    let (nx, ny) = match (mid.x - area.x > 150.0, above) {
-                        (true, true) | (false, false) => (uy, -ux),
-                        (false, true) | (true, false) => (-uy, ux),
-                    };
-                    let at = Point::new(mid.x + 14.0 * nx, mid.y + 14.0 * ny);
-                    label(
-                        &mut frame,
-                        z_polar,
-                        at,
-                        c.gain,
-                        12.0,
-                        if nx < 0.0 { H::Right } else { H::Left },
-                        V::Center,
-                    );
-                }
-            }
+        let operating_hz = self.marker_hz.filter(|f| *f > 0.0);
+        if let Some(mf) = operating_hz {
+            chart.phasor(&mut frame, model, mf);
         }
-
-        // ---- the point where the locus crosses X = R (the corner the Bode plot calls
-        // fRw), named by its geometry rather than by a frequency. Models whose corners
-        // say nothing opt out; their key frequencies still fit the window. ----
         if model.marks_corners() {
-            for (kf, _) in model.key_freqs() {
-                let (re, im) = model.impedance(kf);
-                if im < im_lo || im > im_hi {
-                    continue;
-                }
-                let p = Point::new(x_of(re.clamp(re_lo, re_hi)), y_of(im));
-                dot(&mut frame, p, c.gain);
-                beside(&mut frame, "X = R".to_string(), p, c.dim, 11.0);
-            }
+            chart.corners(&mut frame, model);
         }
-
-        // ---- operating-point marker: dashed projections onto both axes so the phasor
-        // can be read straight off the grid. Each projection is clipped to the window,
-        // so its on-panel remainder stays visible when the point itself is not. No
-        // frequency text: the plane shows where Z sits, and the operating frequency
-        // lives in the inputs and results panel. ----
-        if let Some(mf) = self.marker_hz.filter(|f| *f > 0.0) {
-            let (re_op, im_op) = model.impedance(mf);
-            // The two reactance parts that make up X, for a loop with both an L and a
-            // C: each gets its own dim dashed line at its own height, above the axis
-            // for XL and below it for Xc, so the net X reads as the space between
-            // them. Each exists on panel only while its height is in the window.
-            if let Some((xl, xc)) = model.reactance_parts(mf) {
-                for (x_part, name) in [(xl, "XL"), (-xc, "Xc")] {
-                    if x_part < im_lo || x_part > im_hi {
-                        continue;
-                    }
-                    let y = y_of(x_part);
-                    let x_end = x_of(re_op.clamp(re_lo, re_hi));
-                    frame.stroke(
-                        &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
-                        dashed(fade(c.dim, 0.8)),
-                    );
-                    // Named just inside the left end of its line, above it when the
-                    // part is inductive and below it when capacitive, so the name
-                    // never sits on the line itself.
-                    let dy = if x_part >= 0.0 { -9.0 } else { 9.0 };
-                    label(
-                        &mut frame,
-                        name.to_string(),
-                        Point::new(area.x + 6.0, y + dy),
-                        c.dim,
-                        11.0,
-                        H::Left,
-                        V::Center,
-                    );
-                }
-            }
-            // Horizontal projection at height X, onto the imaginary axis: labelled
-            // with the X coordinate where it meets that axis (the left edge). It runs
-            // parallel to the R axis, so it exists on panel only while that height is
-            // in the window; it ends at the point, or at the right edge when R is
-            // beyond the window.
-            if im_op >= im_lo && im_op <= im_hi {
-                let y = y_of(im_op);
-                let x_end = x_of(re_op.clamp(re_lo, re_hi));
-                frame.stroke(
-                    &Path::line(Point::new(area.x, y), Point::new(x_end, y)),
-                    dashed(fade(c.phase, 0.6)),
-                );
-                // On the tick-label side of the axis, in the dim tick color and the
-                // same signed-j style: it is an axis reading, not part of the dashed
-                // projection itself.
-                label(
-                    &mut frame,
-                    fmt_im(im_op),
-                    Point::new(area.x - 8.0, y),
-                    c.dim,
-                    11.0,
-                    H::Right,
-                    V::Center,
-                );
-            }
-            // Vertical projection at R: it spans between the point and the real axis
-            // (which side of the axis that is depends on the sign of X), so whatever
-            // intersects the window is drawn — a point outside the view still leaves
-            // its full-height guide, on either side of the axis. Its foot is labelled
-            // with the R coordinate in the tick-label row, whether that foot is the
-            // real axis itself or just the window's edge while the axis is scrolled
-            // out of view.
-            let seg_lo = im_op.min(0.0).max(im_lo);
-            let seg_hi = im_op.max(0.0).min(im_hi);
-            if re_op <= re_hi && seg_lo < seg_hi {
-                let x = x_of(re_op);
-                frame.stroke(
-                    &Path::line(Point::new(x, y_of(seg_hi)), Point::new(x, y_of(seg_lo))),
-                    dashed(fade(c.phase, 0.6)),
-                );
-                // Below the axis, in the row the R tick labels live in, dim like
-                // them — it is an axis reading, not part of the projection.
-                label(
-                    &mut frame,
-                    fmt_tick(re_op),
-                    Point::new(x, bottom + 6.0),
-                    c.dim,
-                    11.0,
-                    H::Center,
-                    V::Top,
-                );
-            }
-            // The point itself, only when it is actually on the panel, marked with its
-            // rectangular coordinates just below the horizontal projection.
-            if im_op >= im_lo && im_op <= im_hi && re_op <= re_hi {
-                let p = Point::new(x_of(re_op), y_of(im_op));
-                dot(&mut frame, p, c.gain);
-                let rect = fmt_z_rect(re_op, im_op, "Ω");
-                if p.x < right - 130.0 {
-                    label(
-                        &mut frame,
-                        rect,
-                        Point::new(p.x + 10.0, p.y + 14.0),
-                        c.gain,
-                        11.0,
-                        H::Left,
-                        V::Center,
-                    );
-                } else {
-                    label(
-                        &mut frame,
-                        rect,
-                        Point::new(p.x - 10.0, p.y + 14.0),
-                        c.gain,
-                        11.0,
-                        H::Right,
-                        V::Center,
-                    );
-                }
-            }
+        if let Some(mf) = operating_hz {
+            chart.operating_point(&mut frame, model, mf);
         }
-
-        // ---- cursor coordinate readout (hidden while dragging): where the cursor
-        // sits on the plane, in both rectangular and polar form — pure coordinates,
-        // no snapping to the locus and no frequency, the way the Bode plot's readout
-        // answers the cursor. ----
+        // The readout is hidden while dragging.
         if !state.dragging() && model.reads_cursor() {
             let at = cursor
                 .position()
                 .map(|p| Point::new(p.x - bounds.x, p.y - bounds.y))
                 .filter(|p| area.contains(*p));
             if let Some(p) = at {
-                let re = re_lo + ((p.x - area.x) / area.width) as f64 * (re_hi - re_lo);
-                let im = im_hi - ((p.y - area.y) / area.height) as f64 * (im_hi - im_lo);
-                frame.fill_rectangle(
-                    Point::new(area.x + 6.0, area.y + 4.0),
-                    Size::new(340.0, 40.0),
-                    c.hover_bg,
-                );
-                label(
-                    &mut frame,
-                    format!("Z = {}", fmt_z_rect(re, im, "Ω")),
-                    Point::new(area.x + 14.0, area.y + 15.0),
-                    c.text,
-                    12.0,
-                    H::Left,
-                    V::Center,
-                );
-                label(
-                    &mut frame,
-                    format!(
-                        "  = {} ∠ {:.1}°",
-                        si(re.hypot(im), "Ω"),
-                        im.atan2(re).to_degrees()
-                    ),
-                    Point::new(area.x + 14.0, area.y + 33.0),
-                    c.text,
-                    12.0,
-                    H::Left,
-                    V::Center,
-                );
+                chart.readout(&mut frame, p);
             }
         }
 
