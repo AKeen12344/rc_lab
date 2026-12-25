@@ -160,6 +160,7 @@ It needs Windows and a QSPICE install; elsewhere the buttons are disabled.
 ## TODO
 
 * Overlay measured or simulated points on the analytical Bode curves (read the `.qraw` file).
+* Add an ngspice FFI binding for in-process simulation: DC operating point, AC sweep and transient results for the plots and answer checking, with QSPICE as fallback.
 * Quiz: resistor color-code questions, a countdown timer with a time limit, and possibly curated questions that are not in practice. Grid sections are deliberately not asked as quiz questions.
 * Practice: composite or curated circuits and an optional timer for problems.
 * Power supplies: other regulator stages and real parts (transformer and choke winding resistance, Zener impedance).
