@@ -530,7 +530,7 @@ fn bad_text_reports_the_field_name_and_clears_the_plot() {
 }
 
 fn capacitance_of(s: &CalcState<RcPage>) -> f64 {
-    s.parsed.unwrap().0.capacitance_f
+    s.parsed.unwrap().0.capacitance_f()
 }
 
 #[test]
@@ -546,7 +546,7 @@ fn bare_numbers_are_base_units_and_prefixed_ones_are_absolute() {
     s.update(CalcMsg::Field(cap, "0.1µF".into()));
     assert!((capacitance_of(&s) - 0.1e-6).abs() < 1e-15);
     s.update(CalcMsg::Field(2, "4.7k".into())); // resistance, in Ω
-    assert!((s.parsed.unwrap().0.resistance_ohm - 4700.0).abs() < 1e-9);
+    assert!((s.parsed.unwrap().0.resistance_ohm() - 4700.0).abs() < 1e-9);
     s.update(CalcMsg::Field(0, "1.5k".into())); // frequency
     assert!((s.parsed.unwrap().1 - 1500.0).abs() < 1e-9);
 }
@@ -593,10 +593,10 @@ fn schematic_shows_every_number_in_engineering_notation() {
 #[test]
 fn switching_voltage_unit_converts_text_and_keeps_the_circuit() {
     let mut s = CalcState::<RcPage>::new();
-    let before = s.parsed.unwrap().0.voltage_rms;
+    let before = s.parsed.unwrap().0.voltage_rms();
     s.set_voltage_kind(VoltageKind::Peak);
     assert_eq!(s.texts[1], "1.414214");
-    assert!((s.parsed.unwrap().0.voltage_rms - before).abs() < 1e-5);
+    assert!((s.parsed.unwrap().0.voltage_rms() - before).abs() < 1e-5);
 }
 
 #[test]

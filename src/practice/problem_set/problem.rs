@@ -133,9 +133,9 @@ impl Problem {
                         "High-pass"
                     },
                 ),
-                Given::quantity("R", s.input.resistance_ohm, "Ω"),
-                Given::quantity("C", s.input.capacitance_f, "F"),
-                Given::quantity("Vin (RMS)", s.input.voltage_rms, "V"),
+                Given::quantity("R", s.input.resistance_ohm(), "Ω"),
+                Given::quantity("C", s.input.capacitance_f(), "F"),
+                Given::quantity("Vin (RMS)", s.input.voltage_rms(), "V"),
                 hz(s.frequency_hz),
                 grid(s.span),
             ],

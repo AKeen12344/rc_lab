@@ -22,12 +22,12 @@ impl Circuit for RcPage {
     const RESULTS_HEIGHT: Option<f32> = Some(190.0);
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || FilterInput::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || FilterInput::default().voltage_rms()),
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
-            FilterInput::default().resistance_ohm
+            FilterInput::default().resistance_ohm()
         }),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
-            FilterInput::default().capacitance_f
+            FilterInput::default().capacitance_f()
         }),
     ];
     const OUTPUTS: &'static [RcOutput] = &RcOutput::ALL;
@@ -48,12 +48,12 @@ impl Circuit for RcPage {
     }
 
     fn build(f: &Fields, output: RcOutput) -> FilterInput {
-        FilterInput {
-            voltage_rms: f.get("voltage"),
-            resistance_ohm: f.get("resistance"),
-            capacitance_f: f.get("capacitance"),
+        FilterInput::new(
+            f.get("voltage"),
+            f.get("resistance"),
+            f.get("capacitance"),
             output,
-        }
+        )
     }
 
     fn validate(input: &FilterInput) -> Result<(), String> {

@@ -146,16 +146,16 @@ pub(super) fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
                 f.number("Frequency", FREQ, "Hz"),
             );
             let span = f.span();
-            let input = FilterInput {
-                voltage_rms: v?,
-                resistance_ohm: r?,
-                capacitance_f: c?,
-                output: if low? {
+            let input = FilterInput::new(
+                v?,
+                r?,
+                c?,
+                if low? {
                     RcOutput::LowPass
                 } else {
                     RcOutput::HighPass
                 },
-            };
+            );
             let hz = hz?;
             check(f, input.validate(), hz, || input.cutoff_hz())?;
             Some(Problem::Rc(rc_problem::Setup {

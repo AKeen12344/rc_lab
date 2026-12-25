@@ -163,12 +163,12 @@ fn capacitor(tag: &str, a: &str, b: &str, c: f64, esr: f64) -> Vec<String> {
 }
 
 pub fn rc(i: &FilterInput, plan: &Plan) -> String {
-    let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
+    let (r, c) = (n(i.resistance_ohm()), n(i.capacitance_f()));
     let parts = match i.output {
         RcOutput::HighPass => vec![format!("C1 N01 Vout {c}"), format!("R1 Vout 0 {r}")],
         RcOutput::LowPass => vec![format!("R1 N01 Vout {r}"), format!("C1 Vout 0 {c}")],
     };
-    deck("RC filter", plan, i.voltage_rms, parts)
+    deck("RC filter", plan, i.voltage_rms(), parts)
 }
 
 pub fn rl(i: &RlInput, plan: &Plan) -> String {
@@ -650,11 +650,9 @@ mod tests {
     #[test]
     fn rc_netlists_match_the_model() {
         for output in RcOutput::ALL {
-            let i = FilterInput {
-                voltage_rms: 2.0,
-                output,
-                ..FilterInput::default()
-            };
+            let i = FilterInput::default()
+                .with_voltage_rms(2.0)
+                .with_output(output);
             agrees(&rc(&i, &plan(Analysis::Ac)), 2.0, |f| {
                 (i.magnitude(f), i.phase_deg(f))
             });
@@ -994,10 +992,7 @@ mod tests {
 
     #[test]
     fn the_transient_deck_drives_a_sine_at_the_entered_peak_and_frequency() {
-        let i = FilterInput {
-            voltage_rms: 1.0,
-            ..FilterInput::default()
-        };
+        let i = FilterInput::default().with_voltage_rms(1.0);
         let net = rc(
             &i,
             &Plan {
