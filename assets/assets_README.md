@@ -73,6 +73,14 @@ Which names a drawing may use depends on its page's input table (`Circuit::FIELD
 | `vdc` | supply | the DC output box |
 | `esr` | supply | the capacitor ESR box |
 | `diode` | supply | the diode drop box |
+| `vcc`, `base`, `load`, `beta` | transistor | supply, base resistor, load resistor and current gain |
+| `vin` | NPN switch, capacitor charge | the drive's high level, or the supply box |
+| `vhigh` | PNP switch | the drive's high level |
+| `vlow` | transistor | the drive's low level |
+| `edge`, `ton`, `period` | transistor | pulse timing, worked out by the page |
+| `stop` | transistor, capacitor | how long to simulate, worked out by the page |
+| `v0` | capacitor charge | the capacitor's start voltage |
+| `vd`, `vc0` | capacitor discharge | the supply and start voltage boxes |
 | `diode_type` | supply | the diode dropdown: `Si`, `Ge` or `Schottky` |
 | `source` | RC, RL, supply | the whole source label: human on screen, a `SIN 0 <Vamp> <Freq>` line when rolled |
 | `voltage_kind` | most calculators | `RMS`, `Peak`, …, following the voltage box (no drawing uses it now that `{source}` carries the unit) |

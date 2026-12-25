@@ -1,6 +1,6 @@
 # Schematic reference renders
 
-Pictures of every schematic the app has shipped, for recreating them in QSpice.
+Pictures of the first QSpice drawings, for reference.
 
 ## `qsch-drawings/` — the QSpice drawings
 
@@ -20,14 +20,3 @@ The text is the original template text (`SIN Vdc Vamp Freq`, `Turns=0.05 1`,
 
     RC_LAB_SCHEMATICS=<folder with the .qsch> \
       cargo run --bin schematic_tool -- render <name>.qsch -o out.png --dpi 300
-
-## `main-layouts/` — the JSON layouts on main
-
-All 47 layouts the app draws today, rendered from `main` (`0e99f5d`) with
-main's own assembler, so they are exactly what the program shows:
-
-    cargo run --bin schematic_tool -- render <name>.json -o out.svg   # on main
-
-then rasterized at 2×. The `{names}` are filled with the tool's sample values
-(`frequency` 1k, `voltage` 1 RMS, `resistance` 100, …), not real worksheet
-values.

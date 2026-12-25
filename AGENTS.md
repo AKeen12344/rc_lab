@@ -7,7 +7,8 @@ what the program does and how to build it for the first time.
 
 RC Filter Lab: a Rust desktop app (Iced 0.14, crate `rc_filter_lab`) for a robotics course.
 It has calculators (RC, RL, LCR, AC+DC, XC, XL, XLCR, capacitor and inductor networks,
-transformer, resistor color code), generated and graded practice worksheets, and quizzes.
+transformer, power supply, transistor switch, capacitor charge and discharge, resistor color
+code), generated and graded practice worksheets, and quizzes.
 It can also run a calculator's circuit in QSPICE (Windows only).
 
 ## Commands
@@ -31,8 +32,8 @@ opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 
 | Path | What lives there |
 | --- | --- |
-| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, `supply`, `transistor`, ...). `units.rs` parses and formats SI prefixes and voltage kinds. |
-| `src/plot/` | The canvas plots. `bode.rs` is the Bode magnitude and phase plot, `plane.rs` the impedance plane, `wave.rs` a static voltage-against-time plot. `mod.rs` holds what they share. `model.rs` is the `Model` enum (`Copy`) that says what to draw. |
+| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, `supply`, `transistor`, `charge`, ...). `units.rs` parses and formats SI prefixes and voltage kinds. |
+| `src/plot/` | The canvas plots. `bode.rs` is the Bode magnitude and phase plot, `plane.rs` the impedance plane, `wave.rs` the voltage-against-time plot. All three have a cursor or readout, zoom and pan; `input.rs` reads the mouse for them and `mod.rs` holds what else they share. `model.rs` is the `Model` enum (`Copy`) that says what to draw. |
 | `src/pages/` | Screens. `calc_page.rs` is the generic calculator page; every `*_page.rs` calculator only describes its fields and results. `worksheet_page.rs` shows practice worksheets. `quiz_page.rs` is the quiz (setup, answering, results); while one is being answered, `App::calculate_locked` makes `main.rs` refuse navigation to the Calculate pages. |
 | `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). `quiz.rs` is the quiz engine: it cuts one row section out of generated worksheets, then scores and times them. |
 | `src/registry.rs` | The one list of calculators and worksheets. |
@@ -40,7 +41,7 @@ opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 | `src/simulator/netlister.rs` | Has QSPICE netlist the filled-in drawing (`QUX.exe -Netlist`), falling back to the deck above. A page says when its drawing is incomplete with `Circuit::drawing_gap`. |
 | `src/schematic/` | Loads the QSpice drawings (`assets/schematics/*.qsch`) and renders them with the page's values and theme. |
 | `vendor/qs-viewer/` | A submodule (its own repository). The QSpice file reader and renderer: parse, scene, SVG/PNG export, the embedded font, and the iced viewer component. |
-| `assets/` | Layouts and component artwork. See `assets/assets_README.md`. |
+| `assets/` | The QSpice drawings. See `assets/assets_README.md`. |
 
 ## Conventions
 
@@ -98,13 +99,16 @@ always three parts.
 
 ### Schematics
 
-Layouts are JSON placing component SVGs and wiring them by pin name. Text can hold
-`{placeholders}` filled from the page's field keys plus page-supplied extras (`voltage_kind`,
-`diode_type`, `source` — see `assets/assets_README.md`). `Schematic::load`
-finds a file by name. `RC_LAB_SCHEMATICS` and `RC_LAB_COMPONENTS` point the program at real
-folders while editing, instead of the compiled-in copy. After any change, run
-`schematic_tool check` and look at a render: a passing check does not mean the drawing is
-readable.
+Each drawing is a QSpice `.qsch` file in `assets/schematics/`, compiled into the program.
+Its text can hold `{placeholders}` filled from the page's field keys plus extras the page
+supplies, and QSPICE's own stand-ins (`<val>`, `SIN Vdc Vamp Freq`) are filled by the part's
+name (`src/schematic/parts.rs`). See `assets/assets_README.md`. On screen, labels that
+follow the inputs are hidden; a rolled file has them filled in.
+
+`Schematic::load` finds a file by name. `RC_LAB_SCHEMATICS` points the program at a real
+folder while editing, instead of the compiled-in copy. After changing a drawing,
+`touch src/schematic/mod.rs` if the build does not pick it up, run `schematic_tool check`
+and look at a render: a passing check does not mean the drawing is readable.
 
 ## Gotchas
 
