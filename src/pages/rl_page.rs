@@ -21,15 +21,15 @@ impl Circuit for RlPage {
     const RESULTS_HEIGHT: Option<f32> = Some(235.0);
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || RlInput::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || RlInput::default().voltage_rms()),
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
-            RlInput::default().resistance_ohm
+            RlInput::default().resistance_ohm()
         }),
         FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
-            RlInput::default().inductance_h
+            RlInput::default().inductance_h()
         }),
         FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
-            RlInput::default().winding_ohm
+            RlInput::default().winding_ohm()
         }),
     ];
     const OUTPUTS: &'static [RlOutput] = &RlOutput::ALL;
@@ -58,13 +58,13 @@ impl Circuit for RlPage {
     }
 
     fn build(f: &Fields, output: RlOutput) -> RlInput {
-        RlInput {
-            voltage_rms: f.get("voltage"),
-            resistance_ohm: f.get("resistance"),
-            inductance_h: f.get("inductance"),
-            winding_ohm: f.get("winding"),
+        RlInput::new(
+            f.get("voltage"),
+            f.get("resistance"),
+            f.get("inductance"),
+            f.get("winding"),
             output,
-        }
+        )
     }
 
     fn validate(input: &RlInput) -> Result<(), String> {

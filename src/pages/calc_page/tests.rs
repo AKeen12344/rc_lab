@@ -555,13 +555,13 @@ fn bare_numbers_are_base_units_and_prefixed_ones_are_absolute() {
 fn henries_and_volts_understand_prefixes() {
     let mut s = CalcState::<RlPage>::new();
     s.update(CalcMsg::Field(3, "0.01".into())); // inductance, base SI: henries
-    assert!((s.parsed.unwrap().0.inductance_h - 0.01).abs() < 1e-15);
+    assert!((s.parsed.unwrap().0.inductance_h() - 0.01).abs() < 1e-15);
     s.update(CalcMsg::Field(3, "10m".into())); // 10 mH, typed with a prefix
-    assert!((s.parsed.unwrap().0.inductance_h - 0.01).abs() < 1e-15);
+    assert!((s.parsed.unwrap().0.inductance_h() - 0.01).abs() < 1e-15);
     s.update(CalcMsg::Field(3, "0.5".into())); // 0.5 H
-    assert!((s.parsed.unwrap().0.inductance_h - 0.5).abs() < 1e-15);
+    assert!((s.parsed.unwrap().0.inductance_h() - 0.5).abs() < 1e-15);
     s.update(CalcMsg::Field(1, "500m".into())); // 500 mV RMS
-    assert!((s.parsed.unwrap().0.voltage_rms - 0.5).abs() < 1e-12);
+    assert!((s.parsed.unwrap().0.voltage_rms() - 0.5).abs() < 1e-12);
 }
 
 #[test]

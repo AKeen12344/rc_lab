@@ -176,17 +176,12 @@ pub(super) fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
                 f.number("Frequency", FREQ, "Hz"),
             );
             let span = f.span();
-            let input = RlInput {
-                voltage_rms: v?,
-                resistance_ohm: r?,
-                inductance_h: l?,
-                winding_ohm: rw?,
-                output: if low? {
-                    RlOutput::LowPass
-                } else {
-                    RlOutput::HighPass
-                },
+            let output = if low? {
+                RlOutput::LowPass
+            } else {
+                RlOutput::HighPass
             };
+            let input = RlInput::new(v?, r?, l?, rw?, output);
             let hz = hz?;
             check(f, input.validate(), hz, || input.pole_hz())?;
             if input.dc_gain_db().is_none() {
@@ -222,14 +217,8 @@ pub(super) fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
             let (c, v) = (f.number("C", C, "F"), f.number("Vin (RMS)", VIN, "V"));
             let hz = f.number("Frequency", FREQ, "Hz");
             let span = f.span();
-            let input = LcrInput {
-                voltage_rms: v?,
-                resistance_ohm: r?,
-                inductance_h: l?,
-                winding_ohm: rw?,
-                capacitance_f: c?,
-                output: out?,
-            };
+            let output = out?;
+            let input = LcrInput::new(v?, r?, l?, rw?, c?, output);
             let hz = hz?;
             check(f, input.validate(), hz, || input.resonant_hz())?;
             Some(Problem::Lcr(lcr_problem::Setup {

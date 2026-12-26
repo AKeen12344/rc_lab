@@ -172,22 +172,28 @@ pub fn rc(i: &FilterInput, plan: &Plan) -> String {
 }
 
 pub fn rl(i: &RlInput, plan: &Plan) -> String {
-    let r = n(i.resistance_ohm);
+    let r = n(i.resistance_ohm());
     let parts = match i.output {
         // Series inductor, output across R.
         RlOutput::LowPass => {
-            let mut p = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
+            let mut p = inductor("1", "N01", "Vout", i.inductance_h(), i.winding_ohm());
             p.push(format!("R1 Vout 0 {r}"));
             p
         }
         // Series R, output across the inductor and its winding.
         RlOutput::HighPass => {
             let mut p = vec![format!("R1 N01 Vout {r}")];
-            p.extend(inductor("1", "Vout", "0", i.inductance_h, i.winding_ohm));
+            p.extend(inductor(
+                "1",
+                "Vout",
+                "0",
+                i.inductance_h(),
+                i.winding_ohm(),
+            ));
             p
         }
     };
-    deck("RL filter", plan, i.voltage_rms, parts)
+    deck("RL filter", plan, i.voltage_rms(), parts)
 }
 
 /// The part sits straight across the source, with a current-sense resistor to ground under it.
@@ -346,8 +352,8 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
 }
 
 pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
-    let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
-    let l = |a: &str, b: &str| inductor("1", a, b, i.inductance_h, i.winding_ohm);
+    let (r, c) = (n(i.resistance_ohm()), n(i.capacitance_f()));
+    let l = |a: &str, b: &str| inductor("1", a, b, i.inductance_h(), i.winding_ohm());
     // One loop of R, L (with winding) and C; where Vout sits and where the loop meets ground
     // is what picks the response.
     let parts = match i.output {
@@ -374,7 +380,7 @@ pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
             p
         }
     };
-    deck("Series LCR filter", plan, i.voltage_rms, parts)
+    deck("Series LCR filter", plan, i.voltage_rms(), parts)
 }
 
 pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
@@ -663,12 +669,10 @@ mod tests {
     fn rl_netlists_match_the_model_with_and_without_winding() {
         for output in RlOutput::ALL {
             for winding in [0.0, 5.0, 30.0] {
-                let i = RlInput {
-                    voltage_rms: 1.5,
-                    winding_ohm: winding,
-                    output,
-                    ..RlInput::default()
-                };
+                let i = RlInput::default()
+                    .with_voltage_rms(1.5)
+                    .with_winding_ohm(winding)
+                    .with_output(output);
                 agrees(&rl(&i, &plan(Analysis::Ac)), 1.5, |f| {
                     (i.magnitude(f), i.phase_deg(f))
                 });
@@ -756,12 +760,10 @@ mod tests {
     fn lcr_netlists_match_the_model_for_every_output() {
         for output in LcrOutput::ALL {
             for winding in [0.0, 2.0] {
-                let i = LcrInput {
-                    winding_ohm: winding,
-                    output,
-                    ..LcrInput::default()
-                };
-                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms, |f| {
+                let i = LcrInput::default()
+                    .with_winding_ohm(winding)
+                    .with_output(output);
+                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms(), |f| {
                     (i.magnitude(f), i.phase_deg(f))
                 });
             }
@@ -1008,10 +1010,7 @@ mod tests {
 
     #[test]
     fn no_zero_ohm_resistors_are_written() {
-        let i = RlInput {
-            winding_ohm: 0.0,
-            ..RlInput::default()
-        };
+        let i = RlInput::default().with_winding_ohm(0.0);
         assert!(!rl(&i, &plan(Analysis::Ac))
             .lines()
             .any(|l| l.starts_with("RW")));

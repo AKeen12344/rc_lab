@@ -155,8 +155,8 @@ fn names_units_and_cases_are_matched_loosely() {
         panic!()
     };
     assert_eq!(s.input.output, LcrOutput::BandStop);
-    assert!(close(s.input.inductance_h, 0.01));
-    assert!(close(s.input.capacitance_f, 10e-6));
+    assert!(close(s.input.inductance_h(), 0.01));
+    assert!(close(s.input.capacitance_f(), 10e-6));
     assert_eq!(s.span, Span::Decades);
     assert!(got.warnings.is_empty(), "{:?}", got.warnings);
 }
