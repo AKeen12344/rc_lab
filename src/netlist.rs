@@ -414,9 +414,9 @@ pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
 /// at the larger pulses of a filtered supply a real diode drops somewhat more.
 pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
     let i = &net.input;
-    let reflected_ohm = i.load_ohm * i.ratio * i.ratio;
-    let lp = (100.0 * reflected_ohm / (2.0 * std::f64::consts::PI * i.frequency_hz)).max(1.0);
-    let ls = lp / (i.ratio * i.ratio);
+    let reflected_ohm = i.load_ohm() * i.ratio() * i.ratio();
+    let lp = (100.0 * reflected_ohm / (2.0 * std::f64::consts::PI * i.frequency_hz())).max(1.0);
+    let ls = lp / (i.ratio() * i.ratio());
     let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
     // With a filter the rectifier feeds `Rect`, and the filter leads on to `Vout`.
     let rect = match net.filter {
@@ -447,35 +447,35 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
             "D4 0 S2 DX".to_string(),
         ]),
     }
-    parts.push(format!("RL Vout 0 {}", n(i.load_ohm)));
+    parts.push(format!("RL Vout 0 {}", n(i.load_ohm())));
     if net.filter.has_input_capacitor() {
-        parts.push(format!("C1 {rect} 0 {}", n(i.filter_f)));
+        parts.push(format!("C1 {rect} 0 {}", n(i.filter_f())));
     }
     match net.filter {
         Filter::None | Filter::Capacitor => {}
         // Lf and not L4: L1 to L3 are the transformer's windings.
-        Filter::Inductor => parts.push(format!("Lf Rect Vout {}", n(i.inductance_h))),
+        Filter::Inductor => parts.push(format!("Lf Rect Vout {}", n(i.inductance_h()))),
         Filter::Pi => parts.extend([
-            format!("Lf Rect Vout {}", n(i.inductance_h)),
-            format!("C2 Vout 0 {}", n(i.filter2_f)),
+            format!("Lf Rect Vout {}", n(i.inductance_h())),
+            format!("C2 Vout 0 {}", n(i.filter2_f())),
         ]),
         Filter::PiRc => parts.extend([
-            format!("RS Rect Vout {}", n(i.series_ohm)),
-            format!("C2 Vout 0 {}", n(i.filter2_f)),
+            format!("RS Rect Vout {}", n(i.series_ohm())),
+            format!("C2 Vout 0 {}", n(i.filter2_f())),
         ]),
         // The Zener is a diode used backwards, breaking down at its own voltage.
         Filter::Zener => parts.extend([
-            format!("RS Rect Vout {}", n(i.series_ohm)),
+            format!("RS Rect Vout {}", n(i.series_ohm())),
             "DZ 0 Vout DZEN".to_string(),
-            format!(".model DZEN D(BV={} IBV=5m)", n(i.zener_v)),
+            format!(".model DZEN D(BV={} IBV=5m)", n(i.zener_v())),
         ]),
     }
     // Is for a drop of Vf at the peak load current: Id = Is (e^(Vf/Vt) - 1), Vt = 25.85 mV. A
     // drop of 0 is not a diode, so a small one stands in.
-    let peak_load_a = (net.peak_out() / i.load_ohm).max(1e-6);
-    let is = peak_load_a / ((i.diode_drop_v.max(0.05) / 0.02585).exp() - 1.0);
+    let peak_load_a = (net.peak_out() / i.load_ohm()).max(1e-6);
+    let is = peak_load_a / ((i.diode_drop_v().max(0.05) / 0.02585).exp() - 1.0);
     parts.push(format!(".model DX D(Is={} N=1)", n(is)));
-    deck("Power supply", plan, i.primary_rms, parts)
+    deck("Power supply", plan, i.primary_rms(), parts)
 }
 
 #[cfg(test)]
@@ -923,8 +923,8 @@ mod tests {
             .find_map(|l| l.strip_prefix("L1 N01 0 "))
             .and_then(|v| v.parse().ok())
             .expect("a primary inductance");
-        let reflected = input.load_ohm * input.ratio * input.ratio;
-        let magnetizing = 2.0 * std::f64::consts::PI * input.frequency_hz * lp;
+        let reflected = input.load_ohm() * input.ratio() * input.ratio();
+        let magnetizing = 2.0 * std::f64::consts::PI * input.frequency_hz() * lp;
         assert!(
             magnetizing >= 99.0 * reflected,
             "{magnetizing} vs {reflected}"

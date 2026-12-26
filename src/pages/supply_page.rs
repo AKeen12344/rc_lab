@@ -55,29 +55,29 @@ impl Circuit for SupplyPage {
     const WAVEFORM: bool = true;
     const AC_SWEEP: bool = false;
     const FIELDS: &'static [FieldSpec] = &[
-        FieldSpec::frequency(|| SupplyInput::default().frequency_hz),
-        FieldSpec::voltage("Primary voltage", || SupplyInput::default().primary_rms),
+        FieldSpec::frequency(|| SupplyInput::default().frequency_hz()),
+        FieldSpec::voltage("Primary voltage", || SupplyInput::default().primary_rms()),
         FieldSpec::new("ratio", "Turns ratio", "Turns ratio Np:Ns", || {
-            SupplyInput::default().ratio
+            SupplyInput::default().ratio()
         }),
-        FieldSpec::diode("Diode drop", || SupplyInput::default().diode_drop_v),
+        FieldSpec::diode("Diode drop", || SupplyInput::default().diode_drop_v()),
         FieldSpec::new("load", "Load", "Load (Ω)", || {
-            SupplyInput::default().load_ohm
+            SupplyInput::default().load_ohm()
         }),
         FieldSpec::new("filter", "Capacitor C1", "Capacitor C1 (F)", || {
-            SupplyInput::default().filter_f
+            SupplyInput::default().filter_f()
         }),
         FieldSpec::new("inductance", "Inductance", "Inductor L (H)", || {
-            SupplyInput::default().inductance_h
+            SupplyInput::default().inductance_h()
         }),
         FieldSpec::new("filter2", "Capacitor C2", "Capacitor C2 (F)", || {
-            SupplyInput::default().filter2_f
+            SupplyInput::default().filter2_f()
         }),
         FieldSpec::new("series", "Series resistor", "Series Rs (Ω)", || {
-            SupplyInput::default().series_ohm
+            SupplyInput::default().series_ohm()
         }),
         FieldSpec::new("zener", "Zener voltage", "Zener Vz (V)", || {
-            SupplyInput::default().zener_v
+            SupplyInput::default().zener_v()
         }),
     ];
     const OUTPUTS: &'static [SupplyKind] = &KINDS;
@@ -151,18 +151,20 @@ impl Circuit for SupplyPage {
 
     fn build(f: &Fields, output: SupplyKind) -> PowerSupply {
         PowerSupply {
-            input: SupplyInput {
-                primary_rms: f.get("voltage"),
-                ratio: f.get("ratio"),
-                frequency_hz: f.get("frequency"),
-                diode_drop_v: f.get("diode"),
-                load_ohm: f.get("load"),
-                filter_f: f.get("filter"),
-                inductance_h: f.get("inductance"),
-                filter2_f: f.get("filter2"),
-                series_ohm: f.get("series"),
-                zener_v: f.get("zener"),
-            },
+            input: SupplyInput::new(
+                f.get("voltage"),
+                f.get("ratio"),
+                f.get("frequency"),
+                f.get("diode"),
+                f.get("load"),
+                [
+                    f.get("filter"),
+                    f.get("inductance"),
+                    f.get("filter2"),
+                    f.get("series"),
+                    f.get("zener"),
+                ],
+            ),
             rectifier: output.rectifier,
             filter: output.filter,
         }

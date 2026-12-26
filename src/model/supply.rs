@@ -35,6 +35,15 @@
 //! drawn ripple is the real one, a little smaller than the estimate when the ripple is large.
 use std::f64::consts::{PI, SQRT_2};
 use std::fmt;
+use uom::si::{
+    capacitance::farad,
+    electric_potential::volt,
+    electrical_resistance::ohm,
+    f64::{Capacitance, ElectricPotential, ElectricalResistance, Frequency, Inductance, Ratio},
+    frequency::hertz,
+    inductance::henry,
+    ratio::ratio as ratio_unit,
+};
 
 /// How the secondary is rectified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,41 +205,192 @@ impl fmt::Display for Filter {
 #[derive(Debug, Clone, Copy)]
 pub struct SupplyInput {
     /// Mains (primary) voltage, RMS.
-    pub primary_rms: f64,
+    primary_rms: ElectricPotential,
     /// Whole-winding turns ratio Np:Ns, as on the transformer page.
-    pub ratio: f64,
+    ratio: Ratio,
     /// Mains frequency.
-    pub frequency_hz: f64,
+    frequency_hz: Frequency,
     /// Forward drop of one diode, in volts.
-    pub diode_drop_v: f64,
+    diode_drop_v: ElectricPotential,
     /// The load across the output, in ohms.
-    pub load_ohm: f64,
+    load_ohm: ElectricalResistance,
     /// The capacitor after the rectifier (C1), in farads.
-    pub filter_f: f64,
+    filter_f: Capacitance,
     /// The series inductor, in henries.
-    pub inductance_h: f64,
+    inductance_h: Inductance,
     /// The Pi filters' second capacitor (C2), in farads.
-    pub filter2_f: f64,
+    filter2_f: Capacitance,
     /// The series resistor of the C-R-C Pi or the Zener regulator, in ohms.
-    pub series_ohm: f64,
+    series_ohm: ElectricalResistance,
     /// The Zener voltage.
-    pub zener_v: f64,
+    zener_v: ElectricPotential,
 }
 
 impl Default for SupplyInput {
     fn default() -> Self {
+        Self::new(
+            120.0,
+            10.0,
+            60.0,
+            0.7,
+            220.0,
+            [1.0e-3, 100.0e-3, 470.0e-6, 47.0, 5.1],
+        )
+    }
+}
+
+impl SupplyInput {
+    /// Builds an input from base-SI numbers. `aux` is C1, L, C2, Rs and the Zener voltage.
+    pub fn new(
+        primary_rms: f64,
+        ratio: f64,
+        frequency_hz: f64,
+        diode_drop_v: f64,
+        load_ohm: f64,
+        aux: [f64; 5],
+    ) -> Self {
         Self {
-            primary_rms: 120.0,
-            ratio: 10.0,
-            frequency_hz: 60.0,
-            diode_drop_v: 0.7,
-            load_ohm: 220.0,
-            filter_f: 1.0e-3,
-            inductance_h: 100.0e-3,
-            filter2_f: 470.0e-6,
-            series_ohm: 47.0,
-            zener_v: 5.1,
+            primary_rms: ElectricPotential::new::<volt>(primary_rms),
+            ratio: Ratio::new::<ratio_unit>(ratio),
+            frequency_hz: Frequency::new::<hertz>(frequency_hz),
+            diode_drop_v: ElectricPotential::new::<volt>(diode_drop_v),
+            load_ohm: ElectricalResistance::new::<ohm>(load_ohm),
+            filter_f: Capacitance::new::<farad>(aux[0]),
+            inductance_h: Inductance::new::<henry>(aux[1]),
+            filter2_f: Capacitance::new::<farad>(aux[2]),
+            series_ohm: ElectricalResistance::new::<ohm>(aux[3]),
+            zener_v: ElectricPotential::new::<volt>(aux[4]),
         }
+    }
+
+    pub fn with_primary_rms(mut self, primary_rms: f64) -> Self {
+        self.primary_rms = ElectricPotential::new::<volt>(primary_rms);
+        self
+    }
+
+    pub fn with_ratio(mut self, ratio: f64) -> Self {
+        self.ratio = Ratio::new::<ratio_unit>(ratio);
+        self
+    }
+
+    pub fn with_frequency_hz(mut self, frequency_hz: f64) -> Self {
+        self.frequency_hz = Frequency::new::<hertz>(frequency_hz);
+        self
+    }
+
+    pub fn with_diode_drop_v(mut self, diode_drop_v: f64) -> Self {
+        self.diode_drop_v = ElectricPotential::new::<volt>(diode_drop_v);
+        self
+    }
+
+    pub fn with_load_ohm(mut self, load_ohm: f64) -> Self {
+        self.load_ohm = ElectricalResistance::new::<ohm>(load_ohm);
+        self
+    }
+
+    pub fn with_filter_f(mut self, filter_f: f64) -> Self {
+        self.filter_f = Capacitance::new::<farad>(filter_f);
+        self
+    }
+
+    pub fn with_inductance_h(mut self, inductance_h: f64) -> Self {
+        self.inductance_h = Inductance::new::<henry>(inductance_h);
+        self
+    }
+
+    pub fn with_filter2_f(mut self, filter2_f: f64) -> Self {
+        self.filter2_f = Capacitance::new::<farad>(filter2_f);
+        self
+    }
+
+    pub fn with_series_ohm(mut self, series_ohm: f64) -> Self {
+        self.series_ohm = ElectricalResistance::new::<ohm>(series_ohm);
+        self
+    }
+
+    pub fn with_zener_v(mut self, zener_v: f64) -> Self {
+        self.zener_v = ElectricPotential::new::<volt>(zener_v);
+        self
+    }
+
+    pub fn set_primary_rms(&mut self, primary_rms: f64) {
+        self.primary_rms = ElectricPotential::new::<volt>(primary_rms);
+    }
+
+    pub fn set_ratio(&mut self, ratio: f64) {
+        self.ratio = Ratio::new::<ratio_unit>(ratio);
+    }
+
+    pub fn set_frequency_hz(&mut self, frequency_hz: f64) {
+        self.frequency_hz = Frequency::new::<hertz>(frequency_hz);
+    }
+
+    pub fn set_diode_drop_v(&mut self, diode_drop_v: f64) {
+        self.diode_drop_v = ElectricPotential::new::<volt>(diode_drop_v);
+    }
+
+    pub fn set_load_ohm(&mut self, load_ohm: f64) {
+        self.load_ohm = ElectricalResistance::new::<ohm>(load_ohm);
+    }
+
+    pub fn set_filter_f(&mut self, filter_f: f64) {
+        self.filter_f = Capacitance::new::<farad>(filter_f);
+    }
+
+    pub fn set_inductance_h(&mut self, inductance_h: f64) {
+        self.inductance_h = Inductance::new::<henry>(inductance_h);
+    }
+
+    pub fn set_filter2_f(&mut self, filter2_f: f64) {
+        self.filter2_f = Capacitance::new::<farad>(filter2_f);
+    }
+
+    pub fn set_series_ohm(&mut self, series_ohm: f64) {
+        self.series_ohm = ElectricalResistance::new::<ohm>(series_ohm);
+    }
+
+    pub fn set_zener_v(&mut self, zener_v: f64) {
+        self.zener_v = ElectricPotential::new::<volt>(zener_v);
+    }
+
+    pub fn primary_rms(&self) -> f64 {
+        self.primary_rms.get::<volt>()
+    }
+
+    pub fn ratio(&self) -> f64 {
+        self.ratio.get::<ratio_unit>()
+    }
+
+    pub fn frequency_hz(&self) -> f64 {
+        self.frequency_hz.get::<hertz>()
+    }
+
+    pub fn diode_drop_v(&self) -> f64 {
+        self.diode_drop_v.get::<volt>()
+    }
+
+    pub fn load_ohm(&self) -> f64 {
+        self.load_ohm.get::<ohm>()
+    }
+
+    pub fn filter_f(&self) -> f64 {
+        self.filter_f.get::<farad>()
+    }
+
+    pub fn inductance_h(&self) -> f64 {
+        self.inductance_h.get::<henry>()
+    }
+
+    pub fn filter2_f(&self) -> f64 {
+        self.filter2_f.get::<farad>()
+    }
+
+    pub fn series_ohm(&self) -> f64 {
+        self.series_ohm.get::<ohm>()
+    }
+
+    pub fn zener_v(&self) -> f64 {
+        self.zener_v.get::<volt>()
     }
 }
 
@@ -355,37 +515,37 @@ impl PowerSupply {
                 Err(format!("{what} must be finite and greater than zero."))
             }
         };
-        positive(i.primary_rms, "Primary voltage")?;
-        positive(i.ratio, "Turns ratio")?;
-        positive(i.frequency_hz, "Frequency")?;
-        positive(i.load_ohm, "Load")?;
-        if !i.diode_drop_v.is_finite() || i.diode_drop_v < 0.0 {
+        positive(i.primary_rms(), "Primary voltage")?;
+        positive(i.ratio(), "Turns ratio")?;
+        positive(i.frequency_hz(), "Frequency")?;
+        positive(i.load_ohm(), "Load")?;
+        if !i.diode_drop_v().is_finite() || i.diode_drop_v() < 0.0 {
             return Err("Diode drop must be finite and not negative.".into());
         }
         if self.filter.has_input_capacitor() {
-            positive(i.filter_f, "Filter capacitor")?;
+            positive(i.filter_f(), "Filter capacitor")?;
         }
         if self.filter.has_inductor() {
-            positive(i.inductance_h, "Inductance")?;
+            positive(i.inductance_h(), "Inductance")?;
         }
         if matches!(self.filter, Filter::Pi | Filter::PiRc) {
-            positive(i.filter2_f, "Second capacitor")?;
+            positive(i.filter2_f(), "Second capacitor")?;
         }
         if matches!(self.filter, Filter::PiRc | Filter::Zener) {
-            positive(i.series_ohm, "Series resistor")?;
+            positive(i.series_ohm(), "Series resistor")?;
         }
         if self.filter == Filter::Zener {
-            positive(i.zener_v, "Zener voltage")?;
+            positive(i.zener_v(), "Zener voltage")?;
         }
         let peak_out = self.peak_out();
         if peak_out <= 0.0 {
             return Err(format!(
                 "The diode drop ({:.3} V in all) is as large as the peak the rectifier sees, \
                  so nothing conducts.",
-                self.input.diode_drop_v * self.rectifier.diodes_in_path()
+                self.input.diode_drop_v() * self.rectifier.diodes_in_path()
             ));
         }
-        if self.filter == Filter::Zener && i.zener_v >= peak_out {
+        if self.filter == Filter::Zener && i.zener_v() >= peak_out {
             return Err(format!(
                 "The Zener voltage must be below the rectified peak ({peak_out:.3} V)."
             ));
@@ -395,7 +555,7 @@ impl PowerSupply {
 
     /// Across the whole secondary, RMS.
     pub fn secondary_rms(&self) -> f64 {
-        self.input.primary_rms / self.input.ratio
+        self.input.primary_rms() / self.input.ratio()
     }
 
     pub fn secondary_peak(&self) -> f64 {
@@ -406,17 +566,17 @@ impl PowerSupply {
     /// is too big, which [`validate`](Self::validate) rejects.
     pub fn peak_out(&self) -> f64 {
         self.secondary_peak() * self.rectifier.section_share()
-            - self.rectifier.diodes_in_path() * self.input.diode_drop_v
+            - self.rectifier.diodes_in_path() * self.input.diode_drop_v()
     }
 
     pub fn ripple_hz(&self) -> f64 {
-        self.input.frequency_hz * self.rectifier.pulses_per_cycle()
+        self.input.frequency_hz() * self.rectifier.pulses_per_cycle()
     }
 
     /// What drives a series inductor while its diodes conduct: unlike
     /// [`rectified`](Self::rectified), it may go below zero.
     fn source(&self, secondary_v: f64) -> f64 {
-        let drop = self.rectifier.diodes_in_path() * self.input.diode_drop_v;
+        let drop = self.rectifier.diodes_in_path() * self.input.diode_drop_v();
         let v = match self.rectifier {
             Rectifier::HalfWave => secondary_v,
             Rectifier::CenterTap => secondary_v.abs() * 0.5,
@@ -430,14 +590,14 @@ impl PowerSupply {
     pub fn inductance_for_ripple_factor(&self, factor: f64) -> Option<f64> {
         let ratio = SQRT_2 / 3.0 / factor;
         (ratio > 1.0).then(|| {
-            self.input.load_ohm * (ratio * ratio - 1.0).sqrt() / (2.0 * PI * self.ripple_hz())
+            self.input.load_ohm() * (ratio * ratio - 1.0).sqrt() / (2.0 * PI * self.ripple_hz())
         })
     }
 
     /// The filter capacitor that leaves `ripple_pp` volts peak to peak, from
     /// C = Vp(out) / (fr · R · Vr).
     pub fn capacitor_for_ripple(&self, ripple_pp: f64) -> f64 {
-        self.peak_out() / (self.ripple_hz() * self.input.load_ohm * ripple_pp)
+        self.peak_out() / (self.ripple_hz() * self.input.load_ohm() * ripple_pp)
     }
 
     pub fn operating_point(&self) -> Result<SupplyOperatingPoint, String> {
@@ -461,9 +621,9 @@ impl PowerSupply {
         let ripple_hz = self.ripple_hz();
         let out = self.filtered(unfiltered_dc)?;
         let dc_out = out.dc;
-        let load_current = dc_out / i.load_ohm;
+        let load_current = dc_out / i.load_ohm();
         let dc_power = dc_out * load_current;
-        let series_drop_v = (self.filter == Filter::PiRc).then_some(load_current * i.series_ohm);
+        let series_drop_v = (self.filter == Filter::PiRc).then_some(load_current * i.series_ohm());
         // A series resistor or a regulator draws more than the load gets.
         let input_power = out.regulator.map_or(
             (dc_out + series_drop_v.unwrap_or(0.0)) * load_current,
@@ -473,8 +633,8 @@ impl PowerSupply {
         let piv = match r {
             Rectifier::HalfWave if self.filter.has_input_capacitor() => 2.0 * section_peak,
             Rectifier::HalfWave => section_peak,
-            Rectifier::CenterTap => 2.0 * section_peak - i.diode_drop_v,
-            Rectifier::Bridge => section_peak - i.diode_drop_v,
+            Rectifier::CenterTap => 2.0 * section_peak - i.diode_drop_v(),
+            Rectifier::Bridge => section_peak - i.diode_drop_v(),
         };
 
         Ok(SupplyOperatingPoint {
@@ -496,13 +656,13 @@ impl PowerSupply {
             load_current,
             dc_power,
             piv,
-            primary_current_rms: input_power / i.primary_rms,
+            primary_current_rms: input_power / i.primary_rms(),
         })
     }
 
     /// How far C1 droops between peaks as a share of the peak, when `load_ohm` discharges it.
     fn droop(&self, load_ohm: f64) -> f64 {
-        1.0 / (self.ripple_hz() * load_ohm * self.input.filter_f)
+        1.0 / (self.ripple_hz() * load_ohm * self.input.filter_f())
     }
 
     /// The output of the chosen filter.
@@ -517,7 +677,7 @@ impl PowerSupply {
                 regulator: None,
             },
             Filter::Capacitor => {
-                let droop = self.droop(i.load_ohm);
+                let droop = self.droop(i.load_ohm());
                 let pp = peak * droop.min(1.0);
                 let dc = peak - pp / 2.0;
                 Filtered {
@@ -537,9 +697,9 @@ impl PowerSupply {
     fn choke(&self, unfiltered_dc: f64) -> Result<Filtered, String> {
         let i = &self.input;
         let (dc, ripple) = if self.rectifier.is_full_wave() {
-            let reactance = 2.0 * PI * self.ripple_hz() * i.inductance_h;
+            let reactance = 2.0 * PI * self.ripple_hz() * i.inductance_h();
             let amplitude =
-                4.0 * self.peak_out() / (3.0 * PI) * i.load_ohm / i.load_ohm.hypot(reactance);
+                4.0 * self.peak_out() / (3.0 * PI) * i.load_ohm() / i.load_ohm().hypot(reactance);
             let ripple = Ripple::new(2.0 * amplitude, amplitude / SQRT_2, unfiltered_dc, false);
             (unfiltered_dc, ripple)
         } else {
@@ -562,13 +722,14 @@ impl PowerSupply {
 
     fn pi_filter(&self) -> Filtered {
         let i = &self.input;
-        let droop = self.droop(i.load_ohm);
+        let droop = self.droop(i.load_ohm());
         let input_pp = self.peak_out() * droop.min(1.0);
         let dc = self.peak_out() - input_pp / 2.0;
         let w = 2.0 * PI * self.ripple_hz();
         // |1 / (1 - w²LC2 + jwL/R)|, the L and C2 ∥ R divider.
         let divider = 1.0
-            / (1.0 - w * w * i.inductance_h * i.filter2_f).hypot(w * i.inductance_h / i.load_ohm);
+            / (1.0 - w * w * i.inductance_h() * i.filter2_f())
+                .hypot(w * i.inductance_h() / i.load_ohm());
         let amplitude = input_pp / PI * divider;
         Filtered {
             dc,
@@ -585,12 +746,13 @@ impl PowerSupply {
 
     fn rc_pi_filter(&self) -> Filtered {
         let i = &self.input;
-        let droop = self.droop(i.load_ohm + i.series_ohm);
+        let droop = self.droop(i.load_ohm() + i.series_ohm());
         let input_pp = self.peak_out() * droop.min(1.0);
         let input_dc = self.peak_out() - input_pp / 2.0;
-        let dc = input_dc * i.load_ohm / (i.load_ohm + i.series_ohm);
+        let dc = input_dc * i.load_ohm() / (i.load_ohm() + i.series_ohm());
         let w = 2.0 * PI * self.ripple_hz();
-        let divider = 1.0 / (1.0 + i.series_ohm / i.load_ohm).hypot(w * i.series_ohm * i.filter2_f);
+        let divider =
+            1.0 / (1.0 + i.series_ohm() / i.load_ohm()).hypot(w * i.series_ohm() * i.filter2_f());
         let amplitude = input_pp / PI * divider;
         Filtered {
             dc,
@@ -608,20 +770,20 @@ impl PowerSupply {
     fn zener(&self) -> Filtered {
         let i = &self.input;
         let peak = self.peak_out();
-        let droop = self.droop(i.series_ohm);
-        let input_pp = ((peak - i.zener_v) * droop).min(peak);
+        let droop = self.droop(i.series_ohm());
+        let input_pp = ((peak - i.zener_v()) * droop).min(peak);
         let input_dc = peak - input_pp / 2.0;
-        let load_at_vz = i.zener_v / i.load_ohm;
-        let regulating = (peak - input_pp - i.zener_v) / i.series_ohm >= load_at_vz;
-        let divider = i.load_ohm / (i.load_ohm + i.series_ohm);
+        let load_at_vz = i.zener_v() / i.load_ohm();
+        let regulating = (peak - input_pp - i.zener_v()) / i.series_ohm() >= load_at_vz;
+        let divider = i.load_ohm() / (i.load_ohm() + i.series_ohm());
         let (dc, output_pp) = if regulating {
-            (i.zener_v, 0.0)
+            (i.zener_v(), 0.0)
         } else {
             // The Zener drops out, leaving Rs and the load as a divider.
-            ((input_dc * divider).min(i.zener_v), input_pp * divider)
+            ((input_dc * divider).min(i.zener_v()), input_pp * divider)
         };
-        let series_current = (input_dc - dc) / i.series_ohm;
-        let zener_current = (series_current - dc / i.load_ohm).max(0.0);
+        let series_current = (input_dc - dc) / i.series_ohm();
+        let zener_current = (series_current - dc / i.load_ohm()).max(0.0);
         Filtered {
             dc,
             ripple: Some(Ripple::new(
@@ -636,7 +798,7 @@ impl PowerSupply {
                 series_current,
                 zener_current,
                 zener_power: dc * zener_current,
-                series_power: series_current * series_current * i.series_ohm,
+                series_power: series_current * series_current * i.series_ohm(),
                 regulating,
             }),
         }
@@ -644,7 +806,7 @@ impl PowerSupply {
 
     /// The rectified voltage at an instant with no filter: what the diodes pass.
     fn rectified(&self, secondary_v: f64) -> f64 {
-        let drop = self.rectifier.diodes_in_path() * self.input.diode_drop_v;
+        let drop = self.rectifier.diodes_in_path() * self.input.diode_drop_v();
         let v = match self.rectifier {
             Rectifier::HalfWave => secondary_v,
             Rectifier::CenterTap => secondary_v.abs() * 0.5,
@@ -662,9 +824,9 @@ impl PowerSupply {
 
     fn simulate(&self) -> SupplyWaveforms {
         let i = &self.input;
-        let dt = 1.0 / i.frequency_hz / SAMPLES_PER_CYCLE as f64;
+        let dt = 1.0 / i.frequency_hz() / SAMPLES_PER_CYCLE as f64;
         let peak = self.secondary_peak();
-        let at = |step: usize| peak * (2.0 * PI * i.frequency_hz * step as f64 * dt).sin();
+        let at = |step: usize| peak * (2.0 * PI * i.frequency_hz() * step as f64 * dt).sin();
         let mut circuit = Stepper::new(self, dt);
         let warm_up = WARM_UP_CYCLES * SAMPLES_PER_CYCLE;
         for step in 0..warm_up {
@@ -704,20 +866,20 @@ impl Stepper {
     fn new(supply: &PowerSupply, dt: f64) -> Self {
         let i = &supply.input;
         let substeps = if supply.filter == Filter::Pi {
-            let natural = (i.inductance_h * i.filter_f.min(i.filter2_f)).sqrt();
+            let natural = (i.inductance_h() * i.filter_f().min(i.filter2_f())).sqrt();
             (dt / (0.1 * natural)).ceil().clamp(1.0, 50.0) as usize
         } else {
             1
         };
         // Start near where the Pi settles, so its slow ringing has died by the time it shows.
         let start = if matches!(supply.filter, Filter::Pi | Filter::PiRc) {
-            supply.peak_out() * (1.0 - 0.5 * supply.droop(i.load_ohm).min(1.0))
+            supply.peak_out() * (1.0 - 0.5 * supply.droop(i.load_ohm()).min(1.0))
         } else {
             0.0
         };
         // C2 sits below C1 by what the series resistor drops.
         let second = if supply.filter == Filter::PiRc {
-            start * i.load_ohm / (i.load_ohm + i.series_ohm)
+            start * i.load_ohm() / (i.load_ohm() + i.series_ohm())
         } else {
             start
         };
@@ -725,7 +887,7 @@ impl Stepper {
             substeps,
             h: dt / substeps as f64,
             v1: start,
-            current: start / i.load_ohm,
+            current: start / i.load_ohm(),
             v2: second,
         }
     }
@@ -738,34 +900,34 @@ impl Stepper {
         match supply.filter {
             Filter::None => rect,
             Filter::Capacitor => {
-                self.v1 = rect.max(self.v1 * (-h / (i.load_ohm * i.filter_f)).exp());
+                self.v1 = rect.max(self.v1 * (-h / (i.load_ohm() * i.filter_f())).exp());
                 self.v1
             }
             Filter::Inductor => {
                 // The inductor keeps the diode on into the negative half, until its current
                 // runs out: the source is then the secondary less the drop, not clamped.
                 let source = supply.source(secondary_v);
-                self.current = ((self.current + h * source / i.inductance_h)
-                    / (1.0 + h * i.load_ohm / i.inductance_h))
-                    .max(0.0);
-                self.current * i.load_ohm
+                self.current = ((self.current + h * source / i.inductance_h())
+                    / (1.0 + h * i.load_ohm() / i.inductance_h()))
+                .max(0.0);
+                self.current * i.load_ohm()
             }
             Filter::Pi => {
                 for _ in 0..self.substeps {
                     // Backward Euler: stable however small L and C are.
-                    self.v1 = rect.max(self.v1 - h * self.current / i.filter_f);
-                    let lc = h * h / (i.inductance_h * i.filter2_f);
-                    self.v2 = (self.v2 + h / i.filter2_f * self.current + lc * self.v1)
-                        / (1.0 + h / (i.load_ohm * i.filter2_f) + lc);
-                    self.current += h * (self.v1 - self.v2) / i.inductance_h;
+                    self.v1 = rect.max(self.v1 - h * self.current / i.filter_f());
+                    let lc = h * h / (i.inductance_h() * i.filter2_f());
+                    self.v2 = (self.v2 + h / i.filter2_f() * self.current + lc * self.v1)
+                        / (1.0 + h / (i.load_ohm() * i.filter2_f()) + lc);
+                    self.current += h * (self.v1 - self.v2) / i.inductance_h();
                 }
                 self.v2
             }
             Filter::PiRc => {
                 // Backward Euler on both capacitors at once: stable for any Rs.
-                let a = h / (i.series_ohm * i.filter_f);
-                let b = h / (i.series_ohm * i.filter2_f);
-                let c = h / (i.load_ohm * i.filter2_f);
+                let a = h / (i.series_ohm() * i.filter_f());
+                let b = h / (i.series_ohm() * i.filter2_f());
+                let c = h / (i.load_ohm() * i.filter2_f());
                 let det = (1.0 + a) * (1.0 + b + c) - a * b;
                 let free = (self.v1 * (1.0 + b + c) + a * self.v2) / det;
                 (self.v1, self.v2) = if free >= rect {
@@ -777,11 +939,11 @@ impl Stepper {
                 self.v2
             }
             Filter::Zener => {
-                let divider = i.load_ohm / (i.load_ohm + i.series_ohm);
-                let out = (self.v1 * divider).min(i.zener_v);
-                let drawn = (self.v1 - out) / i.series_ohm;
-                self.v1 = rect.max(self.v1 - h * drawn / i.filter_f);
-                (self.v1 * divider).min(i.zener_v)
+                let divider = i.load_ohm() / (i.load_ohm() + i.series_ohm());
+                let out = (self.v1 * divider).min(i.zener_v());
+                let drawn = (self.v1 - out) / i.series_ohm();
+                self.v1 = rect.max(self.v1 - h * drawn / i.filter_f());
+                (self.v1 * divider).min(i.zener_v())
             }
         }
     }
@@ -919,7 +1081,7 @@ mod tests {
 
     #[test]
     fn a_capacitor_too_small_for_the_load_is_flagged_and_the_ripple_is_capped() {
-        let op = supply(Rectifier::HalfWave, |t| t.filter_f = 1.0e-5)
+        let op = supply(Rectifier::HalfWave, |t| t.set_filter_f(1.0e-5))
             .operating_point()
             .unwrap();
         let r = op.ripple.unwrap();
@@ -932,7 +1094,7 @@ mod tests {
     fn the_capacitor_for_a_ripple_target_gives_that_ripple_back() {
         let s = supply(Rectifier::CenterTap, |_| {});
         let c = s.capacitor_for_ripple(0.5);
-        let again = supply(Rectifier::CenterTap, |t| t.filter_f = c);
+        let again = supply(Rectifier::CenterTap, |t| t.set_filter_f(c));
         let got = again
             .operating_point()
             .unwrap()
@@ -946,15 +1108,15 @@ mod tests {
     fn bad_values_are_rejected() {
         for rect in Rectifier::ALL {
             let bad = |tweak: fn(&mut SupplyInput)| supply(rect, tweak).operating_point();
-            assert!(bad(|t| t.primary_rms = 0.0).is_err());
-            assert!(bad(|t| t.ratio = -1.0).is_err());
-            assert!(bad(|t| t.frequency_hz = 0.0).is_err());
-            assert!(bad(|t| t.load_ohm = 0.0).is_err());
-            assert!(bad(|t| t.diode_drop_v = -0.1).is_err());
-            assert!(bad(|t| t.filter_f = 0.0).is_err());
-            assert!(bad(|t| t.primary_rms = f64::NAN).is_err());
+            assert!(bad(|t| t.set_primary_rms(0.0)).is_err());
+            assert!(bad(|t| t.set_ratio(-1.0)).is_err());
+            assert!(bad(|t| t.set_frequency_hz(0.0)).is_err());
+            assert!(bad(|t| t.set_load_ohm(0.0)).is_err());
+            assert!(bad(|t| t.set_diode_drop_v(-0.1)).is_err());
+            assert!(bad(|t| t.set_filter_f(0.0)).is_err());
+            assert!(bad(|t| t.set_primary_rms(f64::NAN)).is_err());
             // A drop bigger than the peak: 12 V secondary, 100:1 gives 0.17 V RMS.
-            assert!(bad(|t| t.ratio = 1000.0).is_err());
+            assert!(bad(|t| t.set_ratio(1000.0)).is_err());
         }
     }
 
@@ -1038,7 +1200,7 @@ mod tests {
     #[test]
     fn a_choke_keeps_the_average_and_cuts_the_ripple_as_the_formula_says() {
         for rect in [Rectifier::CenterTap, Rectifier::Bridge] {
-            let s = with(rect, Filter::Inductor, |t| t.load_ohm = 47.0);
+            let s = with(rect, Filter::Inductor, |t| t.set_load_ohm(47.0));
             let op = s.operating_point().unwrap();
             assert!(close(op.dc_out, 2.0 * op.peak_out / PI));
             let (mean, pp) = measured(&s);
@@ -1046,7 +1208,7 @@ mod tests {
             assert!((mean / op.dc_out - 1.0).abs() < 0.06, "{rect}: {mean}");
             assert!((pp / r.peak_to_peak - 1.0).abs() < 0.2, "{rect}: {pp}");
             let l = s.inductance_for_ripple_factor(r.factor).unwrap();
-            assert!((l / s.input.inductance_h - 1.0).abs() < 1e-9);
+            assert!((l / s.input.inductance_h() - 1.0).abs() < 1e-9);
         }
         let s = with(Rectifier::Bridge, Filter::Inductor, |_| {});
         assert!(s.inductance_for_ripple_factor(0.9).is_none());
@@ -1080,9 +1242,9 @@ mod tests {
     #[test]
     fn a_tiny_inductor_and_capacitors_still_step_stably() {
         let s = with(Rectifier::Bridge, Filter::Pi, |t| {
-            t.inductance_h = 1.0e-6;
-            t.filter_f = 1.0e-6;
-            t.filter2_f = 1.0e-6;
+            t.set_inductance_h(1.0e-6);
+            t.set_filter_f(1.0e-6);
+            t.set_filter2_f(1.0e-6);
         });
         let out = s.waveforms().unwrap().output;
         let top = s.secondary_peak() * 2.0;
@@ -1092,7 +1254,7 @@ mod tests {
     #[test]
     fn an_rc_pi_drops_dc_across_rs_and_smooths_the_ripple() {
         for rect in Rectifier::ALL {
-            let s = with(rect, Filter::PiRc, |t| t.series_ohm = 22.0);
+            let s = with(rect, Filter::PiRc, |t| t.set_series_ohm(22.0));
             let op = s.operating_point().unwrap();
             let first = op.input_ripple_pp.unwrap();
             let drop = op.series_drop_v.unwrap();
@@ -1136,14 +1298,16 @@ mod tests {
 
     #[test]
     fn a_zener_with_too_big_a_series_resistor_drops_out() {
-        let s = with(Rectifier::Bridge, Filter::Zener, |t| t.series_ohm = 2000.0);
+        let s = with(Rectifier::Bridge, Filter::Zener, |t| {
+            t.set_series_ohm(2000.0)
+        });
         let op = s.operating_point().unwrap();
         let z = op.regulator.unwrap();
         assert!(!z.regulating);
         assert!(op.dc_out < 5.1);
         assert!(z.zener_current.abs() < 1e-12);
         assert!(
-            with(Rectifier::Bridge, Filter::Zener, |t| t.zener_v = 100.0)
+            with(Rectifier::Bridge, Filter::Zener, |t| t.set_zener_v(100.0))
                 .validate()
                 .is_err()
         );
