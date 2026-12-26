@@ -21,12 +21,12 @@ impl Circuit for XlPage {
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || InductorInput::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || InductorInput::default().voltage_rms()),
         FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
-            InductorInput::default().inductance_h
+            InductorInput::default().inductance_h()
         }),
         FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
-            InductorInput::default().winding_ohm
+            InductorInput::default().winding_ohm()
         }),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
@@ -48,11 +48,7 @@ impl Circuit for XlPage {
     }
 
     fn build(f: &Fields, _: Fixed) -> InductorInput {
-        InductorInput {
-            voltage_rms: f.get("voltage"),
-            inductance_h: f.get("inductance"),
-            winding_ohm: f.get("winding"),
-        }
+        InductorInput::new(f.get("voltage"), f.get("inductance"), f.get("winding"))
     }
 
     fn validate(input: &InductorInput) -> Result<(), String> {

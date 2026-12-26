@@ -203,15 +203,15 @@ pub fn rl(i: &RlInput, plan: &Plan) -> String {
 const SENSE_OHM: f64 = 1.0e-3;
 
 pub fn xc(i: &CapacitorInput, plan: &Plan) -> String {
-    let mut parts = capacitor("1", "N01", "Vout", i.capacitance_f, i.esr_ohm);
+    let mut parts = capacitor("1", "N01", "Vout", i.capacitance_f(), i.esr_ohm());
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Capacitor reactance", plan, i.voltage_rms, parts)
+    deck("Capacitor reactance", plan, i.voltage_rms(), parts)
 }
 
 pub fn xl(i: &InductorInput, plan: &Plan) -> String {
-    let mut parts = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
+    let mut parts = inductor("1", "N01", "Vout", i.inductance_h(), i.winding_ohm());
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Inductor reactance", plan, i.voltage_rms, parts)
+    deck("Inductor reactance", plan, i.voltage_rms(), parts)
 }
 
 /// Series R - L - C across the source, with the sense resistor reading the loop
@@ -219,16 +219,16 @@ pub fn xl(i: &InductorInput, plan: &Plan) -> String {
 /// which collapses its node exactly like [`inductor`]'s winding does.
 pub fn xlcr(i: &XlcrInput, plan: &Plan) -> String {
     let mut parts = Vec::new();
-    let start = if i.resistance_ohm > 0.0 {
-        parts.push(format!("R1 N01 NR {}", n(i.resistance_ohm)));
+    let start = if i.resistance_ohm() > 0.0 {
+        parts.push(format!("R1 N01 NR {}", n(i.resistance_ohm())));
         "NR"
     } else {
         "N01"
     };
-    parts.extend(inductor("1", start, "NC", i.inductance_h, 0.0));
-    parts.push(format!("C1 NC Vout {}", n(i.capacitance_f)));
+    parts.extend(inductor("1", start, "NC", i.inductance_h(), 0.0));
+    parts.push(format!("C1 NC Vout {}", n(i.capacitance_f())));
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Series RLC impedance", plan, i.voltage_rms, parts)
+    deck("Series RLC impedance", plan, i.voltage_rms(), parts)
 }
 
 pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
@@ -684,10 +684,7 @@ mod tests {
     fn reactance_netlists_give_the_current_through_the_part() {
         // Vout is the voltage across the 1 mΩ sense resistor, so |Vout| / 1 mΩ is the current
         // the model predicts, and Vout is in phase with it.
-        let c = CapacitorInput {
-            voltage_rms: 2.0,
-            ..CapacitorInput::default()
-        };
+        let c = CapacitorInput::default().with_voltage_rms(2.0);
         let net = xc(&c, &plan(Analysis::Ac));
         for hz in [3.0, 47.0, 1000.0, 41_000.0] {
             let z = solve(&net, hz);
@@ -701,11 +698,9 @@ mod tests {
             assert!((z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.1);
         }
         for winding in [0.0, 5.0, 30.0] {
-            let l = InductorInput {
-                voltage_rms: 1.5,
-                winding_ohm: winding,
-                ..InductorInput::default()
-            };
+            let l = InductorInput::default()
+                .with_voltage_rms(1.5)
+                .with_winding_ohm(winding);
             let net = xl(&l, &plan(Analysis::Ac));
             for hz in [3.0, 47.0, 1000.0, 41_000.0] {
                 let z = solve(&net, hz);
@@ -732,10 +727,7 @@ mod tests {
     fn the_series_rlc_netlist_matches_the_model_around_resonance() {
         // Vout is the voltage across the 1 mΩ sense resistor, so |Vout| / 1 mΩ is the
         // current the model predicts; the current lags the source by the loop's angle.
-        let i = XlcrInput {
-            voltage_rms: 1.5,
-            ..XlcrInput::default()
-        };
+        let i = XlcrInput::default().with_voltage_rms(1.5);
         let f0 = i.resonant_hz();
         let net = xlcr(&i, &plan(Analysis::Ac));
         for hz in [f0 * 0.3, f0 * 0.9, f0, f0 * 1.1, f0 * 3.0] {
