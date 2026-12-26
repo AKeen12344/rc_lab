@@ -419,3 +419,15 @@ fn generated_sets_cycle_through_the_circuits_or_stick_to_one() {
         MAX_PROBLEMS
     );
 }
+
+#[test]
+fn every_circuit_is_known_by_its_own_name_and_listed_when_one_is_not() {
+    for c in Circuit::ALL {
+        assert_eq!(Circuit::parse(c.name()), Some(c));
+    }
+    let found = errors("Problem,Circuit,Item,Given\n1,ZZ,R,1\n");
+    assert!(
+        found[0].contains("is not one of RC, RL, LCR, AC+DC or Color code."),
+        "{found:?}"
+    );
+}

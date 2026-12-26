@@ -17,19 +17,19 @@
 //! `Result` and `Answer key` are for people. Rows starting with `#` are comments, a blank
 //! `Problem` or `Circuit` cell means "same as the row above", and column names are matched
 //! loosely, so a hand-written file needs only `Problem`, `Circuit`, `Item` and `Given`.
+mod circuits;
 mod entry;
 mod export;
 mod import;
 mod matching;
 mod parse;
-mod problem;
 #[cfg(test)]
 mod tests;
 
+pub use circuits::{Circuit, Problem};
 pub use entry::{generate, Entry, Kind, Line};
 pub use export::{export, Export};
 pub use import::import;
-pub use problem::{Circuit, Problem};
 
 /// The most problems one file may hold, so a mistake cannot freeze the app.
 pub const MAX_PROBLEMS: usize = 200;

@@ -1,6 +1,7 @@
 //! Reading a file: group rows into problems, collect issues, build entries.
 use super::matching::{norm, unguard};
-use super::parse::{parse_problem, FieldRow, Fields};
+use super::parse::{FieldRow, Fields};
+use super::Problem;
 use super::{Circuit, Entry, MAX_PROBLEMS};
 use crate::practice::csv;
 use std::fmt;
@@ -151,8 +152,9 @@ pub fn import(text: &str) -> Result<Imported, Vec<Issue>> {
             errors.push(issue(
                 g.line,
                 tag(format!(
-                    "the circuit {:?} is not one of RC, RL, LCR, AC+DC or Color code.",
-                    g.circuit
+                    "the circuit {:?} is not one of {}.",
+                    g.circuit,
+                    Circuit::name_list()
                 )),
             ));
             continue;
@@ -172,7 +174,7 @@ pub fn import(text: &str) -> Result<Imported, Vec<Issue>> {
                 used: false,
             });
         }
-        let parsed = parse_problem(kind, &mut fields);
+        let parsed = Problem::parse(kind, &mut fields);
         errors.extend(fields.errors.iter().map(|(l, m)| issue(*l, tag(m.clone()))));
         warnings.extend(
             fields

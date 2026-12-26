@@ -21,14 +21,16 @@ pub enum Scope {
 }
 
 impl Scope {
-    const ALL: [Scope; 6] = [
-        Self::Mixed,
-        Self::Only(Circuit::Rc),
-        Self::Only(Circuit::Rl),
-        Self::Only(Circuit::Lcr),
-        Self::Only(Circuit::Coupled),
-        Self::Only(Circuit::Color),
-    ];
+    /// Mixed, then each circuit on its own.
+    const ALL: [Scope; Circuit::ALL.len() + 1] = {
+        let mut all = [Scope::Mixed; Circuit::ALL.len() + 1];
+        let mut i = 0;
+        while i < Circuit::ALL.len() {
+            all[i + 1] = Scope::Only(Circuit::ALL[i]);
+            i += 1;
+        }
+        all
+    };
 }
 
 impl fmt::Display for Scope {
