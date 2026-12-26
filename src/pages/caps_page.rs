@@ -50,7 +50,7 @@ impl Circuit for CapsPage {
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || CapacitorNetwork::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || CapacitorNetwork::default().voltage_rms()),
         FieldSpec::new("c1", "C1", "C1 (F)", || DEFAULT_CAPS[0]),
         FieldSpec::new("c2", "C2", "C2 (F)", || DEFAULT_CAPS[1]),
         FieldSpec::new("c3", "C3", "C3 (F)", || DEFAULT_CAPS[2]),
@@ -129,12 +129,7 @@ impl Circuit for CapsPage {
         for (i, slot) in values.iter_mut().enumerate().take(count) {
             *slot = f.get(["c1", "c2", "c3", "c4", "c5", "c6"][i]);
         }
-        CapacitorNetwork {
-            voltage_rms: f.get("voltage"),
-            values,
-            count,
-            topology: output,
-        }
+        CapacitorNetwork::new(f.get("voltage"), values, count, output)
     }
 
     fn validate(input: &CapacitorNetwork) -> Result<(), String> {

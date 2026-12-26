@@ -15,6 +15,11 @@
 //! current in a capacitor network leads the voltage by 90°, so the currents add as plain
 //! numbers (KCL) and each part's is Iᵢ = Vᵢ · ωCᵢ.
 use std::f64::consts::PI;
+use uom::si::{
+    capacitance::farad,
+    electric_potential::volt,
+    f64::{Capacitance, ElectricPotential},
+};
 
 /// The plot is centered on the frequency where the network's reactance is 1 kΩ, like the
 /// single-part reactance pages.
@@ -93,21 +98,16 @@ pub fn series_of(parts: &[f64]) -> f64 {
 /// and how they are wired.
 #[derive(Debug, Clone, Copy)]
 pub struct CapacitorNetwork {
-    pub voltage_rms: f64,
+    voltage_rms: ElectricPotential,
     /// Farads. Only the first `count` are in the circuit; the rest are spare.
-    pub values: [f64; MAX_CAPS],
+    values: [Capacitance; MAX_CAPS],
     pub count: usize,
     pub topology: CapTopology,
 }
 
 impl Default for CapacitorNetwork {
     fn default() -> Self {
-        Self {
-            voltage_rms: 1.0,
-            values: DEFAULT_CAPS,
-            count: DEFAULT_COUNT,
-            topology: CapTopology::Series,
-        }
+        Self::new(1.0, DEFAULT_CAPS, DEFAULT_COUNT, CapTopology::Series)
     }
 }
 
@@ -130,13 +130,72 @@ pub struct CapOperatingPoint {
 }
 
 impl CapacitorNetwork {
-    /// The capacitors in the circuit.
-    pub fn parts(&self) -> &[f64] {
-        &self.values[..self.count.min(MAX_CAPS)]
+    /// Builds a network from base-SI numbers.
+    pub fn new(
+        voltage_rms: f64,
+        values: [f64; MAX_CAPS],
+        count: usize,
+        topology: CapTopology,
+    ) -> Self {
+        Self {
+            voltage_rms: ElectricPotential::new::<volt>(voltage_rms),
+            values: core::array::from_fn(|i| Capacitance::new::<farad>(values[i])),
+            count,
+            topology,
+        }
+    }
+
+    pub fn with_voltage_rms(mut self, voltage_rms: f64) -> Self {
+        self.voltage_rms = ElectricPotential::new::<volt>(voltage_rms);
+        self
+    }
+
+    pub fn with_values(mut self, values: [f64; MAX_CAPS]) -> Self {
+        self.values = core::array::from_fn(|i| Capacitance::new::<farad>(values[i]));
+        self
+    }
+
+    pub fn with_count(mut self, count: usize) -> Self {
+        self.count = count;
+        self
+    }
+
+    pub fn with_topology(mut self, topology: CapTopology) -> Self {
+        self.topology = topology;
+        self
+    }
+
+    pub fn voltage_rms(&self) -> f64 {
+        self.voltage_rms.get::<volt>()
+    }
+
+    pub fn set_voltage_rms(&mut self, voltage_rms: f64) {
+        self.voltage_rms = ElectricPotential::new::<volt>(voltage_rms);
+    }
+
+    /// One capacitance in farads.
+    pub fn value(&self, index: usize) -> f64 {
+        self.values[index].get::<farad>()
+    }
+
+    /// All slots in farads, including the spares.
+    pub fn values(&self) -> [f64; MAX_CAPS] {
+        core::array::from_fn(|i| self.value(i))
+    }
+
+    pub fn set_value(&mut self, index: usize, farads: f64) {
+        self.values[index] = Capacitance::new::<farad>(farads);
+    }
+
+    /// The capacitors in the circuit, in farads.
+    pub fn parts(&self) -> Vec<f64> {
+        (0..self.count.min(MAX_CAPS))
+            .map(|i| self.value(i))
+            .collect()
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if !self.voltage_rms.is_finite() || self.voltage_rms < 0.0 {
+        if !self.voltage_rms().is_finite() || self.voltage_rms() < 0.0 {
             return Err("Voltage must be finite and non-negative.".into());
         }
         let (min, max) = self.topology.limits();
@@ -163,7 +222,7 @@ impl CapacitorNetwork {
     pub fn equivalent(&self) -> f64 {
         let p = self.parts();
         match self.topology {
-            CapTopology::Series => series_of(p),
+            CapTopology::Series => series_of(&p),
             CapTopology::Parallel => p.iter().sum(),
             CapTopology::SeriesPair => series_of(&p[..2]) + p[2],
             CapTopology::SeriesBank => series_of(&[p[0], self.bank()]),
@@ -193,11 +252,11 @@ impl CapacitorNetwork {
     /// The RMS voltage across each part, C1 first (the rest of the array is zero).
     pub fn part_volts_rms(&self) -> [f64; MAX_CAPS] {
         let p = self.parts();
-        let v = self.voltage_rms;
+        let v = self.voltage_rms();
         let mut out = [0.0; MAX_CAPS];
         match self.topology {
             CapTopology::Series => {
-                let e = series_of(p);
+                let e = series_of(&p);
                 for (slot, c) in out.iter_mut().zip(p) {
                     *slot = v * e / c;
                 }
@@ -227,7 +286,7 @@ impl CapacitorNetwork {
             return Err("Frequency must be finite and greater than zero.".into());
         }
         let reactance_ohm = self.reactance_ohm(frequency_hz);
-        let current_rms = self.voltage_rms / reactance_ohm;
+        let current_rms = self.voltage_rms() / reactance_ohm;
         let part_volts_rms = self.part_volts_rms();
         // Each ideal capacitor: I = V · ωC.
         let w = 2.0 * PI * frequency_hz;
@@ -243,7 +302,7 @@ impl CapacitorNetwork {
             equivalent: self.equivalent(),
             reactance_ohm,
             current_rms,
-            reactive_power_var: self.voltage_rms * current_rms,
+            reactive_power_var: self.voltage_rms() * current_rms,
             count: self.count,
             part_volts_rms,
             part_amps_rms,
@@ -256,12 +315,12 @@ mod tests {
     use super::*;
 
     fn net(topology: CapTopology, count: usize) -> CapacitorNetwork {
-        CapacitorNetwork {
-            voltage_rms: 10.0,
-            values: [1.0e-6, 2.2e-6, 4.7e-6, 3.3e-6, 6.8e-6, 10.0e-6],
+        CapacitorNetwork::new(
+            10.0,
+            [1.0e-6, 2.2e-6, 4.7e-6, 3.3e-6, 6.8e-6, 10.0e-6],
             count,
             topology,
-        }
+        )
     }
 
     fn every_valid_network() -> Vec<CapacitorNetwork> {
@@ -278,7 +337,7 @@ mod tests {
     fn the_defaults_are_the_long_standing_three() {
         let c = CapacitorNetwork::default();
         assert_eq!(c.count, 3);
-        assert_eq!(&c.values[..3], &[1.0e-6, 2.2e-6, 4.7e-6]);
+        assert_eq!(&c.values()[..3], &[1.0e-6, 2.2e-6, 4.7e-6]);
         let want = 1.0 / (1.0 / 1e-6 + 1.0 / 2.2e-6 + 1.0 / 4.7e-6);
         assert!((c.equivalent() - want).abs() < 1e-18);
         c.validate().unwrap();
@@ -294,10 +353,7 @@ mod tests {
             assert!(c.equivalent() < c.parts().iter().cloned().fold(f64::MAX, f64::min));
         }
         // Two equal capacitors in series are half of one.
-        let two = CapacitorNetwork {
-            values: [2.0e-6, 2.0e-6, 0.0, 0.0, 0.0, 0.0],
-            ..net(CapTopology::Series, 2)
-        };
+        let two = net(CapTopology::Series, 2).with_values([2.0e-6, 2.0e-6, 0.0, 0.0, 0.0, 0.0]);
         assert!((two.equivalent() - 1.0e-6).abs() < 1e-18);
     }
 
@@ -329,10 +385,8 @@ mod tests {
             assert!(c.equivalent() < 1.0e-6);
         }
         // A 2-part bank of 1 µF + 1 µF is 2 µF, in series with a 2 µF C1: 1 µF.
-        let c = CapacitorNetwork {
-            values: [2.0e-6, 1.0e-6, 1.0e-6, 0.0, 0.0, 0.0],
-            ..net(CapTopology::SeriesBank, 3)
-        };
+        let c =
+            net(CapTopology::SeriesBank, 3).with_values([2.0e-6, 1.0e-6, 1.0e-6, 0.0, 0.0, 0.0]);
         assert!((c.equivalent() - 1.0e-6).abs() < 1e-18);
     }
 
@@ -361,8 +415,8 @@ mod tests {
     fn parts_beyond_the_count_are_ignored() {
         // A bad value in a spare slot (the user removed that capacitor) does not matter.
         let mut c = net(CapTopology::Series, 3);
-        c.values[5] = f64::NAN;
-        c.values[4] = -1.0;
+        c.set_value(5, f64::NAN);
+        c.set_value(4, -1.0);
         c.validate().unwrap();
         assert!(c.operating_point(1000.0).is_ok());
         assert_eq!(c.part_volts_rms()[4], 0.0);
@@ -491,9 +545,9 @@ mod tests {
             f(&mut n);
             n.operating_point(1000.0).is_err()
         };
-        assert!(bad(&|n| n.values[1] = 0.0));
-        assert!(bad(&|n| n.values[2] = -1.0e-6));
-        assert!(bad(&|n| n.voltage_rms = -1.0));
+        assert!(bad(&|n| n.set_value(1, 0.0)));
+        assert!(bad(&|n| n.set_value(2, -1.0e-6)));
+        assert!(bad(&|n| n.set_voltage_rms(-1.0)));
         assert!(c.operating_point(0.0).is_err());
         assert!(c.operating_point(f64::NAN).is_err());
     }

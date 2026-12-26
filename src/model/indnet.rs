@@ -16,6 +16,11 @@
 //! current in an inductor network lags the voltage by 90°, so the currents add as plain
 //! numbers (KCL) and each part's is Iᵢ = Vᵢ / ωLᵢ.
 use std::f64::consts::PI;
+use uom::si::{
+    electric_potential::volt,
+    f64::{ElectricPotential, Inductance},
+    inductance::henry,
+};
 
 /// The plot is centered on the frequency where the network's reactance is 1 kΩ, like the
 /// single-part reactance pages.
@@ -94,21 +99,16 @@ pub fn parallel_of(parts: &[f64]) -> f64 {
 /// and how they are wired.
 #[derive(Debug, Clone, Copy)]
 pub struct InductorNetwork {
-    pub voltage_rms: f64,
+    voltage_rms: ElectricPotential,
     /// Henries. Only the first `count` are in the circuit; the rest are spare.
-    pub values: [f64; MAX_INDS],
+    values: [Inductance; MAX_INDS],
     pub count: usize,
     pub topology: IndTopology,
 }
 
 impl Default for InductorNetwork {
     fn default() -> Self {
-        Self {
-            voltage_rms: 1.0,
-            values: DEFAULT_INDS,
-            count: DEFAULT_COUNT,
-            topology: IndTopology::Series,
-        }
+        Self::new(1.0, DEFAULT_INDS, DEFAULT_COUNT, IndTopology::Series)
     }
 }
 
@@ -131,13 +131,72 @@ pub struct IndOperatingPoint {
 }
 
 impl InductorNetwork {
-    /// The inductors in the circuit.
-    pub fn parts(&self) -> &[f64] {
-        &self.values[..self.count.min(MAX_INDS)]
+    /// Builds a network from base-SI numbers.
+    pub fn new(
+        voltage_rms: f64,
+        values: [f64; MAX_INDS],
+        count: usize,
+        topology: IndTopology,
+    ) -> Self {
+        Self {
+            voltage_rms: ElectricPotential::new::<volt>(voltage_rms),
+            values: core::array::from_fn(|i| Inductance::new::<henry>(values[i])),
+            count,
+            topology,
+        }
+    }
+
+    pub fn with_voltage_rms(mut self, voltage_rms: f64) -> Self {
+        self.voltage_rms = ElectricPotential::new::<volt>(voltage_rms);
+        self
+    }
+
+    pub fn with_values(mut self, values: [f64; MAX_INDS]) -> Self {
+        self.values = core::array::from_fn(|i| Inductance::new::<henry>(values[i]));
+        self
+    }
+
+    pub fn with_count(mut self, count: usize) -> Self {
+        self.count = count;
+        self
+    }
+
+    pub fn with_topology(mut self, topology: IndTopology) -> Self {
+        self.topology = topology;
+        self
+    }
+
+    pub fn voltage_rms(&self) -> f64 {
+        self.voltage_rms.get::<volt>()
+    }
+
+    pub fn set_voltage_rms(&mut self, voltage_rms: f64) {
+        self.voltage_rms = ElectricPotential::new::<volt>(voltage_rms);
+    }
+
+    /// One inductance in henries.
+    pub fn value(&self, index: usize) -> f64 {
+        self.values[index].get::<henry>()
+    }
+
+    /// All slots in henries, including the spares.
+    pub fn values(&self) -> [f64; MAX_INDS] {
+        core::array::from_fn(|i| self.value(i))
+    }
+
+    pub fn set_value(&mut self, index: usize, henries: f64) {
+        self.values[index] = Inductance::new::<henry>(henries);
+    }
+
+    /// The inductors in the circuit, in henries.
+    pub fn parts(&self) -> Vec<f64> {
+        (0..self.count.min(MAX_INDS))
+            .map(|i| self.value(i))
+            .collect()
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if !self.voltage_rms.is_finite() || self.voltage_rms < 0.0 {
+        if !self.voltage_rms().is_finite() || self.voltage_rms() < 0.0 {
             return Err("Voltage must be finite and non-negative.".into());
         }
         let (min, max) = self.topology.limits();
@@ -165,7 +224,7 @@ impl InductorNetwork {
         let p = self.parts();
         match self.topology {
             IndTopology::Series => p.iter().sum(),
-            IndTopology::Parallel => parallel_of(p),
+            IndTopology::Parallel => parallel_of(&p),
             IndTopology::SeriesPair => parallel_of(&[p[0] + p[1], p[2]]),
             IndTopology::SeriesBank => p[0] + self.bank(),
         }
@@ -194,7 +253,7 @@ impl InductorNetwork {
     /// The RMS voltage across each part, L1 first (the rest of the array is zero).
     pub fn part_volts_rms(&self) -> [f64; MAX_INDS] {
         let p = self.parts();
-        let v = self.voltage_rms;
+        let v = self.voltage_rms();
         let mut out = [0.0; MAX_INDS];
         match self.topology {
             // The same current through all of them, so the drops go with inductance.
@@ -229,7 +288,7 @@ impl InductorNetwork {
             return Err("Frequency must be finite and greater than zero.".into());
         }
         let reactance_ohm = self.reactance_ohm(frequency_hz);
-        let current_rms = self.voltage_rms / reactance_ohm;
+        let current_rms = self.voltage_rms() / reactance_ohm;
         let part_volts_rms = self.part_volts_rms();
         // Each ideal inductor: I = V / ωL.
         let w = 2.0 * PI * frequency_hz;
@@ -245,7 +304,7 @@ impl InductorNetwork {
             equivalent: self.equivalent(),
             reactance_ohm,
             current_rms,
-            reactive_power_var: self.voltage_rms * current_rms,
+            reactive_power_var: self.voltage_rms() * current_rms,
             count: self.count,
             part_volts_rms,
             part_amps_rms,
@@ -258,12 +317,12 @@ mod tests {
     use super::*;
 
     fn net(topology: IndTopology, count: usize) -> InductorNetwork {
-        InductorNetwork {
-            voltage_rms: 10.0,
-            values: [1.0e-3, 2.2e-3, 4.7e-3, 3.3e-3, 6.8e-3, 10.0e-3],
+        InductorNetwork::new(
+            10.0,
+            [1.0e-3, 2.2e-3, 4.7e-3, 3.3e-3, 6.8e-3, 10.0e-3],
             count,
             topology,
-        }
+        )
     }
 
     fn every_valid_network() -> Vec<InductorNetwork> {
@@ -280,7 +339,7 @@ mod tests {
     fn the_defaults_are_the_long_standing_three_in_series() {
         let l = InductorNetwork::default();
         assert_eq!(l.count, 3);
-        assert_eq!(&l.values[..3], &[1.0e-3, 2.2e-3, 4.7e-3]);
+        assert_eq!(&l.values()[..3], &[1.0e-3, 2.2e-3, 4.7e-3]);
         assert!((l.equivalent() - 7.9e-3).abs() < 1e-18);
         l.validate().unwrap();
     }
@@ -304,10 +363,7 @@ mod tests {
             assert!(l.equivalent() < l.parts().iter().cloned().fold(f64::MAX, f64::min));
         }
         // Two equal inductors in parallel are half of one.
-        let two = InductorNetwork {
-            values: [2.0e-3, 2.0e-3, 0.0, 0.0, 0.0, 0.0],
-            ..net(IndTopology::Parallel, 2)
-        };
+        let two = net(IndTopology::Parallel, 2).with_values([2.0e-3, 2.0e-3, 0.0, 0.0, 0.0, 0.0]);
         assert!((two.equivalent() - 1.0e-3).abs() < 1e-18);
     }
 
@@ -329,10 +385,8 @@ mod tests {
             assert!(bank < l.parts()[1..].iter().cloned().fold(f64::MAX, f64::min));
         }
         // A bank of two equal 2 mH coils is 1 mH, so with a 1 mH L1 the total is 2 mH.
-        let l = InductorNetwork {
-            values: [1.0e-3, 2.0e-3, 2.0e-3, 0.0, 0.0, 0.0],
-            ..net(IndTopology::SeriesBank, 3)
-        };
+        let l =
+            net(IndTopology::SeriesBank, 3).with_values([1.0e-3, 2.0e-3, 2.0e-3, 0.0, 0.0, 0.0]);
         assert!((l.equivalent() - 2.0e-3).abs() < 1e-18);
     }
 
@@ -355,8 +409,8 @@ mod tests {
     fn parts_beyond_the_count_are_ignored() {
         // A bad value in a spare slot (the user removed that inductor) does not matter.
         let mut l = net(IndTopology::Series, 3);
-        l.values[5] = f64::NAN;
-        l.values[4] = -1.0;
+        l.set_value(5, f64::NAN);
+        l.set_value(4, -1.0);
         l.validate().unwrap();
         assert!(l.operating_point(1000.0).is_ok());
         assert_eq!(l.part_volts_rms()[4], 0.0);
@@ -485,9 +539,9 @@ mod tests {
             f(&mut n);
             n.operating_point(1000.0).is_err()
         };
-        assert!(bad(&|n| n.values[1] = 0.0));
-        assert!(bad(&|n| n.values[2] = -1.0e-3));
-        assert!(bad(&|n| n.voltage_rms = -1.0));
+        assert!(bad(&|n| n.set_value(1, 0.0)));
+        assert!(bad(&|n| n.set_value(2, -1.0e-3)));
+        assert!(bad(&|n| n.set_voltage_rms(-1.0)));
         assert!(l.operating_point(0.0).is_err());
         assert!(l.operating_point(f64::NAN).is_err());
     }

@@ -110,14 +110,12 @@ pub fn setup(rng: &mut Rng) -> Setup {
         let topology = rng.pick(&CapTopology::ALL);
         let (min, max) = topology.limits();
         let count = min + rng.below(max.min(MAX_PRACTICE_CAPS) - min + 1);
-        let mut net = CapacitorNetwork {
-            voltage_rms: source_voltage(rng),
-            count,
-            topology,
-            ..CapacitorNetwork::default()
-        };
-        for slot in net.values.iter_mut().take(count) {
-            *slot = capacitor(rng);
+        let mut net = CapacitorNetwork::default()
+            .with_voltage_rms(source_voltage(rng))
+            .with_count(count)
+            .with_topology(topology);
+        for i in 0..count {
+            net.set_value(i, capacitor(rng));
         }
         let f = nice_frequency(rng);
         let x = net.reactance_ohm(f);
@@ -152,18 +150,18 @@ pub fn sheet(s: &Setup) -> Worksheet {
     };
 
     let mut given: Vec<String> = (0..n)
-        .map(|i| format!("{} = {}", GIVEN[i], si(net.values[i], "F")))
+        .map(|i| format!("{} = {}", GIVEN[i], si(net.value(i), "F")))
         .collect();
     given.push(format!("Network: {}", net.topology));
-    given.push(format!("Vin = {} RMS", si(net.voltage_rms, "V")));
+    given.push(format!("Vin = {} RMS", si(net.voltage_rms(), "V")));
     given.push(format!("Frequency f0 = {}", si(f0, "Hz")));
 
     let mut values = vec![
         ("frequency", format_prefixed(f0)),
-        ("voltage", format_prefixed(net.voltage_rms)),
+        ("voltage", format_prefixed(net.voltage_rms())),
         ("voltage_kind", "RMS".into()),
     ];
-    values.extend((0..n).map(|i| (KEYS[i], format_prefixed(net.values[i]))));
+    values.extend((0..n).map(|i| (KEYS[i], format_prefixed(net.value(i)))));
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / CAPS",
@@ -302,7 +300,7 @@ mod tests {
             let x = s.network.reactance_ohm(s.frequency_hz);
             assert!(reactance_range(s.span).contains(&x), "{x}");
             assert!(reference_range(s.span).contains(&s.frequency_hz));
-            assert!(COMMON_CAPS.iter().any(|(c, _)| *c == s.network.values[0]));
+            assert!(COMMON_CAPS.iter().any(|(c, _)| *c == s.network.value(0)));
         }
     }
 
@@ -334,7 +332,7 @@ mod tests {
                 s.network.topology
             );
             let mut net = s.network;
-            net.values[n - 1] = last;
+            net.set_value(n - 1, last);
             let eq = net.equivalent();
             assert!(
                 (eq / s.target_f - 1.0).abs() < 1e-9,
@@ -350,7 +348,7 @@ mod tests {
         for s in many() {
             let ws = sheet(&s);
             let n = s.network.count;
-            let vin = s.network.voltage_rms;
+            let vin = s.network.voltage_rms();
             let ceq = ws.answer_of("Ceq").unwrap();
             assert!((ceq / s.network.equivalent() - 1.0).abs() < 1e-12);
             let sum_of =

@@ -269,7 +269,7 @@ pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
         }
     }
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Capacitor network", plan, i.voltage_rms, parts)
+    deck("Capacitor network", plan, i.voltage_rms(), parts)
 }
 
 pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
@@ -277,7 +277,7 @@ pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
     let last = count - 1;
     // An ideal network has no winding resistance to model; the coils are bare.
     let coil =
-        |k: usize, from: &str, to: &str| inductor(&(k + 1).to_string(), from, to, i.values[k], 0.0);
+        |k: usize, from: &str, to: &str| inductor(&(k + 1).to_string(), from, to, i.value(k), 0.0);
     let mut parts = Vec::new();
     match i.topology {
         // 1 — 2 — … — n, end to end: node k to node k+1, the last one into Vout.
@@ -312,7 +312,7 @@ pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
         }
     }
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Inductor network", plan, i.voltage_rms, parts)
+    deck("Inductor network", plan, i.voltage_rms(), parts)
 }
 
 /// The centre-tapped transformer as two coupled half-secondaries. SPICE has no ideal
@@ -780,12 +780,10 @@ mod tests {
         for topology in CapTopology::ALL {
             let (min, max) = topology.limits();
             for count in min..=max {
-                let c = CapacitorNetwork {
-                    voltage_rms: 2.0,
-                    count,
-                    topology,
-                    ..CapacitorNetwork::default()
-                };
+                let c = CapacitorNetwork::default()
+                    .with_voltage_rms(2.0)
+                    .with_count(count)
+                    .with_topology(topology);
                 let net = cap_combo(&c, &plan(Analysis::Ac));
                 // One capacitor line per part, and nothing from the spare slots.
                 let caps = net.lines().filter(|l| l.starts_with('C')).count();
@@ -814,12 +812,10 @@ mod tests {
         for topology in IndTopology::ALL {
             let (min, max) = topology.limits();
             for count in min..=max {
-                let l = InductorNetwork {
-                    voltage_rms: 1.5,
-                    count,
-                    topology,
-                    ..InductorNetwork::default()
-                };
+                let l = InductorNetwork::default()
+                    .with_voltage_rms(1.5)
+                    .with_count(count)
+                    .with_topology(topology);
                 let net = ind_combo(&l, &plan(Analysis::Ac));
                 // One inductor line per part, and nothing from the spare slots.
                 let coils = net.lines().filter(|l| l.starts_with('L')).count();

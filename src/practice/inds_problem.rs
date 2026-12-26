@@ -109,14 +109,12 @@ pub fn setup(rng: &mut Rng) -> Setup {
         let topology = rng.pick(&IndTopology::ALL);
         let (min, max) = topology.limits();
         let count = min + rng.below(max.min(MAX_PRACTICE_INDS) - min + 1);
-        let mut net = InductorNetwork {
-            voltage_rms: source_voltage(rng),
-            count,
-            topology,
-            ..InductorNetwork::default()
-        };
-        for slot in net.values.iter_mut().take(count) {
-            *slot = inductor(rng);
+        let mut net = InductorNetwork::default()
+            .with_voltage_rms(source_voltage(rng))
+            .with_count(count)
+            .with_topology(topology);
+        for i in 0..count {
+            net.set_value(i, inductor(rng));
         }
         let f = nice_frequency(rng);
         let x = net.reactance_ohm(f);
@@ -129,7 +127,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
     // Three inductors in series, at 20 kHz: 7.9 mH is 993 Ω, inside the octave range.
     let (network, frequency_hz, target_h) = found.unwrap_or_else(|| {
         let net = InductorNetwork::default();
-        let target = round_sig((net.values[0] + net.values[1]) * 2.0, 2);
+        let target = round_sig((net.value(0) + net.value(1)) * 2.0, 2);
         (net, 20_000.0, target)
     });
 
@@ -151,18 +149,18 @@ pub fn sheet(s: &Setup) -> Worksheet {
     };
 
     let mut given: Vec<String> = (0..n)
-        .map(|i| format!("{} = {}", GIVEN[i], si(net.values[i], "H")))
+        .map(|i| format!("{} = {}", GIVEN[i], si(net.value(i), "H")))
         .collect();
     given.push(format!("Network: {}", net.topology));
-    given.push(format!("Vin = {} RMS", si(net.voltage_rms, "V")));
+    given.push(format!("Vin = {} RMS", si(net.voltage_rms(), "V")));
     given.push(format!("Frequency f0 = {}", si(f0, "Hz")));
 
     let mut values = vec![
         ("frequency", format_prefixed(f0)),
-        ("voltage", format_prefixed(net.voltage_rms)),
+        ("voltage", format_prefixed(net.voltage_rms())),
         ("voltage_kind", "RMS".into()),
     ];
-    values.extend((0..n).map(|i| (KEYS[i], format_prefixed(net.values[i]))));
+    values.extend((0..n).map(|i| (KEYS[i], format_prefixed(net.value(i)))));
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / INDS",
@@ -305,7 +303,7 @@ mod tests {
             assert!(reference_range(s.span).contains(&s.frequency_hz));
             assert!(COMMON_INDUCTORS
                 .iter()
-                .any(|(l, _)| *l == s.network.values[0]));
+                .any(|(l, _)| *l == s.network.value(0)));
         }
     }
 
@@ -337,7 +335,7 @@ mod tests {
                 s.network.topology
             );
             let mut net = s.network;
-            net.values[n - 1] = last;
+            net.set_value(n - 1, last);
             let eq = net.equivalent();
             assert!(
                 (eq / s.target_h - 1.0).abs() < 1e-9,
@@ -353,7 +351,7 @@ mod tests {
         for s in many() {
             let ws = sheet(&s);
             let n = s.network.count;
-            let vin = s.network.voltage_rms;
+            let vin = s.network.voltage_rms();
             let leq = ws.answer_of("Leq").unwrap();
             assert!((leq / s.network.equivalent() - 1.0).abs() < 1e-12);
             let sum_of =
