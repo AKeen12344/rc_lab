@@ -7,6 +7,13 @@
 //! * IC = the smaller of β·IB and IC(sat); at IC(sat) the transistor is saturated.
 
 use super::units::format_prefixed;
+use uom::si::{
+    electric_potential::volt,
+    electrical_resistance::ohm,
+    f64::{ElectricPotential, ElectricalResistance, Ratio, Time},
+    ratio::ratio as ratio_unit,
+    time::second,
+};
 
 /// Base to emitter drop of a conducting silicon transistor.
 pub const VBE: f64 = 0.7;
@@ -18,18 +25,18 @@ pub const VCE_SAT: f64 = 0.2;
 #[derive(Debug, Clone, Copy)]
 pub struct PwmTiming {
     /// Rise time and fall time.
-    pub edge_s: f64,
-    pub on_s: f64,
-    pub period_s: f64,
+    edge_s: Time,
+    on_s: Time,
+    period_s: Time,
 }
 
 impl PwmTiming {
     pub fn new(on_s: f64, off_s: f64) -> Self {
         Self {
             // Short beside both halves of the cycle, so the wave stays square.
-            edge_s: on_s.min(off_s) / 500.0,
-            on_s,
-            period_s: on_s + off_s,
+            edge_s: Time::new::<second>(on_s.min(off_s) / 500.0),
+            on_s: Time::new::<second>(on_s),
+            period_s: Time::new::<second>(on_s + off_s),
         }
     }
 
@@ -39,16 +46,28 @@ impl PwmTiming {
         Self::new(half, half)
     }
 
+    pub fn edge_s(&self) -> f64 {
+        self.edge_s.get::<second>()
+    }
+
+    pub fn on_s(&self) -> f64 {
+        self.on_s.get::<second>()
+    }
+
+    pub fn period_s(&self) -> f64 {
+        self.period_s.get::<second>()
+    }
+
     /// The `{names}` the drawing uses, with their values as QSPICE text. Micro is written `u`,
     /// so the drawing file stays plain ASCII.
     pub fn drawing_values(&self) -> [(&'static str, String); 4] {
         let text = |s: f64| short(s).replace('µ', "u");
         [
-            ("edge", text(self.edge_s)),
-            ("ton", text(self.on_s)),
-            ("period", text(self.period_s)),
+            ("edge", text(self.edge_s())),
+            ("ton", text(self.on_s())),
+            ("period", text(self.period_s())),
             // Five cycles.
-            ("stop", text(5.0 * self.period_s)),
+            ("stop", text(5.0 * self.period_s())),
         ]
     }
 }
@@ -60,26 +79,118 @@ pub fn short(x: f64) -> String {
 
 #[derive(Debug, Clone, Copy)]
 pub struct SwitchInput {
-    pub supply_v: f64,
+    supply_v: ElectricPotential,
     /// The drive's high level.
-    pub drive_v: f64,
+    drive_v: ElectricPotential,
     /// The drive's low level.
-    pub drive_low_v: f64,
-    pub load_ohm: f64,
-    pub base_ohm: f64,
-    pub beta: f64,
+    drive_low_v: ElectricPotential,
+    load_ohm: ElectricalResistance,
+    base_ohm: ElectricalResistance,
+    beta: Ratio,
 }
 
 impl Default for SwitchInput {
     fn default() -> Self {
+        Self::new(12.0, 5.0, 0.0, 120.0, 1000.0, 100.0)
+    }
+}
+
+impl SwitchInput {
+    /// Builds an input from base-SI numbers.
+    pub fn new(
+        supply_v: f64,
+        drive_v: f64,
+        drive_low_v: f64,
+        load_ohm: f64,
+        base_ohm: f64,
+        beta: f64,
+    ) -> Self {
         Self {
-            supply_v: 12.0,
-            drive_v: 5.0,
-            drive_low_v: 0.0,
-            load_ohm: 120.0,
-            base_ohm: 1000.0,
-            beta: 100.0,
+            supply_v: ElectricPotential::new::<volt>(supply_v),
+            drive_v: ElectricPotential::new::<volt>(drive_v),
+            drive_low_v: ElectricPotential::new::<volt>(drive_low_v),
+            load_ohm: ElectricalResistance::new::<ohm>(load_ohm),
+            base_ohm: ElectricalResistance::new::<ohm>(base_ohm),
+            beta: Ratio::new::<ratio_unit>(beta),
         }
+    }
+
+    pub fn with_supply_v(mut self, supply_v: f64) -> Self {
+        self.supply_v = ElectricPotential::new::<volt>(supply_v);
+        self
+    }
+
+    pub fn with_drive_v(mut self, drive_v: f64) -> Self {
+        self.drive_v = ElectricPotential::new::<volt>(drive_v);
+        self
+    }
+
+    pub fn with_drive_low_v(mut self, drive_low_v: f64) -> Self {
+        self.drive_low_v = ElectricPotential::new::<volt>(drive_low_v);
+        self
+    }
+
+    pub fn with_load_ohm(mut self, load_ohm: f64) -> Self {
+        self.load_ohm = ElectricalResistance::new::<ohm>(load_ohm);
+        self
+    }
+
+    pub fn with_base_ohm(mut self, base_ohm: f64) -> Self {
+        self.base_ohm = ElectricalResistance::new::<ohm>(base_ohm);
+        self
+    }
+
+    pub fn with_beta(mut self, beta: f64) -> Self {
+        self.beta = Ratio::new::<ratio_unit>(beta);
+        self
+    }
+
+    pub fn set_supply_v(&mut self, supply_v: f64) {
+        self.supply_v = ElectricPotential::new::<volt>(supply_v);
+    }
+
+    pub fn set_drive_v(&mut self, drive_v: f64) {
+        self.drive_v = ElectricPotential::new::<volt>(drive_v);
+    }
+
+    pub fn set_drive_low_v(&mut self, drive_low_v: f64) {
+        self.drive_low_v = ElectricPotential::new::<volt>(drive_low_v);
+    }
+
+    pub fn set_load_ohm(&mut self, load_ohm: f64) {
+        self.load_ohm = ElectricalResistance::new::<ohm>(load_ohm);
+    }
+
+    pub fn set_base_ohm(&mut self, base_ohm: f64) {
+        self.base_ohm = ElectricalResistance::new::<ohm>(base_ohm);
+    }
+
+    pub fn set_beta(&mut self, beta: f64) {
+        self.beta = Ratio::new::<ratio_unit>(beta);
+    }
+
+    pub fn supply_v(&self) -> f64 {
+        self.supply_v.get::<volt>()
+    }
+
+    pub fn drive_v(&self) -> f64 {
+        self.drive_v.get::<volt>()
+    }
+
+    pub fn drive_low_v(&self) -> f64 {
+        self.drive_low_v.get::<volt>()
+    }
+
+    pub fn load_ohm(&self) -> f64 {
+        self.load_ohm.get::<ohm>()
+    }
+
+    pub fn base_ohm(&self) -> f64 {
+        self.base_ohm.get::<ohm>()
+    }
+
+    pub fn beta(&self) -> f64 {
+        self.beta.get::<ratio_unit>()
     }
 }
 
@@ -129,15 +240,15 @@ impl SwitchInput {
                 Err(format!("{name} must be greater than zero."))
             }
         };
-        positive(self.load_ohm, "Load")?;
-        positive(self.base_ohm, "Base resistor")?;
-        if !self.supply_v.is_finite() || self.supply_v <= VCE_SAT {
+        positive(self.load_ohm(), "Load")?;
+        positive(self.base_ohm(), "Base resistor")?;
+        if !self.supply_v().is_finite() || self.supply_v() <= VCE_SAT {
             return Err(format!("Vcc must be above {VCE_SAT} V."));
         }
-        if !self.drive_v.is_finite() || self.drive_v < 0.0 {
+        if !self.drive_v().is_finite() || self.drive_v() < 0.0 {
             return Err("Vin cannot be negative.".into());
         }
-        if !self.beta.is_finite() || self.beta < 1.0 {
+        if !self.beta().is_finite() || self.beta() < 1.0 {
             return Err("Beta must be at least 1.".into());
         }
         Ok(())
@@ -145,9 +256,9 @@ impl SwitchInput {
 
     pub fn operating_point(&self) -> Result<SwitchOperatingPoint, String> {
         self.validate()?;
-        let base_a = (self.drive_v - VBE).max(0.0) / self.base_ohm;
-        let saturation_a = (self.supply_v - VCE_SAT) / self.load_ohm;
-        let wanted = self.beta * base_a;
+        let base_a = (self.drive_v() - VBE).max(0.0) / self.base_ohm();
+        let saturation_a = (self.supply_v() - VCE_SAT) / self.load_ohm();
+        let wanted = self.beta() * base_a;
         let (region, collector_a) = if base_a == 0.0 {
             (Region::Cutoff, 0.0)
         } else if wanted >= saturation_a {
@@ -155,8 +266,8 @@ impl SwitchInput {
         } else {
             (Region::Active, wanted)
         };
-        let load_v = collector_a * self.load_ohm;
-        let vce = self.supply_v - load_v;
+        let load_v = collector_a * self.load_ohm();
+        let vce = self.supply_v() - load_v;
         Ok(SwitchOperatingPoint {
             region,
             base_a,
@@ -181,18 +292,15 @@ impl SwitchInput {
     /// Vcc. The currents and voltages of an NPN driven by that difference are the PNP's, with
     /// VCE and VBE read as VEC and VEB.
     pub fn high_side(&self, level: f64) -> Self {
-        Self {
-            drive_v: (self.supply_v - level).max(0.0),
-            ..*self
-        }
+        self.with_drive_v((self.supply_v() - level).max(0.0))
     }
 
     /// The base resistor that drives the transistor `overdrive` times as hard as saturation
     /// needs. `None` if the drive cannot turn it on at all.
     pub fn base_ohm_for(&self, overdrive: f64) -> Option<f64> {
-        let saturation_a = (self.supply_v - VCE_SAT) / self.load_ohm;
-        (self.drive_v > VBE && overdrive > 0.0)
-            .then_some((self.drive_v - VBE) * self.beta / (overdrive * saturation_a))
+        let saturation_a = (self.supply_v() - VCE_SAT) / self.load_ohm();
+        (self.drive_v() > VBE && overdrive > 0.0)
+            .then_some((self.drive_v() - VBE) * self.beta() / (overdrive * saturation_a))
     }
 }
 
@@ -232,18 +340,12 @@ mod tests {
 
     #[test]
     fn a_weak_drive_stays_active_and_no_drive_is_cut_off() {
-        let weak = SwitchInput {
-            base_ohm: 100_000.0,
-            ..SwitchInput::default()
-        };
+        let weak = SwitchInput::default().with_base_ohm(100_000.0);
         let op = weak.operating_point().unwrap();
         assert_eq!(op.region, Region::Active);
         assert!(close(op.collector_a, 100.0 * 4.3e-5));
         assert!(close(op.vce, 12.0 - op.collector_a * 120.0));
-        let off = SwitchInput {
-            drive_v: 0.0,
-            ..SwitchInput::default()
-        };
+        let off = SwitchInput::default().with_drive_v(0.0);
         let op = off.operating_point().unwrap();
         assert_eq!(op.region, Region::Cutoff);
         assert!(op.collector_a == 0.0 && close(op.vce, 12.0) && op.base_w == 0.0);
@@ -252,9 +354,10 @@ mod tests {
     #[test]
     fn the_base_resistor_for_an_overdrive_gives_it_back() {
         let mut s = SwitchInput::default();
-        s.base_ohm = s.base_ohm_for(5.0).unwrap();
+        let base = s.base_ohm_for(5.0).unwrap();
+        s.set_base_ohm(base);
         assert!(close(s.operating_point().unwrap().overdrive, 5.0));
-        s.drive_v = 0.5;
+        s.set_drive_v(0.5);
         assert!(s.base_ohm_for(5.0).is_none());
     }
 
@@ -279,10 +382,10 @@ mod tests {
             f(&mut s);
             s.validate().is_err()
         };
-        assert!(bad(|s| s.load_ohm = 0.0));
-        assert!(bad(|s| s.base_ohm = -1.0));
-        assert!(bad(|s| s.supply_v = 0.1));
-        assert!(bad(|s| s.drive_v = f64::NAN));
-        assert!(bad(|s| s.beta = 0.0));
+        assert!(bad(|s| s.set_load_ohm(0.0)));
+        assert!(bad(|s| s.set_base_ohm(-1.0)));
+        assert!(bad(|s| s.set_supply_v(0.1)));
+        assert!(bad(|s| s.set_drive_v(f64::NAN)));
+        assert!(bad(|s| s.set_beta(0.0)));
     }
 }

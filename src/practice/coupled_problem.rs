@@ -25,23 +25,27 @@ fn f_mid(input: &CoupledInput) -> f64 {
 pub fn design(rng: &mut Rng, span: Span) -> Option<CoupledInput> {
     let range = reference_range(span);
     (0..DESIGN_TRIES).find_map(|_| {
-        let input = CoupledInput {
-            vdc: rng.pick(&SUPPLIES),
-            r1_ohm: resistor(rng, 1..=2),
-            r2_ohm: resistor(rng, 1..=3),
-            // Half the problems are the plain version (C2 on Vout, R3 = 0), half tap C2 lower down.
-            r3_ohm: if rng.below(2) == 0 {
-                0.0
-            } else {
-                resistor(rng, 2..=3)
-            },
-            r4_ohm: resistor(rng, 2..=3),
-            r5_ohm: resistor(rng, 2..=3),
-            c1_f: rng.weighted_where(&COMMON_CAPS, |c| c >= 470.0e-9),
-            c2_f: rng.weighted_where(&COMMON_CAPS, |c| c <= 220.0e-9),
-            ac_rms: source_voltage(rng),
-        };
-        let bias = input.vout_dc() / input.vdc;
+        let input = CoupledInput::new(
+            rng.pick(&SUPPLIES),
+            [
+                resistor(rng, 1..=2),
+                resistor(rng, 1..=3),
+                // Half the problems are the plain version (C2 on Vout, R3 = 0), half tap C2 lower down.
+                if rng.below(2) == 0 {
+                    0.0
+                } else {
+                    resistor(rng, 2..=3)
+                },
+                resistor(rng, 2..=3),
+                resistor(rng, 2..=3),
+            ],
+            [
+                rng.weighted_where(&COMMON_CAPS, |c| c >= 470.0e-9),
+                rng.weighted_where(&COMMON_CAPS, |c| c <= 220.0e-9),
+            ],
+            source_voltage(rng),
+        );
+        let bias = input.vout_dc() / input.vdc();
         let ok = (0.25..=0.85).contains(&bias)
             && (10.0..=1_000.0).contains(&input.high_pass_hz())
             && (2_000.0..=500_000.0).contains(&input.low_pass_hz())
@@ -87,25 +91,25 @@ pub fn sheet(s: &Setup) -> Worksheet {
         vec![
             format!(
                 "Source: {} RMS AC on a {} DC supply (V2)",
-                si(input.ac_rms, "V"),
-                si(input.vdc, "V")
+                si(input.ac_rms(), "V"),
+                si(input.vdc(), "V")
             ),
             format!(
                 "R1 = {}  ·  R2 = {}  ·  R3 = {}",
-                si(input.r1_ohm, "Ω"),
-                si(input.r2_ohm, "Ω"),
-                si(input.r3_ohm, "Ω")
+                si(input.r1_ohm(), "Ω"),
+                si(input.r2_ohm(), "Ω"),
+                si(input.r3_ohm(), "Ω")
             ),
             format!(
                 "R4 = {}  ·  R5 = {}",
-                si(input.r4_ohm, "Ω"),
-                si(input.r5_ohm, "Ω")
+                si(input.r4_ohm(), "Ω"),
+                si(input.r5_ohm(), "Ω")
             ),
             format!(
                 "C1 = {} (coupling)  ·  C2 = {} (shunt, {})",
-                si(input.c1_f, "F"),
-                si(input.c2_f, "F"),
-                if input.r3_ohm > 0.0 {
+                si(input.c1_f(), "F"),
+                si(input.c2_f(), "F"),
+                if input.r3_ohm() > 0.0 {
                     "joins R3 and R4"
                 } else {
                     "on Vout"
@@ -116,15 +120,15 @@ pub fn sheet(s: &Setup) -> Worksheet {
             file: CoupledPage::schematic_file(Fixed::Only),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
-                ("voltage", format_prefixed(input.ac_rms)),
-                ("vdc", format_prefixed(input.vdc)),
-                ("r1", format_prefixed(input.r1_ohm)),
-                ("r2", format_prefixed(input.r2_ohm)),
-                ("r3", format_prefixed(input.r3_ohm)),
-                ("r4", format_prefixed(input.r4_ohm)),
-                ("r5", format_prefixed(input.r5_ohm)),
-                ("c1", format_prefixed(input.c1_f)),
-                ("c2", format_prefixed(input.c2_f)),
+                ("voltage", format_prefixed(input.ac_rms())),
+                ("vdc", format_prefixed(input.vdc())),
+                ("r1", format_prefixed(input.r1_ohm())),
+                ("r2", format_prefixed(input.r2_ohm())),
+                ("r3", format_prefixed(input.r3_ohm())),
+                ("r4", format_prefixed(input.r4_ohm())),
+                ("r5", format_prefixed(input.r5_ohm())),
+                ("c1", format_prefixed(input.c1_f())),
+                ("c2", format_prefixed(input.c2_f())),
                 ("voltage_kind", "RMS".into()),
             ],
         }
@@ -210,10 +214,10 @@ mod tests {
                 "{}",
                 f_mid(&i)
             );
-            assert!((0.25..=0.85).contains(&(i.vout_dc() / i.vdc)));
+            assert!((0.25..=0.85).contains(&(i.vout_dc() / i.vdc())));
             assert!(i.high_pass_hz() * 5.0 < i.low_pass_hz());
             assert!(i.passband_gain() >= 0.1);
-            assert!(i.c1_f >= 470.0e-9 && i.c2_f <= 220.0e-9);
+            assert!(i.c1_f() >= 470.0e-9 && i.c2_f() <= 220.0e-9);
             let near = |c: f64| s.frequency_hz >= c / 5.1 && s.frequency_hz <= c * 5.1;
             assert!(near(i.high_pass_hz()) || near(i.low_pass_hz()));
         }
@@ -232,9 +236,11 @@ mod tests {
         let all: Vec<_> = many().collect();
         assert!(all.iter().any(|s| s.span == Span::Octaves));
         assert!(all.iter().any(|s| s.span == Span::Decades));
-        let vdc: std::collections::HashSet<_> = all.iter().map(|s| s.input.vdc.to_bits()).collect();
+        let vdc: std::collections::HashSet<_> =
+            all.iter().map(|s| s.input.vdc().to_bits()).collect();
         assert!(vdc.len() >= 3);
-        let c1: std::collections::HashSet<_> = all.iter().map(|s| s.input.c1_f.to_bits()).collect();
+        let c1: std::collections::HashSet<_> =
+            all.iter().map(|s| s.input.c1_f().to_bits()).collect();
         assert!(c1.len() >= 4);
     }
 
@@ -246,7 +252,7 @@ mod tests {
             let a = |n: usize| ws.questions[n].answer;
             assert!((a(0) - i.vout_dc()).abs() < 1e-12);
             // R5 carries the bias current: (V2 - Vout) / R5.
-            assert!((a(1) - (i.vdc - i.vout_dc()) / i.r5_ohm).abs() < 1e-12);
+            assert!((a(1) - (i.vdc() - i.vout_dc()) / i.r5_ohm()).abs() < 1e-12);
             assert!((a(2) - i.rp_ohm()).abs() < 1e-9);
             assert!((a(4) - i.high_pass_hz()).abs() < 1e-9);
             assert!((a(6) - (a(4) * a(5)).sqrt()).abs() < 1e-6 * a(6));
@@ -265,7 +271,7 @@ mod tests {
             assert!(grid[0][1] > grid[5][1]);
             // With R3 > 0 a zero above the pole brings the phase back up, so only the plain
             // version falls steadily.
-            if s.input.r3_ohm == 0.0 {
+            if s.input.r3_ohm() == 0.0 {
                 for w in grid.windows(2) {
                     assert!(w[1][1] <= w[0][1] + 1e-9);
                 }

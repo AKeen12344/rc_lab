@@ -90,18 +90,15 @@ impl PwmSwitch {
     fn levels(&self) -> Result<(SwitchOperatingPoint, SwitchOperatingPoint), String> {
         let s = self.input;
         let at = |level: f64| match self.polarity {
-            Polarity::Npn => SwitchInput {
-                drive_v: level,
-                ..s
-            },
+            Polarity::Npn => s.with_drive_v(level),
             Polarity::Pnp => s.high_side(level),
         };
         let low = match self.polarity {
             // The NPN's low level only shows in the plot: it is taken to be off.
             Polarity::Npn => at(0.0),
-            Polarity::Pnp => at(s.drive_low_v),
+            Polarity::Pnp => at(s.drive_low_v()),
         };
-        Ok((at(s.drive_v).operating_point()?, low.operating_point()?))
+        Ok((at(s.drive_v()).operating_point()?, low.operating_point()?))
     }
 }
 
@@ -125,25 +122,25 @@ impl Circuit for BjtPage {
             (1.0 - START_DUTY / 100.0) / START_HZ
         }),
         FieldSpec::new("vcc", "Vcc", "V2 Supply Vcc (V)", || {
-            SwitchInput::default().supply_v
+            SwitchInput::default().supply_v()
         }),
         FieldSpec::new("vin", "Vin", "V1 Drive high Vin (V)", || {
-            SwitchInput::default().drive_v
+            SwitchInput::default().drive_v()
         }),
         FieldSpec::new("vhigh", "Vin", "V1 Drive high Vin (V)", || {
-            SwitchInput::default().supply_v
+            SwitchInput::default().supply_v()
         }),
         FieldSpec::new("vlow", "Low voltage", "V1 Low voltage (V)", || {
-            SwitchInput::default().drive_low_v
+            SwitchInput::default().drive_low_v()
         }),
         FieldSpec::new("load", "Load", "RL Load (Ω)", || {
-            SwitchInput::default().load_ohm
+            SwitchInput::default().load_ohm()
         }),
         FieldSpec::new("base", "Base resistor", "RB Base (Ω)", || {
-            SwitchInput::default().base_ohm
+            SwitchInput::default().base_ohm()
         }),
         FieldSpec::new("beta", "Beta", "Q1 Current gain β", || {
-            SwitchInput::default().beta
+            SwitchInput::default().beta()
         }),
     ];
     const OUTPUTS: &'static [Setup] = &[
@@ -276,17 +273,17 @@ impl Circuit for BjtPage {
     fn build(f: &Fields, output: Setup) -> PwmSwitch {
         PwmSwitch {
             polarity: output.polarity,
-            input: SwitchInput {
-                supply_v: f.get("vcc"),
-                drive_v: f.get(match output.polarity {
+            input: SwitchInput::new(
+                f.get("vcc"),
+                f.get(match output.polarity {
                     Polarity::Npn => "vin",
                     Polarity::Pnp => "vhigh",
                 }),
-                drive_low_v: f.get("vlow"),
-                load_ohm: f.get("load"),
-                base_ohm: f.get("base"),
-                beta: f.get("beta"),
-            },
+                f.get("vlow"),
+                f.get("load"),
+                f.get("base"),
+                f.get("beta"),
+            ),
             duty_percent: f.get("duty"),
             on_s: f.get("on_time"),
             off_s: f.get("off_time"),
@@ -301,7 +298,7 @@ impl Circuit for BjtPage {
             return Err("On time and off time must be greater than zero.".into());
         }
         if s.polarity == Polarity::Pnp
-            && !(s.input.drive_low_v.is_finite() && s.input.drive_v > s.input.drive_low_v)
+            && !(s.input.drive_low_v().is_finite() && s.input.drive_v() > s.input.drive_low_v())
         {
             return Err("Drive high must be above the low voltage.".into());
         }
@@ -350,13 +347,13 @@ impl Circuit for BjtPage {
                 WaveTrace {
                     name: "Vin",
                     role: TraceRole::Source,
-                    points: trace(s.input.drive_v, s.input.drive_low_v),
+                    points: trace(s.input.drive_v(), s.input.drive_low_v()),
                 },
                 match s.polarity {
                     Polarity::Npn => WaveTrace {
                         name: "VCE",
                         role: TraceRole::Output,
-                        points: trace(high.vce, s.input.supply_v),
+                        points: trace(high.vce, s.input.supply_v()),
                     },
                     Polarity::Pnp => WaveTrace {
                         name: "Vout",

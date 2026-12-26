@@ -21,15 +21,15 @@ impl Circuit for XlcrPage {
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || XlcrInput::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || XlcrInput::default().voltage_rms()),
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
-            XlcrInput::default().resistance_ohm
+            XlcrInput::default().resistance_ohm()
         }),
         FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
-            XlcrInput::default().inductance_h
+            XlcrInput::default().inductance_h()
         }),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
-            XlcrInput::default().capacitance_f
+            XlcrInput::default().capacitance_f()
         }),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
@@ -56,12 +56,12 @@ impl Circuit for XlcrPage {
     }
 
     fn build(f: &Fields, _: Fixed) -> XlcrInput {
-        XlcrInput {
-            voltage_rms: f.get("voltage"),
-            resistance_ohm: f.get("resistance"),
-            inductance_h: f.get("inductance"),
-            capacitance_f: f.get("capacitance"),
-        }
+        XlcrInput::new(
+            f.get("voltage"),
+            f.get("resistance"),
+            f.get("inductance"),
+            f.get("capacitance"),
+        )
     }
 
     fn validate(input: &XlcrInput) -> Result<(), String> {

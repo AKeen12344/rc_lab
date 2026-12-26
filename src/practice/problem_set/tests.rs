@@ -137,8 +137,8 @@ fn a_hand_written_file_needs_only_the_givens() {
     let Problem::Rc(s) = got.entries[0].problem else {
         panic!()
     };
-    assert!(close(s.input.resistance_ohm, 4700.0));
-    assert!(close(s.input.capacitance_f, 100e-9));
+    assert!(close(s.input.resistance_ohm(), 4700.0));
+    assert!(close(s.input.capacitance_f(), 100e-9));
     assert!(close(s.frequency_hz, 1200.0));
     assert_eq!(s.span, Span::Octaves); // the default when Grid is left out
     assert_eq!(s.input.output, RcOutput::LowPass);
@@ -155,8 +155,8 @@ fn names_units_and_cases_are_matched_loosely() {
         panic!()
     };
     assert_eq!(s.input.output, LcrOutput::BandStop);
-    assert!(close(s.input.inductance_h, 0.01));
-    assert!(close(s.input.capacitance_f, 10e-6));
+    assert!(close(s.input.inductance_h(), 0.01));
+    assert!(close(s.input.capacitance_f(), 10e-6));
     assert_eq!(s.span, Span::Decades);
     assert!(got.warnings.is_empty(), "{:?}", got.warnings);
 }
@@ -170,7 +170,7 @@ fn values_may_carry_their_own_unit_or_leave_it_to_the_unit_column() {
         let Problem::Rc(s) = got.entries[0].problem else {
             panic!()
         };
-        assert!(close(s.input.resistance_ohm, 4700.0));
+        assert!(close(s.input.resistance_ohm(), 4700.0));
     }
 }
 
@@ -180,7 +180,7 @@ fn excels_plain_csv_turns_omega_into_a_question_mark_and_it_still_reads() {
     let Problem::Rc(s) = got.entries[0].problem else {
         panic!()
     };
-    assert!(close(s.input.resistance_ohm, 4700.0));
+    assert!(close(s.input.resistance_ohm(), 4700.0));
     // Straight from Windows-1252 bytes: 4.7 k? and 100 nF with a micro sign elsewhere.
     let bytes = b"Problem,Circuit,Item,Given,Unit\r\n1,RC,Filter,Low-pass,\r\n1,RC,R,4.7,k?\r\n\
         1,RC,C,0.1,\xB5F\r\n1,RC,Vin (RMS),5,V\r\n1,RC,Frequency,1.2,kHz\r\n";
@@ -188,7 +188,7 @@ fn excels_plain_csv_turns_omega_into_a_question_mark_and_it_still_reads() {
     let Problem::Rc(s) = got.entries[0].problem else {
         panic!()
     };
-    assert!(close(s.input.capacitance_f, 0.1e-6));
+    assert!(close(s.input.capacitance_f(), 0.1e-6));
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn semicolon_files_and_comments_and_inherited_cells_work() {
         panic!()
     };
     assert_eq!(s.input.output, RcOutput::HighPass);
-    assert!(close(s.input.resistance_ohm, 1000.0));
+    assert!(close(s.input.resistance_ohm(), 1000.0));
 }
 
 #[test]

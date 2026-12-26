@@ -45,11 +45,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
         // 628 Ω at 1 kHz, XL / Rw = 28.6: inside both ranges.
         .unwrap_or((1_000.0, 100.0e-3, 22.0));
 
-    let input = InductorInput {
-        voltage_rms: source_voltage(rng),
-        inductance_h,
-        winding_ohm,
-    };
+    let input = InductorInput::new(source_voltage(rng), inductance_h, winding_ohm);
     let x0 = inductor_reactance(inductance_h, frequency_hz);
     let target_ohm = (0..500)
         .find_map(|_| {
@@ -82,21 +78,21 @@ pub fn sheet(s: &Setup) -> Worksheet {
         "RC FILTER LAB / PRACTICE / XL",
         XlPage::subtitle(Fixed::Only),
         vec![
-            format!("L = {}", si(input.inductance_h, "H")),
+            format!("L = {}", si(input.inductance_h(), "H")),
             format!(
                 "Inductor winding resistance Rw = {}",
-                si(input.winding_ohm, "Ω")
+                si(input.winding_ohm(), "Ω")
             ),
-            format!("Vin = {} RMS", si(input.voltage_rms, "V")),
+            format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
             format!("Frequency f0 = {}", si(f0, "Hz")),
         ],
         Drawing {
             file: XlPage::schematic_file(Fixed::Only),
             values: vec![
                 ("frequency", format_prefixed(f0)),
-                ("voltage", format_prefixed(input.voltage_rms)),
-                ("inductance", format_prefixed(input.inductance_h)),
-                ("winding", format_prefixed(input.winding_ohm)),
+                ("voltage", format_prefixed(input.voltage_rms())),
+                ("inductance", format_prefixed(input.inductance_h())),
+                ("winding", format_prefixed(input.winding_ohm())),
                 ("voltage_kind", "RMS".into()),
             ],
         }
@@ -124,7 +120,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
              L: the inductor that has reactance Xt at f0.",
         ),
         [
-            Question::hz("f for Xt", s.target_ohm / (2.0 * PI * input.inductance_h)),
+            Question::hz("f for Xt", s.target_ohm / (2.0 * PI * input.inductance_h())),
             Question::henries("L for Xt", s.target_ohm / (2.0 * PI * f0)),
         ],
     );
@@ -170,15 +166,15 @@ mod tests {
     fn setups_are_valid_with_a_real_winding_and_in_range() {
         for s in many() {
             s.input.validate().unwrap();
-            assert!(s.input.winding_ohm > 0.0);
+            assert!(s.input.winding_ohm() > 0.0);
             assert!(reference_range(s.span).contains(&s.frequency_hz));
-            let x0 = inductor_reactance(s.input.inductance_h, s.frequency_hz);
+            let x0 = inductor_reactance(s.input.inductance_h(), s.frequency_hz);
             assert!(reactance_range(s.span).contains(&x0), "{x0}");
-            assert!(RATIO.contains(&(x0 / s.input.winding_ohm)));
+            assert!(RATIO.contains(&(x0 / s.input.winding_ohm())));
             assert!(COMMON_INDUCTORS
                 .iter()
-                .any(|(l, _)| *l == s.input.inductance_h));
-            let ft = s.target_ohm / (2.0 * PI * s.input.inductance_h);
+                .any(|(l, _)| *l == s.input.inductance_h()));
+            let ft = s.target_ohm / (2.0 * PI * s.input.inductance_h());
             assert!((10.0..=1.0e6).contains(&ft), "{ft}");
         }
     }
@@ -196,8 +192,10 @@ mod tests {
     #[test]
     fn setups_actually_vary() {
         let all: Vec<_> = many().collect();
-        let ls: std::collections::HashSet<_> =
-            all.iter().map(|p| p.input.inductance_h.to_bits()).collect();
+        let ls: std::collections::HashSet<_> = all
+            .iter()
+            .map(|p| p.input.inductance_h().to_bits())
+            .collect();
         assert!(ls.len() >= 5, "only {} distinct inductors", ls.len());
         assert!(all.iter().any(|p| p.span == Span::Octaves));
         assert!(all.iter().any(|p| p.span == Span::Decades));
@@ -207,7 +205,11 @@ mod tests {
     fn the_answers_follow_the_inductor_equations() {
         for s in many() {
             let ws = sheet(&s);
-            let (l, rw, f0) = (s.input.inductance_h, s.input.winding_ohm, s.frequency_hz);
+            let (l, rw, f0) = (
+                s.input.inductance_h(),
+                s.input.winding_ohm(),
+                s.frequency_hz,
+            );
             let x = ws.answer_of("XL").unwrap();
             assert!((x / (2.0 * PI * f0 * l) - 1.0).abs() < 1e-9);
             let z = ws.answer_of("|Z|").unwrap();
@@ -216,7 +218,7 @@ mod tests {
             assert!((phase - (x / rw).atan().to_degrees()).abs() < 1e-9);
             assert!(phase > 0.0 && phase < 90.0);
             let i = ws.answer_of("Current I").unwrap();
-            assert!((i * z / s.input.voltage_rms - 1.0).abs() < 1e-9);
+            assert!((i * z / s.input.voltage_rms() - 1.0).abs() < 1e-9);
             let ft = ws.answer_of("f for Xt").unwrap();
             assert!((inductor_reactance(l, ft) / s.target_ohm - 1.0).abs() < 1e-9);
             let lt = ws.answer_of("L for Xt").unwrap();
@@ -230,11 +232,12 @@ mod tests {
             let ws = sheet(&s);
             let fc = ws.answer_of("f (XL = Rw)").unwrap();
             assert!(
-                (inductor_reactance(s.input.inductance_h, fc) / s.input.winding_ohm - 1.0).abs()
+                (inductor_reactance(s.input.inductance_h(), fc) / s.input.winding_ohm() - 1.0)
+                    .abs()
                     < 1e-9
             );
             let z = ws.answer_of("|Z| there").unwrap();
-            assert!((z / (s.input.winding_ohm * 2f64.sqrt()) - 1.0).abs() < 1e-9);
+            assert!((z / (s.input.winding_ohm() * 2f64.sqrt()) - 1.0).abs() < 1e-9);
         }
     }
 
@@ -243,7 +246,7 @@ mod tests {
         for s in many() {
             let ws = sheet(&s);
             let x0 = ws.answer_of("XL").unwrap();
-            let rw = s.input.winding_ohm;
+            let rw = s.input.winding_ohm();
             let mut last_phase = 0.0;
             for (steps, row) in GRID_STEPS.iter().zip(ws.grid_answers()) {
                 let xl = x0 * s.span.base().powi(*steps);

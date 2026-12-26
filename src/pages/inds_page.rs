@@ -50,7 +50,7 @@ impl Circuit for IndsPage {
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || InductorNetwork::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || InductorNetwork::default().voltage_rms()),
         FieldSpec::new("l1", "L1", "L1 (H)", || DEFAULT_INDS[0]),
         FieldSpec::new("l2", "L2", "L2 (H)", || DEFAULT_INDS[1]),
         FieldSpec::new("l3", "L3", "L3 (H)", || DEFAULT_INDS[2]),
@@ -129,12 +129,7 @@ impl Circuit for IndsPage {
         for (i, slot) in values.iter_mut().enumerate().take(count) {
             *slot = f.get(["l1", "l2", "l3", "l4", "l5", "l6"][i]);
         }
-        InductorNetwork {
-            voltage_rms: f.get("voltage"),
-            values,
-            count,
-            topology: output,
-        }
+        InductorNetwork::new(f.get("voltage"), values, count, output)
     }
 
     fn validate(input: &InductorNetwork) -> Result<(), String> {

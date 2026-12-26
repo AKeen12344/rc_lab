@@ -21,12 +21,12 @@ impl Circuit for XcPage {
     const RESULTS_HEIGHT: Option<f32> = None;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || CapacitorInput::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || CapacitorInput::default().voltage_rms()),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
-            CapacitorInput::default().capacitance_f
+            CapacitorInput::default().capacitance_f()
         }),
         FieldSpec::new("esr", "ESR", "ESR (Ω)", || {
-            CapacitorInput::default().esr_ohm
+            CapacitorInput::default().esr_ohm()
         }),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
@@ -48,11 +48,7 @@ impl Circuit for XcPage {
     }
 
     fn build(f: &Fields, _: Fixed) -> CapacitorInput {
-        CapacitorInput {
-            voltage_rms: f.get("voltage"),
-            capacitance_f: f.get("capacitance"),
-            esr_ohm: f.get("esr"),
-        }
+        CapacitorInput::new(f.get("voltage"), f.get("capacitance"), f.get("esr"))
     }
 
     fn validate(input: &CapacitorInput) -> Result<(), String> {

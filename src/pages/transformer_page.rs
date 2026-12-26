@@ -28,16 +28,16 @@ impl Circuit for TransformerPage {
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
         FieldSpec::voltage("Primary voltage", || {
-            TransformerInput::default().primary_rms
+            TransformerInput::default().primary_rms()
         }),
         // Both move the flat |Z| line, so both count as curve fields.
         FieldSpec::new("ratio", "Turns ratio", "Turns ratio Np:Ns", || {
-            TransformerInput::default().ratio
+            TransformerInput::default().ratio()
         }),
         // Per half when the tap is used, across the whole secondary when it is not;
         // the wiring's drawing and results say which.
         FieldSpec::new("load", "Load", "Load (Ω)", || {
-            TransformerInput::default().load_ohm
+            TransformerInput::default().load_ohm()
         }),
     ];
     const OUTPUTS: &'static [TransformerMode] = &TransformerMode::ALL;
@@ -66,11 +66,7 @@ impl Circuit for TransformerPage {
 
     fn build(f: &Fields, output: TransformerMode) -> TransformerNetwork {
         TransformerNetwork {
-            input: TransformerInput {
-                primary_rms: f.get("voltage"),
-                ratio: f.get("ratio"),
-                load_ohm: f.get("load"),
-            },
+            input: TransformerInput::new(f.get("voltage"), f.get("ratio"), f.get("load")),
             mode: output,
         }
     }

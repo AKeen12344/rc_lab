@@ -116,14 +116,12 @@ fn draw(rng: &mut Rng, filter: Filter) -> Option<PowerSupply> {
         .find(|r| SECONDARY_RANGE.contains(&(primary_rms / r)))
         // 120 V and 230 V / 240 V all give a secondary in range at 10:1 or 20:1.
         .unwrap_or(10.0);
-    let input = SupplyInput {
-        primary_rms,
-        ratio,
-        frequency_hz,
-        diode_drop_v: rng.pick(&DIODE_DROPS),
-        load_ohm: resistor(rng, 2..=3),
-        ..SupplyInput::default()
-    };
+    let input = SupplyInput::default()
+        .with_primary_rms(primary_rms)
+        .with_ratio(ratio)
+        .with_frequency_hz(frequency_hz)
+        .with_diode_drop_v(rng.pick(&DIODE_DROPS))
+        .with_load_ohm(resistor(rng, 2..=3));
     let mut supply = PowerSupply {
         input,
         rectifier,
@@ -132,30 +130,36 @@ fn draw(rng: &mut Rng, filter: Filter) -> Option<PowerSupply> {
     match filter {
         Filter::None => {}
         Filter::Capacitor => {
-            supply.input.filter_f = capacitor_for_droop(rng, &supply, input.load_ohm);
+            supply
+                .input
+                .set_filter_f(capacitor_for_droop(rng, &supply, input.load_ohm()));
         }
         Filter::Inductor => {
             // wL / R between 1 and 8, so the choke makes a real difference.
             let w = 2.0 * PI * supply.ripple_hz();
             let x = rng.log_uniform(1.0, 8.0);
-            supply.input.inductance_h = standard_value(x * input.load_ohm / w);
+            supply
+                .input
+                .set_inductance_h(standard_value(x * input.load_ohm() / w));
         }
         Filter::Pi => {
-            let c = capacitor_for_droop(rng, &supply, input.load_ohm);
-            supply.input.filter_f = c;
-            supply.input.filter2_f = c;
+            let c = capacitor_for_droop(rng, &supply, input.load_ohm());
+            supply.input.set_filter_f(c);
+            supply.input.set_filter2_f(c);
             // w²LC2 between 8 and 40: well past resonance, so the filter does its job.
             let w = 2.0 * PI * supply.ripple_hz();
             let k = rng.log_uniform(8.0, 40.0);
-            supply.input.inductance_h = standard_value(k / (w * w * c));
+            supply
+                .input
+                .set_inductance_h(standard_value(k / (w * w * c)));
         }
         Filter::PiRc => {
             // Rs costs between a twentieth and a fifth of the load voltage.
-            let rs = standard_value(input.load_ohm * rng.log_uniform(0.05, 0.2));
-            let c = capacitor_for_droop(rng, &supply, input.load_ohm + rs);
-            supply.input.series_ohm = rs;
-            supply.input.filter_f = c;
-            supply.input.filter2_f = c;
+            let rs = standard_value(input.load_ohm() * rng.log_uniform(0.05, 0.2));
+            let c = capacitor_for_droop(rng, &supply, input.load_ohm() + rs);
+            supply.input.set_series_ohm(rs);
+            supply.input.set_filter_f(c);
+            supply.input.set_filter2_f(c);
         }
         Filter::Zener => {
             let peak = supply.peak_out();
@@ -164,11 +168,15 @@ fn draw(rng: &mut Rng, filter: Filter) -> Option<PowerSupply> {
                 return None;
             }
             // Rs passes a few times the load current, so there is some left for the Zener.
-            let load_a = vz / input.load_ohm;
+            let load_a = vz / input.load_ohm();
             let spare = rng.log_uniform(1.8, 4.0);
-            supply.input.zener_v = vz;
-            supply.input.series_ohm = standard_value((peak - vz) / (load_a * spare));
-            supply.input.filter_f = capacitor_for_droop(rng, &supply, supply.input.series_ohm);
+            supply.input.set_zener_v(vz);
+            supply
+                .input
+                .set_series_ohm(standard_value((peak - vz) / (load_a * spare)));
+            supply
+                .input
+                .set_filter_f(capacitor_for_droop(rng, &supply, supply.input.series_ohm()));
         }
     }
     let op = supply.operating_point().ok()?;
@@ -187,13 +195,13 @@ fn givens(supply: &PowerSupply) -> Vec<String> {
     let mut given = vec![
         format!(
             "Primary: {} RMS at {}",
-            si(input.primary_rms, "V"),
-            si(input.frequency_hz, "Hz")
+            si(input.primary_rms(), "V"),
+            si(input.frequency_hz(), "Hz")
         ),
-        format!("Turns ratio Np:Ns = {}:1", format_prefixed(input.ratio)),
-        format!("Each diode drops {}", si(input.diode_drop_v, "V")),
+        format!("Turns ratio Np:Ns = {}:1", format_prefixed(input.ratio())),
+        format!("Each diode drops {}", si(input.diode_drop_v(), "V")),
         format!("Filter: {}", supply.filter),
-        format!("Load R = {}", si(input.load_ohm, "Ω")),
+        format!("Load R = {}", si(input.load_ohm(), "Ω")),
     ];
     if supply.rectifier == Rectifier::CenterTap {
         given.insert(
@@ -202,26 +210,26 @@ fn givens(supply: &PowerSupply) -> Vec<String> {
         );
     }
     if supply.filter.has_input_capacitor() {
-        given.push(format!("C1 = {}", si(input.filter_f, "F")));
+        given.push(format!("C1 = {}", si(input.filter_f(), "F")));
     }
     if supply.filter.has_inductor() {
-        given.push(format!("L = {}", si(input.inductance_h, "H")));
+        given.push(format!("L = {}", si(input.inductance_h(), "H")));
     }
     match supply.filter {
-        Filter::Pi => given.push(format!("C2 = {}", si(input.filter2_f, "F"))),
+        Filter::Pi => given.push(format!("C2 = {}", si(input.filter2_f(), "F"))),
         Filter::PiRc => {
             given.push(format!(
                 "Series resistor Rs = {}",
-                si(input.series_ohm, "Ω")
+                si(input.series_ohm(), "Ω")
             ));
-            given.push(format!("C2 = {}", si(input.filter2_f, "F")));
+            given.push(format!("C2 = {}", si(input.filter2_f(), "F")));
         }
         Filter::Zener => {
             given.push(format!(
                 "Series resistor Rs = {}",
-                si(input.series_ohm, "Ω")
+                si(input.series_ohm(), "Ω")
             ));
-            given.push(format!("Zener Vz = {}", si(input.zener_v, "V")));
+            given.push(format!("Zener Vz = {}", si(input.zener_v(), "V")));
         }
         Filter::None | Filter::Capacitor | Filter::Inductor => {}
     }
@@ -234,25 +242,25 @@ fn drawing(supply: &PowerSupply) -> Drawing {
         rectifier: supply.rectifier,
         filter: supply.filter,
     };
-    let frequency = format_prefixed(input.frequency_hz);
+    let frequency = format_prefixed(input.frequency_hz());
     Drawing {
         file: SupplyPage::schematic_file(shown),
         values: vec![
             (
                 "source",
-                crate::practice::source_value(input.primary_rms, &frequency),
+                crate::practice::source_value(input.primary_rms(), &frequency),
             ),
             ("frequency", frequency),
-            ("voltage", format_prefixed(input.primary_rms)),
-            ("ratio", format_prefixed(input.ratio)),
-            ("diode", format_prefixed(input.diode_drop_v)),
-            ("diode_type", diode_type(input.diode_drop_v).into()),
-            ("load", format_prefixed(input.load_ohm)),
-            ("filter", format_prefixed(input.filter_f)),
-            ("inductance", format_prefixed(input.inductance_h)),
-            ("filter2", format_prefixed(input.filter2_f)),
-            ("series", format_prefixed(input.series_ohm)),
-            ("zener", format_prefixed(input.zener_v)),
+            ("voltage", format_prefixed(input.primary_rms())),
+            ("ratio", format_prefixed(input.ratio())),
+            ("diode", format_prefixed(input.diode_drop_v())),
+            ("diode_type", diode_type(input.diode_drop_v()).into()),
+            ("load", format_prefixed(input.load_ohm())),
+            ("filter", format_prefixed(input.filter_f())),
+            ("inductance", format_prefixed(input.inductance_h())),
+            ("filter2", format_prefixed(input.filter2_f())),
+            ("series", format_prefixed(input.series_ohm())),
+            ("zener", format_prefixed(input.zener_v())),
             ("voltage_kind", "RMS".into()),
         ],
     }
@@ -504,12 +512,12 @@ mod tests {
             let ws = sheet(&s);
             let mut back = s.supply;
             if let Some(c) = ws.answer_of("C for Vr") {
-                back.input.filter_f = c;
+                back.input.set_filter_f(c);
                 let got = back.operating_point().unwrap().ripple.unwrap().peak_to_peak;
                 assert!((got / s.target_ripple_v - 1.0).abs() < 1e-9);
             }
             if let Some(l) = ws.answer_of("L for factor") {
-                back.input.inductance_h = l;
+                back.input.set_inductance_h(l);
                 let got = back.operating_point().unwrap().ripple.unwrap().factor;
                 assert!((got / s.target_factor - 1.0).abs() < 1e-9);
             }

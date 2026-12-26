@@ -39,11 +39,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
         // 159 Ω at 1 kHz: inside both ranges.
         .unwrap_or((1_000.0, 1.0e-6));
 
-    let input = CapacitorInput {
-        voltage_rms: source_voltage(rng),
-        capacitance_f,
-        esr_ohm: 0.0,
-    };
+    let input = CapacitorInput::new(source_voltage(rng), capacitance_f, 0.0);
     // A round reactance whose frequency is still a sensible one for the bench.
     let x0 = capacitor_reactance(capacitance_f, frequency_hz);
     let target_ohm = (0..500)
@@ -74,17 +70,17 @@ pub fn sheet(s: &Setup) -> Worksheet {
         "RC FILTER LAB / PRACTICE / XC",
         XcPage::subtitle(crate::pages::calc_page::Fixed::Only),
         vec![
-            format!("C = {}", si(input.capacitance_f, "F")),
-            format!("Vin = {} RMS", si(input.voltage_rms, "V")),
+            format!("C = {}", si(input.capacitance_f(), "F")),
+            format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
             format!("Frequency f0 = {}", si(f0, "Hz")),
         ],
         Drawing {
             file: XcPage::schematic_file(crate::pages::calc_page::Fixed::Only),
             values: vec![
                 ("frequency", format_prefixed(f0)),
-                ("voltage", format_prefixed(input.voltage_rms)),
-                ("capacitance", format_prefixed(input.capacitance_f)),
-                ("esr", format_prefixed(input.esr_ohm)),
+                ("voltage", format_prefixed(input.voltage_rms())),
+                ("capacitance", format_prefixed(input.capacitance_f())),
+                ("esr", format_prefixed(input.esr_ohm())),
                 ("voltage_kind", "RMS".into()),
             ],
         }
@@ -110,7 +106,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
         [
             Question::hz(
                 "f for Xt",
-                1.0 / (2.0 * PI * input.capacitance_f * s.target_ohm),
+                1.0 / (2.0 * PI * input.capacitance_f() * s.target_ohm),
             ),
             Question::farads("C for Xt", 1.0 / (2.0 * PI * f0 * s.target_ohm)),
         ],
@@ -149,10 +145,12 @@ mod tests {
         for s in many() {
             s.input.validate().unwrap();
             assert!(reference_range(s.span).contains(&s.frequency_hz));
-            let x0 = capacitor_reactance(s.input.capacitance_f, s.frequency_hz);
+            let x0 = capacitor_reactance(s.input.capacitance_f(), s.frequency_hz);
             assert!(reactance_range(s.span).contains(&x0), "{x0}");
-            assert!(COMMON_CAPS.iter().any(|(c, _)| *c == s.input.capacitance_f));
-            let ft = 1.0 / (2.0 * PI * s.input.capacitance_f * s.target_ohm);
+            assert!(COMMON_CAPS
+                .iter()
+                .any(|(c, _)| *c == s.input.capacitance_f()));
+            let ft = 1.0 / (2.0 * PI * s.input.capacitance_f() * s.target_ohm);
             assert!((10.0..=1.0e6).contains(&ft), "{ft}");
         }
     }
@@ -171,7 +169,7 @@ mod tests {
         let all: Vec<_> = many().collect();
         let caps: std::collections::HashSet<_> = all
             .iter()
-            .map(|p| p.input.capacitance_f.to_bits())
+            .map(|p| p.input.capacitance_f().to_bits())
             .collect();
         assert!(caps.len() >= 6, "only {} distinct capacitors", caps.len());
         assert!(all.iter().any(|p| p.span == Span::Octaves));
@@ -182,13 +180,13 @@ mod tests {
     fn the_answers_follow_xc_equals_one_over_two_pi_f_c() {
         for s in many() {
             let ws = sheet(&s);
-            let (c, f0) = (s.input.capacitance_f, s.frequency_hz);
+            let (c, f0) = (s.input.capacitance_f(), s.frequency_hz);
             let x = ws.answer_of("Xc").unwrap();
             assert!((x * 2.0 * PI * f0 * c - 1.0).abs() < 1e-9);
             let i = ws.answer_of("Current I").unwrap();
-            assert!((i * x / s.input.voltage_rms - 1.0).abs() < 1e-9);
+            assert!((i * x / s.input.voltage_rms() - 1.0).abs() < 1e-9);
             let q = ws.answer_of("Reactive Q").unwrap();
-            assert!((q / (s.input.voltage_rms * i) - 1.0).abs() < 1e-9);
+            assert!((q / (s.input.voltage_rms() * i) - 1.0).abs() < 1e-9);
             // Feeding the answers back in gives the givens: the target ones are consistent.
             let ft = ws.answer_of("f for Xt").unwrap();
             assert!((capacitor_reactance(c, ft) / s.target_ohm - 1.0).abs() < 1e-9);

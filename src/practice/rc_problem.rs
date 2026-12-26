@@ -28,12 +28,7 @@ pub fn setup(rng: &mut Rng) -> Setup {
         // 3.39 kHz: inside both ranges.
         .unwrap_or((1_000.0, 47.0e-9));
 
-    let input = FilterInput {
-        voltage_rms: source_voltage(rng),
-        resistance_ohm,
-        capacitance_f,
-        output,
-    };
+    let input = FilterInput::new(source_voltage(rng), resistance_ohm, capacitance_f, output);
     let fc = input.cutoff_hz();
     Setup {
         input,
@@ -51,7 +46,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             .operating_point(hz)
             .expect("generated problems are valid")
     };
-    let xc = |hz: f64| capacitor_reactance(input.capacitance_f, hz);
+    let xc = |hz: f64| capacitor_reactance(input.capacitance_f(), hz);
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / RC",
@@ -60,25 +55,25 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Filter: {}", input.output),
             format!(
                 "R = {}   ·   C = {}",
-                si(input.resistance_ohm, "Ω"),
-                si(input.capacitance_f, "F")
+                si(input.resistance_ohm(), "Ω"),
+                si(input.capacitance_f(), "F")
             ),
-            format!("Vin = {} RMS", si(input.voltage_rms, "V")),
+            format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
         ],
         Drawing {
             file: RcPage::schematic_file(input.output),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
-                ("voltage", format_prefixed(input.voltage_rms)),
+                ("voltage", format_prefixed(input.voltage_rms())),
                 (
                     "source",
                     crate::practice::source_value(
-                        input.voltage_rms,
+                        input.voltage_rms(),
                         &format_prefixed(s.frequency_hz),
                     ),
                 ),
-                ("resistance", format_prefixed(input.resistance_ohm)),
-                ("capacitance", format_prefixed(input.capacitance_f)),
+                ("resistance", format_prefixed(input.resistance_ohm())),
+                ("capacitance", format_prefixed(input.capacitance_f())),
                 ("voltage_kind", "RMS".into()),
             ],
         },
@@ -137,7 +132,9 @@ mod tests {
         for s in many() {
             s.input.validate().unwrap();
             assert!(reference_range(s.span).contains(&s.input.cutoff_hz()));
-            assert!(COMMON_CAPS.iter().any(|(c, _)| *c == s.input.capacitance_f));
+            assert!(COMMON_CAPS
+                .iter()
+                .any(|(c, _)| *c == s.input.capacitance_f()));
             let fc = s.input.cutoff_hz();
             assert!(s.frequency_hz >= fc / 10.5 && s.frequency_hz <= fc * 10.5);
         }
@@ -148,7 +145,7 @@ mod tests {
         let all: Vec<_> = many().collect();
         let caps: std::collections::HashSet<_> = all
             .iter()
-            .map(|p| p.input.capacitance_f.to_bits())
+            .map(|p| p.input.capacitance_f().to_bits())
             .collect();
         assert!(caps.len() >= 8, "only {} distinct capacitors", caps.len());
         assert!(all.iter().any(|p| p.input.output == RcOutput::HighPass));
@@ -161,7 +158,7 @@ mod tests {
     fn common_capacitors_dominate() {
         let common = [100.0e-9, 1.0e-6, 10.0e-6];
         let n = many()
-            .filter(|p| common.contains(&p.input.capacitance_f))
+            .filter(|p| common.contains(&p.input.capacitance_f()))
             .count();
         assert!(
             n > 500 * 25 / 100,
@@ -173,7 +170,7 @@ mod tests {
     fn reactance_equals_r_at_cutoff_and_scales_with_the_grid() {
         for s in many() {
             let ws = sheet(&s);
-            let r = s.input.resistance_ohm;
+            let r = s.input.resistance_ohm();
             assert!((ws.questions[1].answer / r - 1.0).abs() < 1e-9);
             for (steps, row) in GRID_STEPS.iter().zip(ws.grid_answers()) {
                 // One step up in frequency divides Xc by 2 (octave) or 10 (decade).

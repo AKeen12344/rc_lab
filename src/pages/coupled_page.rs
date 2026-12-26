@@ -24,37 +24,40 @@ impl Circuit for CoupledPage {
     // Every default comes from the reference circuit in `coupled.rs`.
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| reference::FREQUENCY_HZ).group(AC),
-        FieldSpec::voltage("AC voltage", || CoupledInput::default().ac_rms).group(AC),
+        FieldSpec::voltage("AC voltage", || CoupledInput::default().ac_rms()).group(AC),
         FieldSpec::new("r1", "R1", "R1 source (Ω)", || {
-            CoupledInput::default().r1_ohm
+            CoupledInput::default().r1_ohm()
         })
         .group(AC),
         FieldSpec::new("c1", "C1", "C1 coupling (F)", || {
-            CoupledInput::default().c1_f
+            CoupledInput::default().c1_f()
         })
         .group(AC),
         FieldSpec::new("r2", "R2", "R2 series (Ω)", || {
-            CoupledInput::default().r2_ohm
+            CoupledInput::default().r2_ohm()
         })
         .group(AC),
         FieldSpec::new("vdc", "DC supply", "V2 supply (V)", || {
-            CoupledInput::default().vdc
+            CoupledInput::default().vdc()
         })
         .no_curve() // shifts the DC level only; the AC response is unchanged
         .group(DC),
         FieldSpec::new("r5", "R5", "R5 to V2 (Ω)", || {
-            CoupledInput::default().r5_ohm
+            CoupledInput::default().r5_ohm()
         })
         .group(DC),
         FieldSpec::new("r3", "R3", "R3 to C2 (Ω, 0 = C2 on Vout)", || {
-            CoupledInput::default().r3_ohm
+            CoupledInput::default().r3_ohm()
         })
         .group(DC),
         FieldSpec::new("r4", "R4", "R4 (C2 to GND) (Ω)", || {
-            CoupledInput::default().r4_ohm
+            CoupledInput::default().r4_ohm()
         })
         .group(DC),
-        FieldSpec::new("c2", "C2", "C2 shunt (F)", || CoupledInput::default().c2_f).group(DC),
+        FieldSpec::new("c2", "C2", "C2 shunt (F)", || {
+            CoupledInput::default().c2_f()
+        })
+        .group(DC),
     ];
     const OUTPUTS: &'static [Fixed] = &[Fixed::Only];
 
@@ -76,17 +79,18 @@ impl Circuit for CoupledPage {
     }
 
     fn build(f: &Fields, _: Fixed) -> CoupledInput {
-        CoupledInput {
-            vdc: f.get("vdc"),
-            r1_ohm: f.get("r1"),
-            r2_ohm: f.get("r2"),
-            r3_ohm: f.get("r3"),
-            r4_ohm: f.get("r4"),
-            r5_ohm: f.get("r5"),
-            c1_f: f.get("c1"),
-            c2_f: f.get("c2"),
-            ac_rms: f.get("voltage"),
-        }
+        CoupledInput::new(
+            f.get("vdc"),
+            [
+                f.get("r1"),
+                f.get("r2"),
+                f.get("r3"),
+                f.get("r4"),
+                f.get("r5"),
+            ],
+            [f.get("c1"), f.get("c2")],
+            f.get("voltage"),
+        )
     }
 
     fn validate(input: &CoupledInput) -> Result<(), String> {

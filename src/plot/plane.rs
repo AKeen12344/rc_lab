@@ -724,11 +724,7 @@ mod tests {
         // The sweep runs two decades past the reference, reaching XL ≈ 100 kΩ for the
         // default coil; fitting that left the 1 kHz operating point (XL ≈ 63 Ω) a
         // fraction of a pixel tall. The window now comes from the marker itself.
-        let coil = InductorInput {
-            voltage_rms: 1.0,
-            inductance_h: 0.01,
-            winding_ohm: 8.0,
-        };
+        let coil = InductorInput::new(1.0, 0.01, 8.0);
         let (lo, top) = plane(coil, 1_000.0).auto_window(1.0);
         let xl = 2.0 * PI * 1_000.0 * 0.01;
         // 1.3× headroom over the point dominates the equal-aspect R fit here
@@ -746,11 +742,7 @@ mod tests {
         // Whatever the coil and frequency, the operating point sits below the ceiling
         // (1.3× headroom, snapped up to a 1-2-5 value).
         for (henry, hz) in [(0.01, 1.0e3), (1.0e-3, 50.0), (10.0, 1.0e6)] {
-            let coil = InductorInput {
-                voltage_rms: 1.0,
-                inductance_h: henry,
-                winding_ohm: 0.0,
-            };
+            let coil = InductorInput::new(1.0, henry, 0.0);
             let (_, top) = plane(coil, hz).auto_window(1.0);
             let xl = 2.0 * PI * hz * henry;
             assert!(
@@ -766,11 +758,7 @@ mod tests {
         // The equal-aspect width is im_span × aspect, so the window must stretch to
         // Rw/aspect instead of hugging the tiny reactance — otherwise the phasor is
         // pushed past the right edge and pokes in clipped.
-        let coil = InductorInput {
-            voltage_rms: 1.0,
-            inductance_h: 0.01,
-            winding_ohm: 8.0,
-        };
+        let coil = InductorInput::new(1.0, 0.01, 8.0);
         let aspect = 1.0;
         let (_, top) = plane(coil, 5.0).auto_window(aspect);
         assert!(

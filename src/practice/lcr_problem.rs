@@ -34,13 +34,11 @@ fn components(rng: &mut Rng, span: Span) -> (f64, f64, f64, f64) {
                 resistor(rng, 0..=3),
                 winding_resistance(rng, l),
             );
-            let probe = LcrInput {
-                resistance_ohm: r,
-                inductance_h: l,
-                winding_ohm: rw,
-                capacitance_f: c,
-                ..LcrInput::default()
-            };
+            let probe = LcrInput::default()
+                .with_resistance_ohm(r)
+                .with_inductance_h(l)
+                .with_winding_ohm(rw)
+                .with_capacitance_f(c);
             (range.contains(&probe.resonant_hz()) && Q_RANGE.contains(&probe.q_factor()))
                 .then_some((l, c, r, rw))
         })
@@ -56,14 +54,14 @@ fn components(rng: &mut Rng, span: Span) -> (f64, f64, f64, f64) {
 pub fn setup(rng: &mut Rng) -> Setup {
     let span = rng.pick(&[Span::Octaves, Span::Decades]);
     let (inductance_h, capacitance_f, resistance_ohm, winding_ohm) = components(rng, span);
-    let input = LcrInput {
-        voltage_rms: source_voltage(rng),
+    let input = LcrInput::new(
+        source_voltage(rng),
         resistance_ohm,
         inductance_h,
         winding_ohm,
         capacitance_f,
-        output: rng.pick(&LcrOutput::ALL),
-    };
+        rng.pick(&LcrOutput::ALL),
+    );
     let f0 = input.resonant_hz();
     // Stay off f0 itself: the band-stop's phase and a tiny gain are not worth asking there.
     let frequency_hz = (0..100)
@@ -85,8 +83,8 @@ pub fn sheet(s: &Setup) -> Worksheet {
             .operating_point(hz)
             .expect("generated problems are valid")
     };
-    let xl = |hz: f64| inductor_reactance(input.inductance_h, hz);
-    let xc = |hz: f64| capacitor_reactance(input.capacitance_f, hz);
+    let xl = |hz: f64| inductor_reactance(input.inductance_h(), hz);
+    let xc = |hz: f64| capacitor_reactance(input.capacitance_f(), hz);
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / LCR",
@@ -95,25 +93,25 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Filter: {}", input.output),
             format!(
                 "R = {}   ·   L = {}   ·   C = {}",
-                si(input.resistance_ohm, "Ω"),
-                si(input.inductance_h, "H"),
-                si(input.capacitance_f, "F")
+                si(input.resistance_ohm(), "Ω"),
+                si(input.inductance_h(), "H"),
+                si(input.capacitance_f(), "F")
             ),
             format!(
                 "Inductor winding resistance Rw = {}",
-                si(input.winding_ohm, "Ω")
+                si(input.winding_ohm(), "Ω")
             ),
-            format!("Vin = {} RMS", si(input.voltage_rms, "V")),
+            format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
         ],
         Drawing {
             file: LcrPage::schematic_file(input.output),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
-                ("voltage", format_prefixed(input.voltage_rms)),
-                ("resistance", format_prefixed(input.resistance_ohm)),
-                ("inductance", format_prefixed(input.inductance_h)),
-                ("winding", format_prefixed(input.winding_ohm)),
-                ("capacitance", format_prefixed(input.capacitance_f)),
+                ("voltage", format_prefixed(input.voltage_rms())),
+                ("resistance", format_prefixed(input.resistance_ohm())),
+                ("inductance", format_prefixed(input.inductance_h())),
+                ("winding", format_prefixed(input.winding_ohm())),
+                ("capacitance", format_prefixed(input.capacitance_f())),
                 ("voltage_kind", "RMS".into()),
             ],
         }
@@ -174,7 +172,7 @@ mod tests {
     fn setups_are_valid_with_a_real_winding_and_f0_and_q_in_range() {
         for s in many() {
             s.input.validate().unwrap();
-            assert!(s.input.winding_ohm > 0.0);
+            assert!(s.input.winding_ohm() > 0.0);
             assert!(reference_range(s.span).contains(&s.input.resonant_hz()));
             assert!(
                 Q_RANGE.contains(&s.input.q_factor()),
@@ -190,13 +188,11 @@ mod tests {
     #[test]
     fn the_fallbacks_meet_the_same_rules() {
         for (span, (l, c, r, rw)) in FALLBACKS {
-            let input = LcrInput {
-                resistance_ohm: r,
-                inductance_h: l,
-                winding_ohm: rw,
-                capacitance_f: c,
-                ..LcrInput::default()
-            };
+            let input = LcrInput::default()
+                .with_resistance_ohm(r)
+                .with_inductance_h(l)
+                .with_winding_ohm(rw)
+                .with_capacitance_f(c);
             assert!(reference_range(span).contains(&input.resonant_hz()));
             assert!(Q_RANGE.contains(&input.q_factor()));
         }
@@ -210,8 +206,10 @@ mod tests {
         }
         assert!(all.iter().any(|p| p.span == Span::Octaves));
         assert!(all.iter().any(|p| p.span == Span::Decades));
-        let ls: std::collections::HashSet<_> =
-            all.iter().map(|p| p.input.inductance_h.to_bits()).collect();
+        let ls: std::collections::HashSet<_> = all
+            .iter()
+            .map(|p| p.input.inductance_h().to_bits())
+            .collect();
         assert!(ls.len() >= 5, "only {} distinct inductors", ls.len());
     }
 
@@ -224,7 +222,7 @@ mod tests {
             assert_eq!(ws.questions[0].answer, f0);
             // At resonance XL = XC = √(L/C), and Q = XL / (R + Rw).
             let xl = ws.questions[1].answer;
-            assert!((xl / (2.0 * PI * f0 * i.inductance_h) - 1.0).abs() < 1e-9);
+            assert!((xl / (2.0 * PI * f0 * i.inductance_h()) - 1.0).abs() < 1e-9);
             assert!((xl / i.total_resistance() / ws.questions[2].answer - 1.0).abs() < 1e-9);
             assert!((ws.questions[3].answer - f0 / ws.questions[2].answer).abs() < 1e-6 * f0);
         }

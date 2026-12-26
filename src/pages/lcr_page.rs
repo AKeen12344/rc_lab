@@ -21,18 +21,18 @@ impl Circuit for LcrPage {
     const RESULTS_HEIGHT: Option<f32> = Some(235.0);
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::frequency(|| START_HZ),
-        FieldSpec::voltage("Voltage", || LcrInput::default().voltage_rms),
+        FieldSpec::voltage("Voltage", || LcrInput::default().voltage_rms()),
         FieldSpec::new("resistance", "Resistance", "Resistance (Ω)", || {
-            LcrInput::default().resistance_ohm
+            LcrInput::default().resistance_ohm()
         }),
         FieldSpec::new("inductance", "Inductance", "Inductance (H)", || {
-            LcrInput::default().inductance_h
+            LcrInput::default().inductance_h()
         }),
         FieldSpec::new("winding", "Winding resistance", "Winding R (Ω)", || {
-            LcrInput::default().winding_ohm
+            LcrInput::default().winding_ohm()
         }),
         FieldSpec::new("capacitance", "Capacitance", "Capacitance (F)", || {
-            LcrInput::default().capacitance_f
+            LcrInput::default().capacitance_f()
         }),
     ];
     const OUTPUTS: &'static [LcrOutput] = &LcrOutput::ALL;
@@ -64,14 +64,14 @@ impl Circuit for LcrPage {
     }
 
     fn build(f: &Fields, output: LcrOutput) -> LcrInput {
-        LcrInput {
-            voltage_rms: f.get("voltage"),
-            resistance_ohm: f.get("resistance"),
-            winding_ohm: f.get("winding"),
-            inductance_h: f.get("inductance"),
-            capacitance_f: f.get("capacitance"),
+        LcrInput::new(
+            f.get("voltage"),
+            f.get("resistance"),
+            f.get("inductance"),
+            f.get("winding"),
+            f.get("capacitance"),
             output,
-        }
+        )
     }
 
     fn validate(input: &LcrInput) -> Result<(), String> {

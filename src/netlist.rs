@@ -66,24 +66,24 @@ fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
 /// An NPN low-side switch driven by a PWM square wave from 0 V to Vin, run as a transient
 /// over five PWM cycles.
 pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
-    let edge = n(t.edge_s);
+    let edge = n(t.edge_s());
     [
         "* Transistor switch".to_string(),
-        format!("VCC VCC 0 {}", n(s.supply_v)),
+        format!("VCC VCC 0 {}", n(s.supply_v())),
         format!(
             "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
-            n(s.drive_low_v),
-            n(s.drive_v),
-            n(t.on_s),
-            n(t.period_s)
+            n(s.drive_low_v()),
+            n(s.drive_v()),
+            n(t.on_s()),
+            n(t.period_s())
         ),
-        format!("RB N01 B {}", n(s.base_ohm)),
-        format!("RL VCC Vout {}", n(s.load_ohm)),
+        format!("RB N01 B {}", n(s.base_ohm())),
+        format!("RL VCC Vout {}", n(s.load_ohm())),
         "Q1 Vout B 0 QSW".to_string(),
-        format!(".model QSW NPN(BF={})", n(s.beta)),
+        format!(".model QSW NPN(BF={})", n(s.beta())),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
-        format!(".tran {}", n(5.0 * t.period_s)),
+        format!(".tran {}", n(5.0 * t.period_s())),
         ".end".to_string(),
     ]
     .join("\n")
@@ -93,24 +93,24 @@ pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
 /// A PNP high-side switch: the emitter on the supply, the load from the collector to ground,
 /// driven by a PWM square wave. It conducts while the drive is low.
 pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
-    let edge = n(t.edge_s);
+    let edge = n(t.edge_s());
     [
         "* PNP high-side switch".to_string(),
-        format!("VCC VCC 0 {}", n(s.supply_v)),
+        format!("VCC VCC 0 {}", n(s.supply_v())),
         format!(
             "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
-            n(s.drive_low_v),
-            n(s.drive_v),
-            n(t.on_s),
-            n(t.period_s)
+            n(s.drive_low_v()),
+            n(s.drive_v()),
+            n(t.on_s()),
+            n(t.period_s())
         ),
-        format!("RB N01 B {}", n(s.base_ohm)),
+        format!("RB N01 B {}", n(s.base_ohm())),
         "Q1 Vout B VCC QSW".to_string(),
-        format!("RL Vout 0 {}", n(s.load_ohm)),
-        format!(".model QSW PNP(BF={})", n(s.beta)),
+        format!("RL Vout 0 {}", n(s.load_ohm())),
+        format!(".model QSW PNP(BF={})", n(s.beta())),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
-        format!(".tran {}", n(5.0 * t.period_s)),
+        format!(".tran {}", n(5.0 * t.period_s())),
         ".end".to_string(),
     ]
     .join("\n")
@@ -123,10 +123,10 @@ pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
 pub fn capacitor_charge(s: &ChargeInput, stop_s: f64) -> String {
     [
         "* Capacitor charge".to_string(),
-        format!("V1 N01 0 {}", n(s.supply_v)),
-        format!("R1 N01 Vout {}", n(s.resistance_ohm)),
-        format!("C1 Vout 0 {}", n(s.capacitance_f)),
-        format!(".ic V(Vout)={}", n(s.start_v)),
+        format!("V1 N01 0 {}", n(s.supply_v())),
+        format!("R1 N01 Vout {}", n(s.resistance_ohm())),
+        format!("C1 Vout 0 {}", n(s.capacitance_f())),
+        format!(".ic V(Vout)={}", n(s.start_v())),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
         format!(".tran {}", n(stop_s)),
@@ -163,31 +163,37 @@ fn capacitor(tag: &str, a: &str, b: &str, c: f64, esr: f64) -> Vec<String> {
 }
 
 pub fn rc(i: &FilterInput, plan: &Plan) -> String {
-    let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
+    let (r, c) = (n(i.resistance_ohm()), n(i.capacitance_f()));
     let parts = match i.output {
         RcOutput::HighPass => vec![format!("C1 N01 Vout {c}"), format!("R1 Vout 0 {r}")],
         RcOutput::LowPass => vec![format!("R1 N01 Vout {r}"), format!("C1 Vout 0 {c}")],
     };
-    deck("RC filter", plan, i.voltage_rms, parts)
+    deck("RC filter", plan, i.voltage_rms(), parts)
 }
 
 pub fn rl(i: &RlInput, plan: &Plan) -> String {
-    let r = n(i.resistance_ohm);
+    let r = n(i.resistance_ohm());
     let parts = match i.output {
         // Series inductor, output across R.
         RlOutput::LowPass => {
-            let mut p = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
+            let mut p = inductor("1", "N01", "Vout", i.inductance_h(), i.winding_ohm());
             p.push(format!("R1 Vout 0 {r}"));
             p
         }
         // Series R, output across the inductor and its winding.
         RlOutput::HighPass => {
             let mut p = vec![format!("R1 N01 Vout {r}")];
-            p.extend(inductor("1", "Vout", "0", i.inductance_h, i.winding_ohm));
+            p.extend(inductor(
+                "1",
+                "Vout",
+                "0",
+                i.inductance_h(),
+                i.winding_ohm(),
+            ));
             p
         }
     };
-    deck("RL filter", plan, i.voltage_rms, parts)
+    deck("RL filter", plan, i.voltage_rms(), parts)
 }
 
 /// The part sits straight across the source, with a current-sense resistor to ground under it.
@@ -197,15 +203,15 @@ pub fn rl(i: &RlInput, plan: &Plan) -> String {
 const SENSE_OHM: f64 = 1.0e-3;
 
 pub fn xc(i: &CapacitorInput, plan: &Plan) -> String {
-    let mut parts = capacitor("1", "N01", "Vout", i.capacitance_f, i.esr_ohm);
+    let mut parts = capacitor("1", "N01", "Vout", i.capacitance_f(), i.esr_ohm());
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Capacitor reactance", plan, i.voltage_rms, parts)
+    deck("Capacitor reactance", plan, i.voltage_rms(), parts)
 }
 
 pub fn xl(i: &InductorInput, plan: &Plan) -> String {
-    let mut parts = inductor("1", "N01", "Vout", i.inductance_h, i.winding_ohm);
+    let mut parts = inductor("1", "N01", "Vout", i.inductance_h(), i.winding_ohm());
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Inductor reactance", plan, i.voltage_rms, parts)
+    deck("Inductor reactance", plan, i.voltage_rms(), parts)
 }
 
 /// Series R - L - C across the source, with the sense resistor reading the loop
@@ -213,16 +219,16 @@ pub fn xl(i: &InductorInput, plan: &Plan) -> String {
 /// which collapses its node exactly like [`inductor`]'s winding does.
 pub fn xlcr(i: &XlcrInput, plan: &Plan) -> String {
     let mut parts = Vec::new();
-    let start = if i.resistance_ohm > 0.0 {
-        parts.push(format!("R1 N01 NR {}", n(i.resistance_ohm)));
+    let start = if i.resistance_ohm() > 0.0 {
+        parts.push(format!("R1 N01 NR {}", n(i.resistance_ohm())));
         "NR"
     } else {
         "N01"
     };
-    parts.extend(inductor("1", start, "NC", i.inductance_h, 0.0));
-    parts.push(format!("C1 NC Vout {}", n(i.capacitance_f)));
+    parts.extend(inductor("1", start, "NC", i.inductance_h(), 0.0));
+    parts.push(format!("C1 NC Vout {}", n(i.capacitance_f())));
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Series RLC impedance", plan, i.voltage_rms, parts)
+    deck("Series RLC impedance", plan, i.voltage_rms(), parts)
 }
 
 pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
@@ -263,7 +269,7 @@ pub fn cap_combo(i: &CapacitorNetwork, plan: &Plan) -> String {
         }
     }
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Capacitor network", plan, i.voltage_rms, parts)
+    deck("Capacitor network", plan, i.voltage_rms(), parts)
 }
 
 pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
@@ -271,7 +277,7 @@ pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
     let last = count - 1;
     // An ideal network has no winding resistance to model; the coils are bare.
     let coil =
-        |k: usize, from: &str, to: &str| inductor(&(k + 1).to_string(), from, to, i.values[k], 0.0);
+        |k: usize, from: &str, to: &str| inductor(&(k + 1).to_string(), from, to, i.value(k), 0.0);
     let mut parts = Vec::new();
     match i.topology {
         // 1 — 2 — … — n, end to end: node k to node k+1, the last one into Vout.
@@ -306,7 +312,7 @@ pub fn ind_combo(i: &InductorNetwork, plan: &Plan) -> String {
         }
     }
     parts.push(format!("RS Vout 0 {}", n(SENSE_OHM)));
-    deck("Inductor network", plan, i.voltage_rms, parts)
+    deck("Inductor network", plan, i.voltage_rms(), parts)
 }
 
 /// The centre-tapped transformer as two coupled half-secondaries. SPICE has no ideal
@@ -318,7 +324,7 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
     // Fixture primary inductance, documented: an ideal coupling (K = 1) makes the
     // exact value irrelevant to the voltages and currents.
     let lp = 10.0;
-    let ls_full = lp / (i.ratio * i.ratio);
+    let ls_full = lp / (i.ratio() * i.ratio());
     let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
     match net.mode {
         TransformerMode::CentreTap => {
@@ -330,7 +336,7 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
                 format!("L3 0 N03 {}", n(ls_half)),
                 "K1 L1 L2 L3 1".to_string(),
                 // One half's load, across which Vout is plotted.
-                format!("RL Vout 0 {}", n(i.load_ohm)),
+                format!("RL Vout 0 {}", n(i.load_ohm())),
             ]);
         }
         TransformerMode::Simple => {
@@ -338,16 +344,16 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
             parts.extend([
                 format!("L2 Vout 0 {}", n(ls_full)),
                 "K1 L1 L2 1".to_string(),
-                format!("RL Vout 0 {}", n(i.load_ohm)),
+                format!("RL Vout 0 {}", n(i.load_ohm())),
             ]);
         }
     }
-    deck("Transformer", plan, i.primary_rms, parts)
+    deck("Transformer", plan, i.primary_rms(), parts)
 }
 
 pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
-    let (r, c) = (n(i.resistance_ohm), n(i.capacitance_f));
-    let l = |a: &str, b: &str| inductor("1", a, b, i.inductance_h, i.winding_ohm);
+    let (r, c) = (n(i.resistance_ohm()), n(i.capacitance_f()));
+    let l = |a: &str, b: &str| inductor("1", a, b, i.inductance_h(), i.winding_ohm());
     // One loop of R, L (with winding) and C; where Vout sits and where the loop meets ground
     // is what picks the response.
     let parts = match i.output {
@@ -374,27 +380,27 @@ pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
             p
         }
     };
-    deck("Series LCR filter", plan, i.voltage_rms, parts)
+    deck("Series LCR filter", plan, i.voltage_rms(), parts)
 }
 
 pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
     let mut parts = vec![
-        format!("R1 N01 N02 {}", n(i.r1_ohm)),
-        format!("C1 N02 N03 {}", n(i.c1_f)),
-        format!("R2 N03 Vout {}", n(i.r2_ohm)),
-        format!("R5 Vout Vdc {}", n(i.r5_ohm)),
-        format!("V2 Vdc 0 {}", n(i.vdc)),
+        format!("R1 N01 N02 {}", n(i.r1_ohm())),
+        format!("C1 N02 N03 {}", n(i.c1_f())),
+        format!("R2 N03 Vout {}", n(i.r2_ohm())),
+        format!("R5 Vout Vdc {}", n(i.r5_ohm())),
+        format!("V2 Vdc 0 {}", n(i.vdc())),
     ];
     // R3 = 0 puts C2's junction on Vout itself.
-    let junction = if i.r3_ohm > 0.0 {
-        parts.push(format!("R3 Vout N04 {}", n(i.r3_ohm)));
+    let junction = if i.r3_ohm() > 0.0 {
+        parts.push(format!("R3 Vout N04 {}", n(i.r3_ohm())));
         "N04"
     } else {
         "Vout"
     };
-    parts.push(format!("R4 {junction} 0 {}", n(i.r4_ohm)));
-    parts.push(format!("C2 {junction} 0 {}", n(i.c2_f)));
-    deck("AC-coupled bias network", plan, i.ac_rms, parts)
+    parts.push(format!("R4 {junction} 0 {}", n(i.r4_ohm())));
+    parts.push(format!("C2 {junction} 0 {}", n(i.c2_f())));
+    deck("AC-coupled bias network", plan, i.ac_rms(), parts)
 }
 
 /// A transformer-fed rectifier, with the filter capacitor and the load on `Vout`. Only the
@@ -408,9 +414,9 @@ pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
 /// at the larger pulses of a filtered supply a real diode drops somewhat more.
 pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
     let i = &net.input;
-    let reflected_ohm = i.load_ohm * i.ratio * i.ratio;
-    let lp = (100.0 * reflected_ohm / (2.0 * std::f64::consts::PI * i.frequency_hz)).max(1.0);
-    let ls = lp / (i.ratio * i.ratio);
+    let reflected_ohm = i.load_ohm() * i.ratio() * i.ratio();
+    let lp = (100.0 * reflected_ohm / (2.0 * std::f64::consts::PI * i.frequency_hz())).max(1.0);
+    let ls = lp / (i.ratio() * i.ratio());
     let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
     // With a filter the rectifier feeds `Rect`, and the filter leads on to `Vout`.
     let rect = match net.filter {
@@ -441,35 +447,35 @@ pub fn supply(net: &PowerSupply, plan: &Plan) -> String {
             "D4 0 S2 DX".to_string(),
         ]),
     }
-    parts.push(format!("RL Vout 0 {}", n(i.load_ohm)));
+    parts.push(format!("RL Vout 0 {}", n(i.load_ohm())));
     if net.filter.has_input_capacitor() {
-        parts.push(format!("C1 {rect} 0 {}", n(i.filter_f)));
+        parts.push(format!("C1 {rect} 0 {}", n(i.filter_f())));
     }
     match net.filter {
         Filter::None | Filter::Capacitor => {}
         // Lf and not L4: L1 to L3 are the transformer's windings.
-        Filter::Inductor => parts.push(format!("Lf Rect Vout {}", n(i.inductance_h))),
+        Filter::Inductor => parts.push(format!("Lf Rect Vout {}", n(i.inductance_h()))),
         Filter::Pi => parts.extend([
-            format!("Lf Rect Vout {}", n(i.inductance_h)),
-            format!("C2 Vout 0 {}", n(i.filter2_f)),
+            format!("Lf Rect Vout {}", n(i.inductance_h())),
+            format!("C2 Vout 0 {}", n(i.filter2_f())),
         ]),
         Filter::PiRc => parts.extend([
-            format!("RS Rect Vout {}", n(i.series_ohm)),
-            format!("C2 Vout 0 {}", n(i.filter2_f)),
+            format!("RS Rect Vout {}", n(i.series_ohm())),
+            format!("C2 Vout 0 {}", n(i.filter2_f())),
         ]),
         // The Zener is a diode used backwards, breaking down at its own voltage.
         Filter::Zener => parts.extend([
-            format!("RS Rect Vout {}", n(i.series_ohm)),
+            format!("RS Rect Vout {}", n(i.series_ohm())),
             "DZ 0 Vout DZEN".to_string(),
-            format!(".model DZEN D(BV={} IBV=5m)", n(i.zener_v)),
+            format!(".model DZEN D(BV={} IBV=5m)", n(i.zener_v())),
         ]),
     }
     // Is for a drop of Vf at the peak load current: Id = Is (e^(Vf/Vt) - 1), Vt = 25.85 mV. A
     // drop of 0 is not a diode, so a small one stands in.
-    let peak_load_a = (net.peak_out() / i.load_ohm).max(1e-6);
-    let is = peak_load_a / ((i.diode_drop_v.max(0.05) / 0.02585).exp() - 1.0);
+    let peak_load_a = (net.peak_out() / i.load_ohm()).max(1e-6);
+    let is = peak_load_a / ((i.diode_drop_v().max(0.05) / 0.02585).exp() - 1.0);
     parts.push(format!(".model DX D(Is={} N=1)", n(is)));
-    deck("Power supply", plan, i.primary_rms, parts)
+    deck("Power supply", plan, i.primary_rms(), parts)
 }
 
 #[cfg(test)]
@@ -493,10 +499,7 @@ mod tests {
     #[test]
     fn the_transistor_switch_deck_uses_the_drives_low_level() {
         let timing = super::PwmTiming::square(1000.0);
-        let input = crate::model::transistor::SwitchInput {
-            drive_low_v: 1.0,
-            ..Default::default()
-        };
+        let input = crate::model::transistor::SwitchInput::default().with_drive_low_v(1.0);
         let deck = super::transistor_switch(&input, &timing);
         assert!(
             deck.contains(&format!("PULSE({} ", super::n(1.0))),
@@ -650,11 +653,9 @@ mod tests {
     #[test]
     fn rc_netlists_match_the_model() {
         for output in RcOutput::ALL {
-            let i = FilterInput {
-                voltage_rms: 2.0,
-                output,
-                ..FilterInput::default()
-            };
+            let i = FilterInput::default()
+                .with_voltage_rms(2.0)
+                .with_output(output);
             agrees(&rc(&i, &plan(Analysis::Ac)), 2.0, |f| {
                 (i.magnitude(f), i.phase_deg(f))
             });
@@ -665,12 +666,10 @@ mod tests {
     fn rl_netlists_match_the_model_with_and_without_winding() {
         for output in RlOutput::ALL {
             for winding in [0.0, 5.0, 30.0] {
-                let i = RlInput {
-                    voltage_rms: 1.5,
-                    winding_ohm: winding,
-                    output,
-                    ..RlInput::default()
-                };
+                let i = RlInput::default()
+                    .with_voltage_rms(1.5)
+                    .with_winding_ohm(winding)
+                    .with_output(output);
                 agrees(&rl(&i, &plan(Analysis::Ac)), 1.5, |f| {
                     (i.magnitude(f), i.phase_deg(f))
                 });
@@ -682,10 +681,7 @@ mod tests {
     fn reactance_netlists_give_the_current_through_the_part() {
         // Vout is the voltage across the 1 mΩ sense resistor, so |Vout| / 1 mΩ is the current
         // the model predicts, and Vout is in phase with it.
-        let c = CapacitorInput {
-            voltage_rms: 2.0,
-            ..CapacitorInput::default()
-        };
+        let c = CapacitorInput::default().with_voltage_rms(2.0);
         let net = xc(&c, &plan(Analysis::Ac));
         for hz in [3.0, 47.0, 1000.0, 41_000.0] {
             let z = solve(&net, hz);
@@ -699,11 +695,9 @@ mod tests {
             assert!((z.1.atan2(z.0).to_degrees() - 90.0).abs() < 0.1);
         }
         for winding in [0.0, 5.0, 30.0] {
-            let l = InductorInput {
-                voltage_rms: 1.5,
-                winding_ohm: winding,
-                ..InductorInput::default()
-            };
+            let l = InductorInput::default()
+                .with_voltage_rms(1.5)
+                .with_winding_ohm(winding);
             let net = xl(&l, &plan(Analysis::Ac));
             for hz in [3.0, 47.0, 1000.0, 41_000.0] {
                 let z = solve(&net, hz);
@@ -730,10 +724,7 @@ mod tests {
     fn the_series_rlc_netlist_matches_the_model_around_resonance() {
         // Vout is the voltage across the 1 mΩ sense resistor, so |Vout| / 1 mΩ is the
         // current the model predicts; the current lags the source by the loop's angle.
-        let i = XlcrInput {
-            voltage_rms: 1.5,
-            ..XlcrInput::default()
-        };
+        let i = XlcrInput::default().with_voltage_rms(1.5);
         let f0 = i.resonant_hz();
         let net = xlcr(&i, &plan(Analysis::Ac));
         for hz in [f0 * 0.3, f0 * 0.9, f0, f0 * 1.1, f0 * 3.0] {
@@ -758,12 +749,10 @@ mod tests {
     fn lcr_netlists_match_the_model_for_every_output() {
         for output in LcrOutput::ALL {
             for winding in [0.0, 2.0] {
-                let i = LcrInput {
-                    winding_ohm: winding,
-                    output,
-                    ..LcrInput::default()
-                };
-                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms, |f| {
+                let i = LcrInput::default()
+                    .with_winding_ohm(winding)
+                    .with_output(output);
+                agrees(&lcr(&i, &plan(Analysis::Ac)), i.voltage_rms(), |f| {
                     (i.magnitude(f), i.phase_deg(f))
                 });
             }
@@ -773,11 +762,8 @@ mod tests {
     #[test]
     fn coupled_netlist_matches_the_model_with_r3_zero_and_not() {
         for r3 in [0.0, 324.0] {
-            let i = CoupledInput {
-                r3_ohm: r3,
-                ..CoupledInput::default()
-            };
-            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms, |f| {
+            let i = CoupledInput::default().with_r3_ohm(r3);
+            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms(), |f| {
                 (i.magnitude(f), i.phase_deg(f))
             });
         }
@@ -788,12 +774,10 @@ mod tests {
         for topology in CapTopology::ALL {
             let (min, max) = topology.limits();
             for count in min..=max {
-                let c = CapacitorNetwork {
-                    voltage_rms: 2.0,
-                    count,
-                    topology,
-                    ..CapacitorNetwork::default()
-                };
+                let c = CapacitorNetwork::default()
+                    .with_voltage_rms(2.0)
+                    .with_count(count)
+                    .with_topology(topology);
                 let net = cap_combo(&c, &plan(Analysis::Ac));
                 // One capacitor line per part, and nothing from the spare slots.
                 let caps = net.lines().filter(|l| l.starts_with('C')).count();
@@ -822,12 +806,10 @@ mod tests {
         for topology in IndTopology::ALL {
             let (min, max) = topology.limits();
             for count in min..=max {
-                let l = InductorNetwork {
-                    voltage_rms: 1.5,
-                    count,
-                    topology,
-                    ..InductorNetwork::default()
-                };
+                let l = InductorNetwork::default()
+                    .with_voltage_rms(1.5)
+                    .with_count(count)
+                    .with_topology(topology);
                 let net = ind_combo(&l, &plan(Analysis::Ac));
                 // One inductor line per part, and nothing from the spare slots.
                 let coils = net.lines().filter(|l| l.starts_with('L')).count();
@@ -938,8 +920,8 @@ mod tests {
             .find_map(|l| l.strip_prefix("L1 N01 0 "))
             .and_then(|v| v.parse().ok())
             .expect("a primary inductance");
-        let reflected = input.load_ohm * input.ratio * input.ratio;
-        let magnetizing = 2.0 * std::f64::consts::PI * input.frequency_hz * lp;
+        let reflected = input.load_ohm() * input.ratio() * input.ratio();
+        let magnetizing = 2.0 * std::f64::consts::PI * input.frequency_hz() * lp;
         assert!(
             magnetizing >= 99.0 * reflected,
             "{magnetizing} vs {reflected}"
@@ -957,7 +939,7 @@ mod tests {
         let deck = transformer(&net, &plan(Analysis::Ac));
         assert!(deck.contains("K1 L1 L2 L3 1"), "{deck}");
         assert!(deck.contains(".plot v(Vout)"));
-        let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm));
+        let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm()));
         assert!(deck.contains(&load), "{deck}");
 
         // The simple wiring couples two coils, not three.
@@ -994,10 +976,7 @@ mod tests {
 
     #[test]
     fn the_transient_deck_drives_a_sine_at_the_entered_peak_and_frequency() {
-        let i = FilterInput {
-            voltage_rms: 1.0,
-            ..FilterInput::default()
-        };
+        let i = FilterInput::default().with_voltage_rms(1.0);
         let net = rc(
             &i,
             &Plan {
@@ -1013,17 +992,11 @@ mod tests {
 
     #[test]
     fn no_zero_ohm_resistors_are_written() {
-        let i = RlInput {
-            winding_ohm: 0.0,
-            ..RlInput::default()
-        };
+        let i = RlInput::default().with_winding_ohm(0.0);
         assert!(!rl(&i, &plan(Analysis::Ac))
             .lines()
             .any(|l| l.starts_with("RW")));
-        let i = CoupledInput {
-            r3_ohm: 0.0,
-            ..CoupledInput::default()
-        };
+        let i = CoupledInput::default().with_r3_ohm(0.0);
         assert!(!coupled(&i, &plan(Analysis::Ac))
             .lines()
             .any(|l| l.starts_with("R3")));

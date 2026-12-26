@@ -312,27 +312,22 @@ mod tests {
     use crate::model::reactance::InductorInput;
     use std::f64::consts::PI;
 
-    const COIL: InductorInput = InductorInput {
-        voltage_rms: 1.0,
-        inductance_h: 0.01,
-        winding_ohm: 8.0,
-    };
+    fn coil_input() -> InductorInput {
+        InductorInput::new(1.0, 0.01, 8.0)
+    }
 
     #[test]
     fn xl_impedance_splits_into_resistance_and_reactance() {
         // Z = Rw + j·2πfL evaluated through the magnitude/angle round trip that the
         // Bode plot already provides.
-        let (re, im) = Model::Xl(COIL).impedance(1_000.0);
+        let (re, im) = Model::Xl(coil_input()).impedance(1_000.0);
         assert!((re - 8.0).abs() < 1e-9, "re = {re}");
         assert!((im - 2.0 * PI * 1_000.0 * 0.01).abs() < 1e-9, "im = {im}");
     }
 
     #[test]
     fn xl_impedance_without_winding_resistance_is_purely_imaginary() {
-        let coil = InductorInput {
-            winding_ohm: 0.0,
-            ..COIL
-        };
+        let coil = coil_input().with_winding_ohm(0.0);
         let (re, im) = Model::Xl(coil).impedance(1_000.0);
         assert!(re.abs() < 1e-9, "re = {re}");
         assert!((im - 2.0 * PI * 1_000.0 * 0.01).abs() < 1e-6, "im = {im}");
@@ -340,16 +335,14 @@ mod tests {
 
     /// A capacitor with 8 Ω of ESR mirrors the coil: same |Z| curve shape, mirrored
     /// below the real axis.
-    const CAP: CapacitorInput = CapacitorInput {
-        voltage_rms: 1.0,
-        capacitance_f: 1.0e-6,
-        esr_ohm: 8.0,
-    };
+    fn cap_input() -> CapacitorInput {
+        CapacitorInput::new(1.0, 1.0e-6, 8.0)
+    }
 
     #[test]
     fn xc_impedance_splits_into_resistance_and_negative_reactance() {
         // Z = ESR - j·Xc evaluated through the magnitude/angle round trip.
-        let (re, im) = Model::Xc(CAP).impedance(1_000.0);
+        let (re, im) = Model::Xc(cap_input()).impedance(1_000.0);
         assert!((re - 8.0).abs() < 1e-9, "re = {re}");
         let xc = 1.0 / (2.0 * PI * 1_000.0 * 1.0e-6);
         assert!((im + xc).abs() < 1e-9, "im = {im}");
@@ -357,52 +350,46 @@ mod tests {
 
     /// The default series R-L-C loop: 10 Ω, 10 mH, 1 µF, resonant near 1.59 kHz with
     /// 100 Ω of resonance reactance (Q = 10).
-    const LOOP: XlcrInput = XlcrInput {
-        voltage_rms: 1.0,
-        resistance_ohm: 10.0,
-        inductance_h: 10.0e-3,
-        capacitance_f: 1.0e-6,
-    };
+    fn loop_input() -> XlcrInput {
+        XlcrInput::new(1.0, 10.0, 10.0e-3, 1.0e-6)
+    }
 
     #[test]
     fn xlcr_impedance_splits_into_resistance_and_net_reactance() {
         // Z = R + j(XL - Xc) through the magnitude/angle round trip: at resonance the
         // loop sits on the real axis at R, above it the phasor leans inductive.
-        let f0 = LOOP.resonant_hz();
-        let (re, im) = Model::Xlcr(LOOP).impedance(f0);
+        let f0 = loop_input().resonant_hz();
+        let (re, im) = Model::Xlcr(loop_input()).impedance(f0);
         assert!((re - 10.0).abs() < 1e-9, "re = {re}");
         assert!(im.abs() < 1e-6, "im = {im}");
-        let (re, im) = Model::Xlcr(LOOP).impedance(f0 * 2.0);
+        let (re, im) = Model::Xlcr(loop_input()).impedance(f0 * 2.0);
         assert!((re - 10.0).abs() < 1e-9, "re = {re}");
-        let x = LOOP.xl(f0 * 2.0) - LOOP.xc(f0 * 2.0);
+        let x = loop_input().xl(f0 * 2.0) - loop_input().xc(f0 * 2.0);
         assert!((im - x).abs() < 1e-9, "im = {im}");
     }
 
     #[test]
     fn only_the_series_loop_exposes_its_reactance_parts() {
-        let f0 = LOOP.resonant_hz();
-        let (xl, xc) = Model::Xlcr(LOOP).reactance_parts(f0).unwrap();
-        assert!((xl - LOOP.xl(f0)).abs() < 1e-9);
-        assert!((xc - LOOP.xc(f0)).abs() < 1e-9);
-        assert!(Model::Xl(COIL).reactance_parts(f0).is_none());
+        let f0 = loop_input().resonant_hz();
+        let (xl, xc) = Model::Xlcr(loop_input()).reactance_parts(f0).unwrap();
+        assert!((xl - loop_input().xl(f0)).abs() < 1e-9);
+        assert!((xc - loop_input().xc(f0)).abs() < 1e-9);
+        assert!(Model::Xl(coil_input()).reactance_parts(f0).is_none());
     }
 
     #[test]
     fn every_reactance_plane_marks_or_reads_the_cursor() {
         // Its X = R points are just two spots on a straight locus, so they stay
         // unmarked; every page wants the cursor readout, matching the Bode plot.
-        assert!(!Model::Xlcr(LOOP).marks_corners());
-        assert!(Model::Xlcr(LOOP).reads_cursor());
-        assert!(Model::Xl(COIL).marks_corners() && Model::Xl(COIL).reads_cursor());
-        assert!(Model::Xc(CAP).marks_corners() && Model::Xc(CAP).reads_cursor());
+        assert!(!Model::Xlcr(loop_input()).marks_corners());
+        assert!(Model::Xlcr(loop_input()).reads_cursor());
+        assert!(Model::Xl(coil_input()).marks_corners() && Model::Xl(coil_input()).reads_cursor());
+        assert!(Model::Xc(cap_input()).marks_corners() && Model::Xc(cap_input()).reads_cursor());
     }
 
     #[test]
     fn xc_impedance_without_esr_is_purely_imaginary_below_the_real_axis() {
-        let cap = CapacitorInput {
-            esr_ohm: 0.0,
-            ..CAP
-        };
+        let cap = cap_input().with_esr_ohm(0.0);
         let (re, im) = Model::Xc(cap).impedance(1_000.0);
         assert!(re.abs() < 1e-9, "re = {re}");
         let xc = 1.0 / (2.0 * PI * 1_000.0 * 1.0e-6);
@@ -411,19 +398,16 @@ mod tests {
 
     #[test]
     fn the_reactance_pages_rename_the_panel() {
-        assert_eq!(Model::Xl(COIL).panel_title(), "IMPEDANCE PLANE");
-        assert_eq!(Model::Xc(CAP).panel_title(), "IMPEDANCE PLANE");
-        assert_eq!(Model::Xlcr(LOOP).panel_title(), "IMPEDANCE PLANE");
+        assert_eq!(Model::Xl(coil_input()).panel_title(), "IMPEDANCE PLANE");
+        assert_eq!(Model::Xc(cap_input()).panel_title(), "IMPEDANCE PLANE");
+        assert_eq!(Model::Xlcr(loop_input()).panel_title(), "IMPEDANCE PLANE");
         assert_eq!(Model::Rc(Default::default()).panel_title(), "BODE RESPONSE");
     }
 
     #[test]
     fn esr_adds_an_fesr_corner_and_zero_esr_has_none() {
-        let cap_of = |esr: f64| CapacitorInput {
-            esr_ohm: esr,
-            ..CAP
-        };
-        assert_eq!(Model::Xc(CAP).key_freqs().len(), 1);
+        let cap_of = |esr: f64| cap_input().with_esr_ohm(esr);
+        assert_eq!(Model::Xc(cap_input()).key_freqs().len(), 1);
         assert!(Model::Xc(cap_of(0.0)).key_freqs().is_empty());
     }
 }
