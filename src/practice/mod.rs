@@ -20,8 +20,11 @@ pub mod rc_problem;
 pub mod rl_problem;
 pub mod supply_problem;
 pub mod transformer_problem;
+mod worksheet_id;
 pub mod xc_problem;
 pub mod xl_problem;
+
+pub use worksheet_id::WorksheetId;
 
 use crate::model::units::{format_prefixed, parse_si, si};
 use std::f64::consts::PI;
@@ -626,27 +629,12 @@ pub fn source_value(voltage_rms: f64, frequency: &str) -> String {
 mod tests {
     use super::*;
 
-    pub const GENERATORS: [(&str, Generator); 12] = [
-        ("rc", rc_problem::generate),
-        ("rl", rl_problem::generate),
-        ("lcr", lcr_problem::generate),
-        ("coupled", coupled_problem::generate),
-        ("xc", xc_problem::generate),
-        ("xl", xl_problem::generate),
-        ("caps", caps_problem::generate),
-        ("inds", inds_problem::generate),
-        ("xfmr", transformer_problem::generate),
-        ("supply", supply_problem::generate),
-        ("bjt", bjt_problem::generate),
-        ("charge", charge_problem::generate),
-    ];
-
-    fn sheets() -> Vec<(&'static str, Worksheet)> {
+    fn sheets() -> Vec<(WorksheetId, Worksheet)> {
         let mut rng = Rng::from_seed(2024);
         let mut out = Vec::new();
-        for (name, generate) in GENERATORS {
+        for &id in WorksheetId::ALL {
             for _ in 0..150 {
-                out.push((name, generate(&mut rng)));
+                out.push((id, id.generator()(&mut rng)));
             }
         }
         out
@@ -676,14 +664,14 @@ mod tests {
             for (part, value) in crate::schematic::parts::of(&doc) {
                 assert!(
                     !crate::schematic::parts::is_stand_in(value),
-                    "{name}: {} leaves {part} as {value}",
+                    "{name:?}: {} leaves {part} as {value}",
                     ws.drawing.file
                 );
             }
             for p in schematic.placeholders() {
                 assert!(
                     given.contains(p.as_str()),
-                    "{name}: {} shows {{{p}}} but the worksheet gives no value for it",
+                    "{name:?}: {} shows {{{p}}} but the worksheet gives no value for it",
                     ws.drawing.file
                 );
             }
@@ -698,17 +686,17 @@ mod tests {
                 match &s.body {
                     Body::Rows(rows) => seen.extend(rows.iter().copied()),
                     Body::Grid(rows) => {
-                        assert_eq!(rows.len(), GRID_STEPS.len(), "{name}");
+                        assert_eq!(rows.len(), GRID_STEPS.len(), "{name:?}");
                         for r in rows {
-                            assert_eq!(r.cells.len(), rows[0].cells.len(), "{name}");
+                            assert_eq!(r.cells.len(), rows[0].cells.len(), "{name:?}");
                             seen.extend(r.cells.iter().copied());
                         }
                     }
                 }
             }
             let expect: Vec<usize> = (0..ws.questions.len()).collect();
-            assert_eq!(seen, expect, "{name}");
-            assert!(!ws.given.is_empty(), "{name}");
+            assert_eq!(seen, expect, "{name:?}");
+            assert!(!ws.given.is_empty(), "{name:?}");
         }
     }
 
@@ -716,8 +704,8 @@ mod tests {
     fn every_answer_is_finite_and_labels_fit_beside_the_box() {
         for (name, ws) in sheets() {
             for q in &ws.questions {
-                assert!(q.answer.is_finite(), "{name} {}: {}", q.label, q.answer);
-                assert!(q.label.chars().count() <= 13, "{name}: {:?}", q.label);
+                assert!(q.answer.is_finite(), "{name:?} {}: {}", q.label, q.answer);
+                assert!(q.label.chars().count() <= 13, "{name:?}: {:?}", q.label);
             }
         }
     }
@@ -725,19 +713,22 @@ mod tests {
     #[test]
     fn drawings_have_a_frequency_in_range() {
         // The capacitor charge circuit is a DC step: it has no frequency.
-        for (name, ws) in sheets().into_iter().filter(|(name, _)| *name != "charge") {
+        for (name, ws) in sheets()
+            .into_iter()
+            .filter(|(name, _)| *name != WorksheetId::Charge)
+        {
             let f = ws
                 .drawing
                 .values
                 .iter()
                 .find(|(k, _)| *k == "frequency")
-                .unwrap_or_else(|| panic!("{name}: no frequency"));
+                .unwrap_or_else(|| panic!("{name:?}: no frequency"));
             // The drawing's frequency is formatted with an SI prefix ("1k"), so parse it
             // the way the input boxes do.
             let hz = crate::model::units::parse_si(&f.1)
-                .unwrap_or_else(|| panic!("{name}: frequency {:?} does not parse", f.1))
+                .unwrap_or_else(|| panic!("{name:?}: frequency {:?} does not parse", f.1))
                 .value;
-            assert!(FREQ_RANGE_HZ.contains(&hz), "{name}: {hz}");
+            assert!(FREQ_RANGE_HZ.contains(&hz), "{name:?}: {hz}");
             assert!(ws.drawing.file.ends_with(".qsch"));
         }
     }
@@ -747,10 +738,20 @@ mod tests {
         for (name, ws) in sheets() {
             for (i, q) in ws.questions.iter().enumerate() {
                 let exact = format!("{}", q.answer);
-                assert_eq!(ws.grade(i, &exact), Verdict::Correct, "{name} {}", q.label);
+                assert_eq!(
+                    ws.grade(i, &exact),
+                    Verdict::Correct,
+                    "{name:?} {}",
+                    q.label
+                );
                 // Eleven tolerances away is wrong for any field, whatever its size or sign.
                 let off = format!("{}", q.answer + 10.0 * q.allowed() + 1.0);
-                assert_eq!(ws.grade(i, &off), Verdict::Incorrect, "{name} {}", q.label);
+                assert_eq!(
+                    ws.grade(i, &off),
+                    Verdict::Incorrect,
+                    "{name:?} {}",
+                    q.label
+                );
             }
         }
     }
@@ -766,7 +767,7 @@ mod tests {
                     let reference = ["fc", "fp", "f0", "fMid"]
                         .into_iter()
                         .find(|r| row.label.ends_with(r))
-                        .unwrap_or_else(|| panic!("{name}: {}", row.label));
+                        .unwrap_or_else(|| panic!("{name:?}: {}", row.label));
                     assert!(!row.label.contains("Hz"), "{}", row.label);
                     // Only the step count appears as a number, so nothing to multiply back from.
                     let digits: String = row
@@ -888,7 +889,7 @@ mod tests {
 
     #[test]
     fn same_seed_same_worksheet() {
-        for (_, generate) in GENERATORS {
+        for generate in WorksheetId::ALL.iter().map(|id| id.generator()) {
             let a = generate(&mut Rng::from_seed(7));
             let b = generate(&mut Rng::from_seed(7));
             let answers = |w: &Worksheet| w.questions.iter().map(|q| q.answer).collect::<Vec<_>>();

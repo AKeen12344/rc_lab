@@ -11,7 +11,7 @@ use crate::practice::quiz::{
     format_duration, Item, Kind, Outcome, Quiz, DEFAULT_QUESTIONS, MAX_QUESTIONS, MIN_QUESTIONS,
 };
 use crate::practice::{Rng, Verdict};
-use crate::registry::WorksheetId;
+use crate::registry::{CalcId, WorksheetId};
 use crate::schematic::Schematic;
 use crate::ui::{page_shell, schematic_view, side_panel, SchematicCache, ERROR_RED, LABEL_WIDTH};
 use iced::{
@@ -133,7 +133,7 @@ impl State {
             .zip(&self.chosen)
             .filter(|(_, on)| **on)
             .map(|(id, _)| Kind {
-                label: id.label(),
+                label: CalcId::from(*id).label(),
                 generator: id.generator(),
             })
             .collect()
@@ -276,7 +276,11 @@ fn setup_view(state: &State) -> Element<'_, Msg> {
     for (i, id) in WorksheetId::ALL.iter().enumerate() {
         types = types.push(
             checkbox(state.chosen[i])
-                .label(format!("{}  ·  {}", id.label(), id.blurb()))
+                .label(format!(
+                    "{}  ·  {}",
+                    CalcId::from(*id).label(),
+                    CalcId::from(*id).blurb()
+                ))
                 .size(18)
                 .text_size(14)
                 .on_toggle(move |_| Msg::Toggle(i)),
@@ -950,7 +954,7 @@ mod tests {
         s.update(Msg::Toggle(4), t0());
         s.update(Msg::SetCount(12), t0());
         s.update(Msg::Start, t0());
-        let want = [WorksheetId::ALL[0].label(), WorksheetId::ALL[4].label()];
+        let want = [0, 4].map(|i| CalcId::from(WorksheetId::ALL[i]).label());
         let quiz = quiz_of(&s);
         assert_eq!(quiz.items.len(), 12);
         assert!(quiz.items.iter().all(|i| want.contains(&i.label)));

@@ -316,17 +316,17 @@ pub fn format_duration(d: Duration) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::GENERATORS;
+    use super::super::WorksheetId;
     use super::*;
     use std::collections::HashSet;
 
     /// Every worksheet the practice pages have.
     fn kinds() -> Vec<Kind> {
-        GENERATORS
+        WorksheetId::ALL
             .iter()
-            .map(|(label, generator)| Kind {
-                label,
-                generator: *generator,
+            .map(|id| Kind {
+                label: id.name(),
+                generator: id.generator(),
             })
             .collect()
     }
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn cutting_a_section_keeps_its_questions_and_their_answers() {
         let mut rng = Rng::from_seed(11);
-        for (_, generate) in GENERATORS {
+        for generate in WorksheetId::ALL.iter().map(|id| id.generator()) {
             let sheet = generate(&mut rng);
             for n in row_sections(&sheet) {
                 let cut = single_section(&sheet, n);

@@ -3,7 +3,8 @@
 //! Everything per-circuit in the app (the page state, the message variants, update, view,
 //! the QSPICE netlist, the shared voltage unit, the menu tile) is generated from the lists
 //! below, so adding a calculator is one line in [`calculators!`] plus its own page module, and
-//! adding a practice worksheet is one line in [`worksheets!`]. `main.rs` does not change.
+//! adding a practice worksheet is one line in [`WorksheetId`] and one in [`worksheets!`].
+//! `main.rs` does not change.
 #[cfg(test)]
 use crate::netlist::Analysis;
 use crate::pages::bjt_page::BjtPage;
@@ -14,7 +15,7 @@ use crate::pages::{
     transformer_page::TransformerPage, worksheet_page, xc_page::XcPage, xl_page::XlPage,
     xlcr_page::XlcrPage,
 };
-use crate::practice::{self, Generator};
+pub use crate::practice::WorksheetId;
 use crate::simulator::netlister::SimJob;
 use iced::{Element, Theme};
 
@@ -139,28 +140,7 @@ calculators! {
 }
 
 macro_rules! worksheets {
-    ($($Id:ident => $field:ident: $generator:path;)+) => {
-        /// Which practice worksheet. Each entry names a calculator of the same name in
-        /// [`calculators!`], so the two lists cannot drift apart.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum WorksheetId { $($Id),+ }
-
-        impl WorksheetId {
-            pub const ALL: &'static [WorksheetId] = &[$(WorksheetId::$Id),+];
-
-            pub fn label(self) -> &'static str {
-                CalcId::from(self).label()
-            }
-
-            pub fn blurb(self) -> &'static str {
-                CalcId::from(self).blurb()
-            }
-
-            pub(crate) fn generator(self) -> Generator {
-                match self { $(WorksheetId::$Id => $generator,)+ }
-            }
-        }
-
+    ($($Id:ident => $field:ident;)+) => {
         impl From<WorksheetId> for CalcId {
             fn from(w: WorksheetId) -> Self {
                 match w { $(WorksheetId::$Id => CalcId::$Id,)+ }
@@ -172,7 +152,7 @@ macro_rules! worksheets {
 
         impl Default for Worksheets {
             fn default() -> Self {
-                Self { $($field: worksheet_page::State::new($generator)),+ }
+                Self { $($field: worksheet_page::State::new(WorksheetId::$Id.generator())),+ }
             }
         }
 
@@ -189,18 +169,18 @@ macro_rules! worksheets {
 }
 
 worksheets! {
-    Rc => rc: practice::rc_problem::generate;
-    Rl => rl: practice::rl_problem::generate;
-    Lcr => lcr: practice::lcr_problem::generate;
-    Coupled => coupled: practice::coupled_problem::generate;
-    Xc => xc: practice::xc_problem::generate;
-    Xl => xl: practice::xl_problem::generate;
-    Caps => caps: practice::caps_problem::generate;
-    Inds => inds: practice::inds_problem::generate;
-    Xfmr => xfmr: practice::transformer_problem::generate;
-    Supply => supply: practice::supply_problem::generate;
-    Bjt => bjt: practice::bjt_problem::generate;
-    Charge => charge: practice::charge_problem::generate;
+    Rc => rc;
+    Rl => rl;
+    Lcr => lcr;
+    Coupled => coupled;
+    Xc => xc;
+    Xl => xl;
+    Caps => caps;
+    Inds => inds;
+    Xfmr => xfmr;
+    Supply => supply;
+    Bjt => bjt;
+    Charge => charge;
 }
 
 #[cfg(test)]
@@ -210,7 +190,7 @@ mod tests {
     #[test]
     fn every_worksheet_has_a_calculator_of_the_same_name() {
         for w in WorksheetId::ALL {
-            assert_eq!(w.label(), CalcId::from(*w).label());
+            assert_eq!(format!("{w:?}"), format!("{:?}", CalcId::from(*w)));
         }
     }
 

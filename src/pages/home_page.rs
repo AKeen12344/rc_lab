@@ -79,7 +79,10 @@ fn calculate_items() -> Vec<MenuItem> {
 fn practice_items() -> Vec<MenuItem> {
     let mut items: Vec<MenuItem> = WorksheetId::ALL
         .iter()
-        .map(|&id| (id.label(), id.blurb(), Page::Practice(id)))
+        .map(|&id| {
+            let calc = CalcId::from(id);
+            (calc.label(), calc.blurb(), Page::Practice(id))
+        })
         .collect();
     items.push(("Bands", "Resistor color code", Page::PracticeColor));
     items.push(("Sets", "Open, make and save batches", Page::PracticeSet));
