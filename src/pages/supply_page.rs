@@ -7,6 +7,7 @@
 //! The frequency field is the mains frequency. QSPICE can run the waveform (the diodes are
 //! real SPICE diodes) but not a frequency sweep, which means nothing for a nonlinear circuit.
 use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
+use crate::drawings;
 use crate::model::supply::{Filter, PowerSupply, Rectifier, SupplyInput, SupplyOperatingPoint};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -113,36 +114,11 @@ impl Circuit for SupplyPage {
     }
 
     fn schematic_file(output: SupplyKind) -> &'static str {
-        use Filter as F;
-        use Rectifier as R;
-        match (output.rectifier, output.filter) {
-            (R::HalfWave, F::None) => "supply_half.qsch",
-            (R::HalfWave, F::Capacitor) => "supply_half_c.qsch",
-            (R::HalfWave, F::Inductor) => "supply_half_l.qsch",
-            (R::HalfWave, F::Pi) => "supply_half_pi.qsch",
-            (R::HalfWave, F::PiRc) => "supply_half_rc.qsch",
-            (R::HalfWave, F::Zener) => "supply_half_zener.qsch",
-            (R::CenterTap, F::None) => "supply_center_tap.qsch",
-            (R::CenterTap, F::Capacitor) => "supply_center_tap_c.qsch",
-            (R::CenterTap, F::Inductor) => "supply_center_tap_l.qsch",
-            (R::CenterTap, F::Pi) => "supply_center_tap_pi.qsch",
-            (R::CenterTap, F::PiRc) => "supply_center_tap_rc.qsch",
-            (R::CenterTap, F::Zener) => "supply_center_tap_zener.qsch",
-            (R::Bridge, F::None) => "supply_bridge.qsch",
-            (R::Bridge, F::Capacitor) => "supply_bridge_c.qsch",
-            (R::Bridge, F::Inductor) => "supply_bridge_l.qsch",
-            (R::Bridge, F::Pi) => "supply_bridge_pi.qsch",
-            (R::Bridge, F::PiRc) => "supply_bridge_rc.qsch",
-            (R::Bridge, F::Zener) => "supply_bridge_zener.qsch",
-        }
+        drawings::supply::schematic_file(output.rectifier, output.filter)
     }
 
     fn subtitle(output: SupplyKind) -> &'static str {
-        match output.rectifier {
-            Rectifier::HalfWave => "Half wave rectifier",
-            Rectifier::CenterTap => "Full wave rectifier, center-tapped transformer",
-            Rectifier::Bridge => "Full wave rectifier, bridge",
-        }
+        drawings::supply::subtitle(output.rectifier)
     }
 
     fn drawing_gap(_: &Self::Input) -> Option<&'static str> {

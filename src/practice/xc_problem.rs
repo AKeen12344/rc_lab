@@ -2,10 +2,9 @@
 //! frequency and capacitance that give a target reactance, and a grid of Xc and current stepping
 //! up and down in frequency from that frequency (Xc ∝ 1/f).
 use super::*;
+use crate::drawings;
 use crate::model::reactance::CapacitorInput;
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::xc_page::XcPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
@@ -68,14 +67,14 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / XC",
-        XcPage::subtitle(crate::pages::calc_page::Fixed::Only),
+        drawings::xc::subtitle(),
         vec![
             format!("C = {}", si(input.capacitance_f(), "F")),
             format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
             format!("Frequency f0 = {}", si(f0, "Hz")),
         ],
         Drawing {
-            file: XcPage::schematic_file(crate::pages::calc_page::Fixed::Only),
+            file: drawings::xc::schematic_file(),
             values: vec![
                 ("frequency", format_prefixed(f0)),
                 ("voltage", format_prefixed(input.voltage_rms())),
@@ -84,7 +83,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage_kind", "RMS".into()),
             ],
         }
-        .naming(XcPage::part_keys(crate::pages::calc_page::Fixed::Only)),
+        .naming(drawings::xc::part_keys()),
     );
 
     let here = at(f0);

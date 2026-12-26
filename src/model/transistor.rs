@@ -304,6 +304,13 @@ impl SwitchInput {
     }
 }
 
+/// Which transistor, and so which side of the load the switch is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Polarity {
+    Npn,
+    Pnp,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

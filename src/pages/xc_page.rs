@@ -1,5 +1,6 @@
 //! Capacitive reactance page (with ESR): Xc, |Z|, the phase and the power.
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
+use crate::drawings;
 use crate::model::reactance::{CapacitorInput, CapacitorOperatingPoint};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -36,15 +37,15 @@ impl Circuit for XcPage {
     }
 
     fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
-        &[("R1", "esr")]
+        drawings::xc::part_keys()
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "xc.qsch"
+        drawings::xc::schematic_file()
     }
 
     fn subtitle(_: Fixed) -> &'static str {
-        "Capacitive reactance"
+        drawings::xc::subtitle()
     }
 
     fn build(f: &Fields, _: Fixed) -> CapacitorInput {

@@ -6,6 +6,7 @@
 //! An ideal transformer has no frequency behaviour, so the plot is the reflected load as a
 //! flat |Z| line; the frequency field exists for the QSPICE analysis and the picker.
 use super::calc_page::{Circuit, FieldSpec, Fields};
+use crate::drawings;
 use crate::model::transformer::{TransformerInput, TransformerMode, TransformerNetwork};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -47,21 +48,15 @@ impl Circuit for TransformerPage {
     }
 
     fn part_keys(_: TransformerMode) -> &'static [(&'static str, &'static str)] {
-        &[("RL", "load"), ("RL1", "load"), ("RL2", "load")]
+        drawings::transformer::part_keys()
     }
 
     fn schematic_file(output: TransformerMode) -> &'static str {
-        match output {
-            TransformerMode::CentreTap => "transformer.qsch",
-            TransformerMode::Simple => "transformer_simple.qsch",
-        }
+        drawings::transformer::schematic_file(output)
     }
 
     fn subtitle(output: TransformerMode) -> &'static str {
-        match output {
-            TransformerMode::CentreTap => "Centre-tapped transformer",
-            TransformerMode::Simple => "Transformer, single load",
-        }
+        drawings::transformer::subtitle(output)
     }
 
     fn build(f: &Fields, output: TransformerMode) -> TransformerNetwork {

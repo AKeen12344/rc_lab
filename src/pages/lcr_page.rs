@@ -1,5 +1,6 @@
 //! Series LCR filter page.
 use super::calc_page::{Circuit, FieldSpec, Fields};
+use crate::drawings;
 use crate::model::lcr::{LcrInput, LcrOperatingPoint, LcrOutput};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -43,24 +44,15 @@ impl Circuit for LcrPage {
 
     // Each drawing has two resistors, the load R and the winding, numbered its own way.
     fn part_keys(output: LcrOutput) -> &'static [(&'static str, &'static str)] {
-        match output {
-            LcrOutput::BandPass => &[("R1", "winding"), ("R2", "resistance")],
-            LcrOutput::LowPass => &[("R1", "resistance"), ("R2", "winding")],
-            LcrOutput::HighPass | LcrOutput::BandStop => &[("R1", "winding"), ("R2", "resistance")],
-        }
+        drawings::lcr::part_keys(output)
     }
 
     fn schematic_file(output: LcrOutput) -> &'static str {
-        match output {
-            LcrOutput::BandPass => "lcr_bandpass.qsch",
-            LcrOutput::LowPass => "lcr_lowpass.qsch",
-            LcrOutput::HighPass => "lcr_highpass.qsch",
-            LcrOutput::BandStop => "lcr_bandstop.qsch",
-        }
+        drawings::lcr::schematic_file(output)
     }
 
     fn subtitle(_: LcrOutput) -> &'static str {
-        "Series LCR filter"
+        drawings::lcr::subtitle()
     }
 
     fn build(f: &Fields, output: LcrOutput) -> LcrInput {

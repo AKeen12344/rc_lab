@@ -7,10 +7,9 @@
 //! with a parallel bank, with two to four capacitors (the calculator goes up to six; four
 //! keeps a worksheet answerable by hand).
 use super::*;
+use crate::drawings;
 use crate::model::capnet::{series_of, CapTopology, CapacitorNetwork, MAX_CAPS};
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::caps_page::CapsPage;
 
 /// Most capacitors a worksheet uses.
 const MAX_PRACTICE_CAPS: usize = 4;
@@ -165,13 +164,13 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / CAPS",
-        CapsPage::subtitle(net.topology),
+        drawings::caps::subtitle(net.topology),
         given,
         Drawing {
-            file: CapsPage::schematic_for(net.topology, n),
+            file: drawings::caps::schematic_for(net.topology, n),
             values,
         }
-        .naming(CapsPage::part_keys(net.topology)),
+        .naming(drawings::caps::part_keys(net.topology)),
     );
 
     let here = at(f0);
@@ -380,7 +379,7 @@ mod tests {
     fn the_drawing_exists_for_the_count_and_the_sheet_fills_all_of_it() {
         for s in many() {
             let ws = sheet(&s);
-            let file = CapsPage::schematic_for(s.network.topology, s.network.count);
+            let file = drawings::caps::schematic_for(s.network.topology, s.network.count);
             assert_eq!(ws.drawing.file, file);
             let Ok(schematic) = crate::schematic::Schematic::load(file) else {
                 eprintln!("skipped: {file} is not in assets/schematics yet");

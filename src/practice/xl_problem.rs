@@ -2,10 +2,9 @@
 //! phase and current at one frequency, the frequency and inductance that give a target
 //! reactance, where XL = Rw, and a grid stepping up and down in frequency from that frequency.
 use super::*;
+use crate::drawings;
 use crate::model::reactance::InductorInput;
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::{Circuit, Fixed};
-use crate::pages::xl_page::XlPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
@@ -76,7 +75,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / XL",
-        XlPage::subtitle(Fixed::Only),
+        drawings::xl::subtitle(),
         vec![
             format!("L = {}", si(input.inductance_h(), "H")),
             format!(
@@ -87,7 +86,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Frequency f0 = {}", si(f0, "Hz")),
         ],
         Drawing {
-            file: XlPage::schematic_file(Fixed::Only),
+            file: drawings::xl::schematic_file(),
             values: vec![
                 ("frequency", format_prefixed(f0)),
                 ("voltage", format_prefixed(input.voltage_rms())),
@@ -96,7 +95,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage_kind", "RMS".into()),
             ],
         }
-        .naming(XlPage::part_keys(Fixed::Only)),
+        .naming(drawings::xl::part_keys()),
     );
 
     let here = at(f0);

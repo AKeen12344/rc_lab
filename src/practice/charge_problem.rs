@@ -1,9 +1,9 @@
 //! Capacitor charge practice: the time constant, the voltage and current at a moment, the time
 //! to reach a voltage and the energy. One problem in three is a discharge.
 use super::*;
+use crate::drawings;
+use crate::model::charge::Mode;
 use crate::model::charge::{ChargeInput, SETTLED_TAUS};
-use crate::pages::calc_page::Circuit;
-use crate::pages::charge_page::{drawing_timing, ChargePage, Mode};
 
 const SUPPLIES: [f64; 4] = [5.0, 9.0, 12.0, 24.0];
 /// The moment asked about, in time constants.
@@ -52,10 +52,12 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         ("resistance", format_prefixed(s.resistance_ohm())),
         ("capacitance", format_prefixed(s.capacitance_f())),
     ];
-    values.extend(drawing_timing(Some(SETTLED_TAUS * s.tau_s())));
+    values.extend(drawings::charge::drawing_timing(Some(
+        SETTLED_TAUS * s.tau_s(),
+    )));
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / CHARGE",
-        ChargePage::subtitle(mode),
+        drawings::charge::subtitle(mode),
         vec![
             source,
             format!("C1 starts at {}", si(s.start_v(), "V")),
@@ -63,7 +65,7 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
             format!("C1 = {}", si(s.capacitance_f(), "F")),
         ],
         Drawing {
-            file: ChargePage::schematic_file(mode),
+            file: drawings::charge::schematic_file(mode),
             values,
         },
     );

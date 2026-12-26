@@ -1,3 +1,4 @@
+mod drawings;
 mod model;
 mod netlist;
 mod pages;

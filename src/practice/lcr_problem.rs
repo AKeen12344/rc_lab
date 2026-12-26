@@ -2,10 +2,9 @@
 //! bandwidth, the response at one frequency, and a grid of net reactance, gain and phase around
 //! f0. Rw adds to R in the loop, so it lowers Q and widens the bandwidth.
 use super::*;
+use crate::drawings;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::lcr_page::LcrPage;
 
 /// Q worth practicing: low enough to see a broad peak, high enough to see a sharp one.
 const Q_RANGE: RangeInclusive<f64> = 0.5..=15.0;
@@ -88,7 +87,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / LCR",
-        LcrPage::subtitle(input.output),
+        drawings::lcr::subtitle(),
         vec![
             format!("Filter: {}", input.output),
             format!(
@@ -104,7 +103,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
         ],
         Drawing {
-            file: LcrPage::schematic_file(input.output),
+            file: drawings::lcr::schematic_file(input.output),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
                 ("voltage", format_prefixed(input.voltage_rms())),
@@ -115,7 +114,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage_kind", "RMS".into()),
             ],
         }
-        .naming(LcrPage::part_keys(input.output)),
+        .naming(drawings::lcr::part_keys(input.output)),
     );
 
     let here = at(s.frequency_hz);

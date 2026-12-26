@@ -1,5 +1,6 @@
 //! First-order RL filter page (with optional inductor winding resistance).
 use super::calc_page::{Circuit, FieldSpec, Fields};
+use crate::drawings;
 use crate::model::rl::{RlInput, RlOperatingPoint, RlOutput};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -39,22 +40,16 @@ impl Circuit for RlPage {
     }
 
     fn schematic_file(output: RlOutput) -> &'static str {
-        match output {
-            RlOutput::LowPass => "rl_lowpass.qsch",
-            RlOutput::HighPass => "rl_highpass.qsch",
-        }
+        drawings::rl::schematic_file(output)
     }
 
     fn subtitle(output: RlOutput) -> &'static str {
-        output.subtitle()
+        drawings::rl::subtitle(output)
     }
 
     // Both drawings have two resistors, the load and the winding, numbered their own way.
     fn part_keys(output: RlOutput) -> &'static [(&'static str, &'static str)] {
-        match output {
-            RlOutput::LowPass => &[("R1", "winding"), ("R2", "resistance")],
-            RlOutput::HighPass => &[("R1", "resistance"), ("R2", "winding")],
-        }
+        drawings::rl::part_keys(output)
     }
 
     fn build(f: &Fields, output: RlOutput) -> RlInput {

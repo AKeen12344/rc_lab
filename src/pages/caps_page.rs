@@ -4,6 +4,7 @@
 //! the reactance and current it gives at the operating frequency, and the voltage across and
 //! current through every part.
 use super::calc_page::{Circuit, FieldSpec, Fields, PartLimits};
+use crate::drawings;
 use crate::model::capnet::{
     CapOperatingPoint, CapTopology, CapacitorNetwork, DEFAULT_CAPS, DEFAULT_COUNT, MAX_CAPS,
 };
@@ -16,29 +17,6 @@ use iced::widget::{text, Column};
 pub struct CapsPage;
 
 const START_HZ: f64 = 1000.0;
-
-/// One drawing per part count, 2 to [`MAX_CAPS`]. Index 0 is for two parts.
-const SERIES_DRAWINGS: [&str; 5] = [
-    "cap_series_2.qsch",
-    "cap_series_3.qsch",
-    "cap_series_4.qsch",
-    "cap_series_5.qsch",
-    "cap_series_6.qsch",
-];
-const PARALLEL_DRAWINGS: [&str; 5] = [
-    "cap_parallel_2.qsch",
-    "cap_parallel_3.qsch",
-    "cap_parallel_4.qsch",
-    "cap_parallel_5.qsch",
-    "cap_parallel_6.qsch",
-];
-/// C1 and a bank of at least two, so three parts to [`MAX_CAPS`]. Index 0 is for three parts.
-const BANK_DRAWINGS: [&str; 4] = [
-    "cap_bank_3.qsch",
-    "cap_bank_4.qsch",
-    "cap_bank_5.qsch",
-    "cap_bank_6.qsch",
-];
 
 impl Circuit for CapsPage {
     type Input = CapacitorNetwork;
@@ -92,30 +70,15 @@ impl Circuit for CapsPage {
 
     // The series-parallel drawing calls the lone part C1, and the pair C2 and C3.
     fn part_keys(output: CapTopology) -> &'static [(&'static str, &'static str)] {
-        match output {
-            CapTopology::SeriesPair => &[("C1", "c3"), ("C2", "c1"), ("C3", "c2")],
-            _ => &[],
-        }
+        drawings::caps::part_keys(output)
     }
 
     fn schematic_for(output: CapTopology, parts: usize) -> &'static str {
-        let (min, max) = output.limits();
-        let n = parts.clamp(min, max);
-        match output {
-            CapTopology::Series => SERIES_DRAWINGS[n - 2],
-            CapTopology::Parallel => PARALLEL_DRAWINGS[n - 2],
-            CapTopology::SeriesPair => "cap_series_parallel.qsch",
-            CapTopology::SeriesBank => BANK_DRAWINGS[n - 3],
-        }
+        drawings::caps::schematic_for(output, parts)
     }
 
     fn subtitle(output: CapTopology) -> &'static str {
-        match output {
-            CapTopology::Series => "Capacitors in series",
-            CapTopology::Parallel => "Capacitors in parallel",
-            CapTopology::SeriesPair => "Series pair, parallel third",
-            CapTopology::SeriesBank => "C1 in series with a parallel bank",
-        }
+        drawings::caps::subtitle(output)
     }
 
     fn build(f: &Fields, output: CapTopology) -> CapacitorNetwork {

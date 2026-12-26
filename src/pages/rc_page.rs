@@ -1,5 +1,6 @@
 //! First-order RC filter page.
 use super::calc_page::{Circuit, FieldSpec, Fields};
+use crate::drawings;
 use crate::model::rc::{FilterInput, OperatingPoint, RcOutput};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -37,14 +38,11 @@ impl Circuit for RcPage {
     }
 
     fn schematic_file(output: RcOutput) -> &'static str {
-        match output {
-            RcOutput::HighPass => "rc_highpass.qsch",
-            RcOutput::LowPass => "rc_lowpass.qsch",
-        }
+        drawings::rc::schematic_file(output)
     }
 
     fn subtitle(output: RcOutput) -> &'static str {
-        output.subtitle()
+        drawings::rc::subtitle(output)
     }
 
     fn build(f: &Fields, output: RcOutput) -> FilterInput {

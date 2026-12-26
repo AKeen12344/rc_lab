@@ -1,10 +1,9 @@
 //! AC+DC practice (the AC-coupled, DC-biased network): the DC bias, the band-pass corners, the
 //! response at one frequency near a corner, and a grid of gain and phase around fMid.
 use super::*;
+use crate::drawings;
 use crate::model::coupled::CoupledInput;
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::{Circuit, Fixed};
-use crate::pages::coupled_page::CoupledPage;
 
 const SUPPLIES: [f64; 5] = [5.0, 9.0, 10.0, 12.0, 15.0];
 const DESIGN_TRIES: usize = 20_000;
@@ -87,7 +86,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / AC+DC",
-        CoupledPage::subtitle(Fixed::Only),
+        drawings::coupled::subtitle(),
         vec![
             format!(
                 "Source: {} RMS AC on a {} DC supply (V2)",
@@ -117,7 +116,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             ),
         ],
         Drawing {
-            file: CoupledPage::schematic_file(Fixed::Only),
+            file: drawings::coupled::schematic_file(),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
                 ("voltage", format_prefixed(input.ac_rms())),
@@ -132,7 +131,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage_kind", "RMS".into()),
             ],
         }
-        .naming(CoupledPage::part_keys(Fixed::Only)),
+        .naming(drawings::coupled::part_keys()),
     );
 
     ws.rows(

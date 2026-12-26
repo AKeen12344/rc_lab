@@ -1,5 +1,6 @@
 //! Inductive reactance page (with winding resistance): XL, |Z|, the phase and the power.
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
+use crate::drawings;
 use crate::model::reactance::{InductorInput, InductorOperatingPoint};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -36,15 +37,15 @@ impl Circuit for XlPage {
     }
 
     fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
-        &[("R1", "winding")]
+        drawings::xl::part_keys()
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "xl.qsch"
+        drawings::xl::schematic_file()
     }
 
     fn subtitle(_: Fixed) -> &'static str {
-        "Inductive reactance"
+        drawings::xl::subtitle()
     }
 
     fn build(f: &Fields, _: Fixed) -> InductorInput {

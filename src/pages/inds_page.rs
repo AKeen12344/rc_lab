@@ -4,6 +4,7 @@
 //! the reactance and current it gives at the operating frequency, and the voltage across and
 //! current through every part.
 use super::calc_page::{Circuit, FieldSpec, Fields, PartLimits};
+use crate::drawings;
 use crate::model::indnet::{
     IndOperatingPoint, IndTopology, InductorNetwork, DEFAULT_COUNT, DEFAULT_INDS, MAX_INDS,
 };
@@ -16,29 +17,6 @@ use iced::widget::{text, Column};
 pub struct IndsPage;
 
 const START_HZ: f64 = 1000.0;
-
-/// One drawing per part count, 2 to [`MAX_INDS`]. Index 0 is for two parts.
-const SERIES_DRAWINGS: [&str; 5] = [
-    "ind_series_2.qsch",
-    "ind_series_3.qsch",
-    "ind_series_4.qsch",
-    "ind_series_5.qsch",
-    "ind_series_6.qsch",
-];
-const PARALLEL_DRAWINGS: [&str; 5] = [
-    "ind_parallel_2.qsch",
-    "ind_parallel_3.qsch",
-    "ind_parallel_4.qsch",
-    "ind_parallel_5.qsch",
-    "ind_parallel_6.qsch",
-];
-/// L1 and a bank of at least two, so three parts to [`MAX_INDS`]. Index 0 is for three parts.
-const BANK_DRAWINGS: [&str; 4] = [
-    "ind_bank_3.qsch",
-    "ind_bank_4.qsch",
-    "ind_bank_5.qsch",
-    "ind_bank_6.qsch",
-];
 
 impl Circuit for IndsPage {
     type Input = InductorNetwork;
@@ -92,30 +70,15 @@ impl Circuit for IndsPage {
 
     // The series-parallel drawing calls the lone part L1, and the pair L2 and L3.
     fn part_keys(output: IndTopology) -> &'static [(&'static str, &'static str)] {
-        match output {
-            IndTopology::SeriesPair => &[("L1", "l3"), ("L2", "l1"), ("L3", "l2")],
-            _ => &[],
-        }
+        drawings::inds::part_keys(output)
     }
 
     fn schematic_for(output: IndTopology, parts: usize) -> &'static str {
-        let (min, max) = output.limits();
-        let n = parts.clamp(min, max);
-        match output {
-            IndTopology::Series => SERIES_DRAWINGS[n - 2],
-            IndTopology::Parallel => PARALLEL_DRAWINGS[n - 2],
-            IndTopology::SeriesPair => "ind_series_parallel.qsch",
-            IndTopology::SeriesBank => BANK_DRAWINGS[n - 3],
-        }
+        drawings::inds::schematic_for(output, parts)
     }
 
     fn subtitle(output: IndTopology) -> &'static str {
-        match output {
-            IndTopology::Series => "Inductors in series",
-            IndTopology::Parallel => "Inductors in parallel",
-            IndTopology::SeriesPair => "Series pair, parallel third",
-            IndTopology::SeriesBank => "L1 in series with a parallel bank",
-        }
+        drawings::inds::subtitle(output)
     }
 
     fn build(f: &Fields, output: IndTopology) -> InductorNetwork {

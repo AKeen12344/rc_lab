@@ -4,12 +4,11 @@
 //! for the capacitor and inductor the part that gives a target ripple. The numbers are the textbook estimates of
 //! `model::supply`, which the calculator page uses too.
 use super::*;
+use crate::drawings;
 use crate::model::supply::{
     DiodeKind, Filter, PowerSupply, Rectifier, SupplyInput, SupplyOperatingPoint,
 };
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::supply_page::{SupplyKind, SupplyPage};
 
 /// Mains as (volts RMS, hertz).
 const MAINS: [(f64, f64); 3] = [(120.0, 60.0), (230.0, 50.0), (240.0, 50.0)];
@@ -238,13 +237,9 @@ fn givens(supply: &PowerSupply) -> Vec<String> {
 
 fn drawing(supply: &PowerSupply) -> Drawing {
     let input = supply.input;
-    let shown = SupplyKind {
-        rectifier: supply.rectifier,
-        filter: supply.filter,
-    };
     let frequency = format_prefixed(input.frequency_hz());
     Drawing {
-        file: SupplyPage::schematic_file(shown),
+        file: drawings::supply::schematic_file(supply.rectifier, supply.filter),
         values: vec![
             (
                 "source",
@@ -272,13 +267,13 @@ pub fn sheet(s: &Setup) -> Worksheet {
         .operating_point()
         .expect("generated problems are valid");
 
-    let kind = SupplyKind {
-        rectifier: supply.rectifier,
-        filter: supply.filter,
-    };
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / SUPPLY",
-        format!("{}, {}", SupplyPage::subtitle(kind), supply.filter),
+        format!(
+            "{}, {}",
+            drawings::supply::subtitle(supply.rectifier),
+            supply.filter
+        ),
         givens(&supply),
         drawing(&supply),
     );

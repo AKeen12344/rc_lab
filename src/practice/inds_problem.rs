@@ -7,10 +7,9 @@
 //! with a parallel bank, with two to four inductors (the calculator goes up to six; four
 //! keeps a worksheet answerable by hand).
 use super::*;
+use crate::drawings;
 use crate::model::indnet::{parallel_of, IndTopology, InductorNetwork, MAX_INDS};
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::inds_page::IndsPage;
 
 /// Most inductors a worksheet uses.
 const MAX_PRACTICE_INDS: usize = 4;
@@ -164,13 +163,13 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / INDS",
-        IndsPage::subtitle(net.topology),
+        drawings::inds::subtitle(net.topology),
         given,
         Drawing {
-            file: IndsPage::schematic_for(net.topology, n),
+            file: drawings::inds::schematic_for(net.topology, n),
             values,
         }
-        .naming(IndsPage::part_keys(net.topology)),
+        .naming(drawings::inds::part_keys(net.topology)),
     );
 
     let here = at(f0);
@@ -383,7 +382,7 @@ mod tests {
     fn the_drawing_exists_for_the_count_and_the_sheet_fills_all_of_it() {
         for s in many() {
             let ws = sheet(&s);
-            let file = IndsPage::schematic_for(s.network.topology, s.network.count);
+            let file = drawings::inds::schematic_for(s.network.topology, s.network.count);
             assert_eq!(ws.drawing.file, file);
             let Ok(schematic) = crate::schematic::Schematic::load(file) else {
                 eprintln!("skipped: {file} is not in assets/schematics yet");

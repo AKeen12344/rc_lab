@@ -3,10 +3,9 @@
 //! transformer is frequency-independent, so there is no frequency grid here — the
 //! variable worth drilling is the ratio.
 use super::*;
+use crate::drawings;
 use crate::model::transformer::{TransformerInput, TransformerMode, TransformerNetwork};
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::transformer_page::TransformerPage;
 
 /// Whole-winding ratios people actually meet: 1:1 isolation, 2:1 and 4:1 step-downs, 120 V
 /// to 12.6 V heater and 240→120 splits, and a 10:1 for a high-voltage tap.
@@ -63,10 +62,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / XFMR",
-        TransformerPage::subtitle(net.mode),
+        drawings::transformer::subtitle(net.mode),
         given,
         Drawing {
-            file: TransformerPage::schematic_file(net.mode),
+            file: drawings::transformer::schematic_file(net.mode),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
                 ("voltage", format_prefixed(input.primary_rms())),
@@ -75,7 +74,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("load", format_prefixed(input.load_ohm())),
             ],
         }
-        .naming(TransformerPage::part_keys(net.mode)),
+        .naming(drawings::transformer::part_keys()),
     );
 
     // The tap halves the winding; without it the one load sees the full secondary. The

@@ -1,10 +1,9 @@
 //! RC practice: cutoff and the capacitor's reactance there, the response at one frequency, and
 //! a grid of reactance, gain and phase around the cutoff.
 use super::*;
+use crate::drawings;
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::rc_page::RcPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
@@ -50,7 +49,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / RC",
-        RcPage::subtitle(input.output),
+        drawings::rc::subtitle(input.output),
         vec![
             format!("Filter: {}", input.output),
             format!(
@@ -61,7 +60,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
         ],
         Drawing {
-            file: RcPage::schematic_file(input.output),
+            file: drawings::rc::schematic_file(input.output),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
                 ("voltage", format_prefixed(input.voltage_rms())),

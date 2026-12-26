@@ -4,10 +4,9 @@
 //! Rw changes the picture: the low-pass no longer reaches 0 dB at DC (it stops at R / (R + Rw)),
 //! and the high-pass no longer falls forever (it bottoms out at Rw / (R + Rw) below a zero).
 use super::*;
+use crate::drawings;
 use crate::model::rl::{RlInput, RlOutput};
 use crate::model::units::format_prefixed;
-use crate::pages::calc_page::Circuit;
-use crate::pages::rl_page::RlPage;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
@@ -61,7 +60,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
 
     let mut ws = Worksheet::new(
         "RC FILTER LAB / PRACTICE / RL",
-        RlPage::subtitle(input.output),
+        drawings::rl::subtitle(input.output),
         vec![
             format!("Filter: {}", input.output),
             format!(
@@ -76,7 +75,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
             format!("Vin = {} RMS", si(input.voltage_rms(), "V")),
         ],
         Drawing {
-            file: RlPage::schematic_file(input.output),
+            file: drawings::rl::schematic_file(input.output),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
                 ("voltage", format_prefixed(input.voltage_rms())),
@@ -93,7 +92,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
                 ("voltage_kind", "RMS".into()),
             ],
         }
-        .naming(RlPage::part_keys(input.output)),
+        .naming(drawings::rl::part_keys(input.output)),
     );
 
     // The pole (and, for the high-pass, the zero), the DC gain, and XL at the pole.

@@ -1,6 +1,7 @@
 //! A capacitor charging or discharging through a resistor: the supply steps from the
 //! capacitor's starting voltage to `supply_v` at t = 0. Charging and discharging are the same
 //! equation, `v(t) = Vs + (V0 - Vs) e^(-t / RC)`; a discharge is a supply below the start.
+use std::fmt;
 use uom::si::{
     capacitance::farad,
     electric_potential::volt,
@@ -199,6 +200,21 @@ impl ChargeInput {
             start_energy_j: energy(self.start_v()),
             final_energy_j: energy(self.supply_v()),
             to_target_s: self.time_to(self.target_v()),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Charge,
+    Discharge,
+}
+
+impl fmt::Display for Mode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Charge => "Charge",
+            Self::Discharge => "Discharge",
         })
     }
 }

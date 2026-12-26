@@ -1,5 +1,6 @@
 //! AC-coupled, DC-biased resistor network page.
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
+use crate::drawings;
 use crate::model::coupled::{reference, CoupledInput, CoupledOperatingPoint};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -67,15 +68,15 @@ impl Circuit for CoupledPage {
 
     // The drawing numbers the three resistors below the output differently from the fields.
     fn part_keys(_: Fixed) -> &'static [(&'static str, &'static str)] {
-        &[("R3", "r5"), ("R4", "r3"), ("R5", "r4"), ("V2", "vdc")]
+        drawings::coupled::part_keys()
     }
 
     fn schematic_file(_: Fixed) -> &'static str {
-        "coupled.qsch"
+        drawings::coupled::schematic_file()
     }
 
     fn subtitle(_: Fixed) -> &'static str {
-        "AC-coupled bias network"
+        drawings::coupled::subtitle()
     }
 
     fn build(f: &Fields, _: Fixed) -> CoupledInput {

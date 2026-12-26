@@ -1,14 +1,13 @@
 //! Capacitor charge and discharge page: the voltage, current and energy of an RC circuit at a chosen moment,
 //! the time to reach a chosen voltage, and the curve over five time constants.
 use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
+use crate::drawings;
 use crate::model::charge::{ChargeInput, ChargePoint, SETTLED_TAUS};
-use crate::model::transistor::short;
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::{Model, TraceRole, Wave, WaveTrace};
 use iced::widget::{text, Column};
-use std::fmt;
 
 pub struct ChargePage;
 
@@ -17,20 +16,7 @@ const SAMPLES: usize = 2000;
 const DISCHARGE_FROM_V: f64 = 12.0;
 const DISCHARGE_TO_V: f64 = 3.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    Charge,
-    Discharge,
-}
-
-impl fmt::Display for Mode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Charge => "Charge",
-            Self::Discharge => "Discharge",
-        })
-    }
-}
+pub use crate::model::charge::Mode;
 
 /// What the page works out: which way, and the values. A discharge has V1 below the start.
 #[derive(Debug, Clone, Copy)]
@@ -48,12 +34,6 @@ pub struct RunResult {
 /// How long the plot and the simulation run: until it has settled, or to the chosen time.
 fn span_s(tau_s: f64, time_s: f64) -> f64 {
     (SETTLED_TAUS * tau_s).max(time_s)
-}
-
-/// The `.tran` length the drawing's directives use. Micro is written `u`.
-pub fn drawing_timing(span_s: Option<f64>) -> [(&'static str, String); 1] {
-    let stop = span_s.map_or_else(|| "?".into(), |s| short(s).replace('µ', "u"));
-    [("stop", stop)]
 }
 
 impl Circuit for ChargePage {
@@ -115,17 +95,11 @@ impl Circuit for ChargePage {
     }
 
     fn schematic_file(output: Mode) -> &'static str {
-        match output {
-            Mode::Charge => "cap_charge.qsch",
-            Mode::Discharge => "cap_discharge.qsch",
-        }
+        drawings::charge::schematic_file(output)
     }
 
     fn subtitle(output: Mode) -> &'static str {
-        match output {
-            Mode::Charge => "Capacitor charging through a resistor",
-            Mode::Discharge => "Capacitor discharging through a resistor",
-        }
+        drawings::charge::subtitle(output)
     }
 
     fn derived_values(value: &dyn Fn(&str) -> Option<f64>) -> Vec<(&'static str, String)> {
@@ -133,7 +107,7 @@ impl Circuit for ChargePage {
             .zip(value("capacitance"))
             .map(|(r, c)| span_s(r * c, value("time").unwrap_or(0.0)))
             .filter(|s| s.is_finite() && *s > 0.0);
-        drawing_timing(span).to_vec()
+        drawings::charge::drawing_timing(span).to_vec()
     }
 
     fn build(f: &Fields, output: Mode) -> Run {

@@ -3,6 +3,7 @@
 //! the switch is meant to be on (drive high for the NPN, low for the PNP), and plots the drive
 //! and collector voltages over two PWM cycles. The PNP side is a first draft.
 use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
+use crate::drawings;
 use crate::model::transistor::{short, PwmTiming, Region, SwitchInput, SwitchOperatingPoint};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
@@ -33,12 +34,7 @@ impl fmt::Display for Timing {
     }
 }
 
-/// Which transistor, and so which side of the load the switch is on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Polarity {
-    Npn,
-    Pnp,
-}
+pub use crate::model::transistor::Polarity;
 
 /// What the page is showing: the circuit, and how its square wave is entered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,17 +198,11 @@ impl Circuit for BjtPage {
     }
 
     fn schematic_file(output: Setup) -> &'static str {
-        match output.polarity {
-            Polarity::Npn => "bjt_switch.qsch",
-            Polarity::Pnp => "bjt_switch_pnp.qsch",
-        }
+        drawings::bjt::schematic_file(output.polarity)
     }
 
     fn subtitle(output: Setup) -> &'static str {
-        match output.polarity {
-            Polarity::Npn => "NPN transistor as a low-side switch",
-            Polarity::Pnp => "PNP transistor as a high-side switch (draft)",
-        }
+        drawings::bjt::subtitle(output.polarity)
     }
 
     fn results_title(output: Setup) -> &'static str {
