@@ -64,7 +64,8 @@ cargo run --bin schematic_tool -- check
 ```text
 src/
   main.rs         Iced app state, navigation and message routing
-  lib.rs          Library half: the schematic code shared by the app and schematic_tool
+  lib.rs          Library half: model, practice, drawings and schematic (no UI)
+  drawings.rs     Which drawing and subtitle each circuit uses
   model/          Pure circuit maths: rc, rl, lcr, capnet, indnet, coupled, reactance,
                   transformer, supply, transistor, charge, colorcode, units
   plot/           Interactive plots: bode.rs, plane.rs, wave.rs, input.rs (mouse handling),

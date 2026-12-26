@@ -32,10 +32,12 @@ opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 
 | Path | What lives there |
 | --- | --- |
-| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, `supply`, `transistor`, `charge`, ...). `units.rs` parses and formats SI prefixes and voltage kinds. |
+| `src/lib.rs` | The library: `model`, `practice`, `drawings` and `schematic`. None of them can use the app (`pages`, `ui`, `plot`, `registry`); the compiler enforces it. |
+| `src/model/` | Pure electrical maths: no Iced, no plotting. One module per circuit family (`rc`, `rl`, `lcr`, `reactance`, `capnet`, `indnet`, `transformer`, `supply`, `transistor`, `charge`, ...). `units.rs` parses and formats SI prefixes and voltage kinds (`si`). |
+| `src/drawings.rs` | Which drawing and subtitle each circuit uses, shared by its page and its worksheet. |
 | `src/plot/` | The canvas plots. `bode.rs` is the Bode magnitude and phase plot, `plane.rs` the impedance plane, `wave.rs` the voltage-against-time plot. All three have a cursor or readout, zoom and pan; `input.rs` reads the mouse for them and `mod.rs` holds what else they share. `model.rs` is the `Model` enum (`Copy`) that says what to draw. |
 | `src/pages/` | Screens. `calc_page/` is the generic calculator page; every `*_page.rs` calculator only describes its fields and results. `worksheet_page.rs` shows practice worksheets. `quiz_page.rs` is the quiz (setup, answering, results); while one is being answered, `App::calculate_locked` makes `main.rs` refuse navigation to the Calculate pages. |
-| `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). `quiz.rs` is the quiz engine: it cuts one row section out of generated worksheets, then scores and times them. |
+| `src/practice/` | Worksheet generators (`*_problem.rs`), the shared helpers in `mod.rs`, and `problem_set/` (CSV import and export, see `problem_sets.md`). `worksheet_id.rs` lists the worksheets. `quiz.rs` is the quiz engine: it cuts one row section out of generated worksheets, then scores and times them. |
 | `src/registry.rs` | The one list of calculators and worksheets. |
 | `src/netlist.rs` | SPICE decks for QSPICE, plus a tiny test-only solver (R, C, L and V only). |
 | `src/simulator/netlister.rs` | Has QSPICE netlist the filled-in drawing (`QUX.exe -Netlist`), falling back to the deck above. A page says when its drawing is incomplete with `Circuit::drawing_gap`. |
@@ -78,11 +80,18 @@ opens a `.qsch` or `.qsym` file in a window (open, export, pan and zoom).
 
 ### Add a practice worksheet
 
-Add `src/practice/<name>_problem.rs` with `setup(rng)` and `sheet(&setup)`, then one entry
-in `WorksheetId` in `src/registry.rs` and one in the `GENERATORS` table in
-`src/practice/mod.rs`. Every worksheet needs a calculator of the same name. A question
+Add `src/practice/<name>_problem.rs` with `setup(rng)` and `sheet(&setup)`, then one line in
+`src/practice/worksheet_id.rs` (the tests walk that list) and one in `worksheets!` in
+`src/registry.rs`. Every worksheet needs a calculator of the same name. A drawing and
+subtitle the calculator page also uses belong in `src/drawings.rs`. A question
 label is at most 13 characters (a test enforces it) and its answer is looked up with
 `answer_of(label)`, so labels in one worksheet must be unique.
+
+### Add a circuit to problem sets
+
+Implement `SetProblem` for the worksheet's `Setup` in a new file in
+`src/practice/problem_set/circuits/`, then add one line to `circuits!` in its `mod.rs`.
+Add its givens to the table in `problem_sets.md`.
 
 ### Networks with an adjustable number of parts
 
