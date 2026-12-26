@@ -120,7 +120,7 @@ pub fn format_prefixed(v: f64) -> String {
 /// Re-express a typed voltage in another unit. Unparseable text is left alone.
 pub fn convert_text(text: &str, from: VoltageKind, to: VoltageKind) -> String {
     match parse_si(text) {
-        Some(p) => format_value(to.rms_into(from.to_rms(p.value))),
+        Some(p) => format_prefixed(to.rms_into(from.to_rms(p.value))),
         None => text.to_string(),
     }
 }
@@ -415,14 +415,34 @@ mod tests {
 
     #[test]
     fn voltage_unit_switch_understands_prefixes() {
-        // 500 mV RMS is 0.707107 V peak.
+        // 500 mV RMS is about 707.107 mV peak.
         assert_eq!(
             convert_text("500m", VoltageKind::Rms, VoltageKind::Peak),
-            "0.707107"
+            "707.106781m"
         );
         assert_eq!(
             convert_text("junk", VoltageKind::Rms, VoltageKind::Peak),
             "junk"
+        );
+    }
+
+    #[test]
+    fn voltage_unit_switch_preserves_small_prefixed_values() {
+        assert_eq!(
+            convert_text("100n", VoltageKind::Rms, VoltageKind::Peak),
+            "141.421356n"
+        );
+        assert_eq!(
+            convert_text("141.421356n", VoltageKind::Peak, VoltageKind::Rms),
+            "100n"
+        );
+        assert_eq!(
+            convert_text("2.5u", VoltageKind::Rms, VoltageKind::Peak),
+            "3.535534µ"
+        );
+        assert_eq!(
+            convert_text("3.535534µ", VoltageKind::Peak, VoltageKind::Rms),
+            "2.5µ"
         );
     }
 

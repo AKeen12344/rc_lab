@@ -600,6 +600,22 @@ fn switching_voltage_unit_converts_text_and_keeps_the_circuit() {
 }
 
 #[test]
+fn switching_voltage_unit_preserves_small_prefixed_input() {
+    let mut s = CalcState::<RcPage>::new();
+    s.update(CalcMsg::Field(1, "100n".into()));
+    s.set_voltage_kind(VoltageKind::Peak);
+    assert_eq!(s.texts[1], "141.421356n");
+    s.set_voltage_kind(VoltageKind::Rms);
+    assert_eq!(s.texts[1], "100n");
+
+    s.update(CalcMsg::Field(1, "2.5u".into()));
+    s.set_voltage_kind(VoltageKind::Peak);
+    assert_eq!(s.texts[1], "3.535534µ");
+    s.set_voltage_kind(VoltageKind::Rms);
+    assert_eq!(s.texts[1], "2.5µ");
+}
+
+#[test]
 fn the_source_label_is_human_and_the_rolled_one_is_qspices() {
     let mut s = CalcState::<RcPage>::new();
     // A bare V reads as RMS; the frequency takes a line of its own.
