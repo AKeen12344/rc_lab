@@ -168,15 +168,15 @@ impl Problem {
             Self::Coupled(s) => {
                 let i = &s.input;
                 vec![
-                    Given::quantity("V2 (DC)", i.vdc, "V"),
-                    Given::quantity("Vin (RMS)", i.ac_rms, "V"),
-                    Given::quantity("R1", i.r1_ohm, "Ω"),
-                    Given::quantity("R2", i.r2_ohm, "Ω"),
-                    Given::quantity("R3", i.r3_ohm, "Ω"),
-                    Given::quantity("R4", i.r4_ohm, "Ω"),
-                    Given::quantity("R5", i.r5_ohm, "Ω"),
-                    Given::quantity("C1", i.c1_f, "F"),
-                    Given::quantity("C2", i.c2_f, "F"),
+                    Given::quantity("V2 (DC)", i.vdc(), "V"),
+                    Given::quantity("Vin (RMS)", i.ac_rms(), "V"),
+                    Given::quantity("R1", i.r1_ohm(), "Ω"),
+                    Given::quantity("R2", i.r2_ohm(), "Ω"),
+                    Given::quantity("R3", i.r3_ohm(), "Ω"),
+                    Given::quantity("R4", i.r4_ohm(), "Ω"),
+                    Given::quantity("R5", i.r5_ohm(), "Ω"),
+                    Given::quantity("C1", i.c1_f(), "F"),
+                    Given::quantity("C2", i.c2_f(), "F"),
                     hz(s.frequency_hz),
                     grid(s.span),
                 ]

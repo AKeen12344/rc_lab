@@ -23,11 +23,7 @@ pub struct Setup {
 
 pub fn setup(rng: &mut Rng) -> Setup {
     let network = TransformerNetwork {
-        input: TransformerInput {
-            primary_rms: source_voltage(rng),
-            ratio: rng.pick(&RATIOS),
-            load_ohm: resistor(rng, 0..=3),
-        },
+        input: TransformerInput::new(source_voltage(rng), rng.pick(&RATIOS), resistor(rng, 0..=3)),
         mode: rng.pick(&TransformerMode::ALL),
     };
     // A target full-secondary voltage that a ratio from the table actually reaches, but
@@ -35,10 +31,10 @@ pub fn setup(rng: &mut Rng) -> Setup {
     let target_rms = (0..200)
         .find_map(|_| {
             let other = rng.pick(&RATIOS);
-            let v = network.input.primary_rms / other;
-            (other != network.input.ratio && (0.1..=100.0).contains(&v)).then_some(v)
+            let v = network.input.primary_rms() / other;
+            (other != network.input.ratio() && (0.1..=100.0).contains(&v)).then_some(v)
         })
-        .unwrap_or(network.input.primary_rms / (network.input.ratio * 2.0));
+        .unwrap_or(network.input.primary_rms() / (network.input.ratio() * 2.0));
     Setup {
         network,
         frequency_hz: nice_frequency(rng),
@@ -55,13 +51,13 @@ pub fn sheet(s: &Setup) -> Worksheet {
     let tapped = net.mode == TransformerMode::CentreTap;
 
     let mut given = vec![
-        format!("Vp = {} RMS", si(input.primary_rms, "V")),
-        format!("Turns ratio Np:Ns = {}", format_ratio(input.ratio)),
+        format!("Vp = {} RMS", si(input.primary_rms(), "V")),
+        format!("Turns ratio Np:Ns = {}", format_ratio(input.ratio())),
     ];
     given.push(if tapped {
-        format!("Load per half = {}", si(input.load_ohm, "Ω"))
+        format!("Load per half = {}", si(input.load_ohm(), "Ω"))
     } else {
-        format!("Load = {}", si(input.load_ohm, "Ω"))
+        format!("Load = {}", si(input.load_ohm(), "Ω"))
     });
     given.push(format!("Frequency = {}", si(s.frequency_hz, "Hz")));
 
@@ -73,10 +69,10 @@ pub fn sheet(s: &Setup) -> Worksheet {
             file: TransformerPage::schematic_file(net.mode),
             values: vec![
                 ("frequency", format_prefixed(s.frequency_hz)),
-                ("voltage", format_prefixed(input.primary_rms)),
+                ("voltage", format_prefixed(input.primary_rms())),
                 ("voltage_kind", "RMS".into()),
-                ("ratio", format_prefixed(input.ratio)),
-                ("load", format_prefixed(input.load_ohm)),
+                ("ratio", format_prefixed(input.ratio())),
+                ("load", format_prefixed(input.load_ohm())),
             ],
         }
         .naming(TransformerPage::part_keys(net.mode)),
@@ -134,7 +130,7 @@ pub fn sheet(s: &Setup) -> Worksheet {
               R = V load / I.",
         ),
         [
-            Question::ratio("Ratio", input.primary_rms / s.target_rms),
+            Question::ratio("Ratio", input.primary_rms() / s.target_rms),
             Question::ohms("R for 1A", r_for_1a),
         ],
     );
@@ -168,7 +164,7 @@ mod tests {
     fn setups_are_valid_and_ratios_come_from_the_table() {
         for s in many() {
             s.network.validate().unwrap();
-            assert!(RATIOS.contains(&s.network.input.ratio));
+            assert!(RATIOS.contains(&s.network.input.ratio()));
             assert!(FREQ_RANGE_HZ.contains(&s.frequency_hz));
         }
     }
@@ -178,9 +174,9 @@ mod tests {
         for s in many() {
             let ws = sheet(&s);
             let (vp, n, r) = (
-                s.network.input.primary_rms,
-                s.network.input.ratio,
-                s.network.input.load_ohm,
+                s.network.input.primary_rms(),
+                s.network.input.ratio(),
+                s.network.input.load_ohm(),
             );
             let vs = ws.answer_of("Vs full").unwrap_or_else(|| {
                 ws.answer_of("Vs")
@@ -219,13 +215,13 @@ mod tests {
         for s in many() {
             let ws = sheet(&s);
             let n = ws.answer_of("Ratio").unwrap();
-            assert!((s.network.input.primary_rms / n - s.target_rms).abs() < 1e-9);
+            assert!((s.network.input.primary_rms() / n - s.target_rms).abs() < 1e-9);
             assert!(n > 0.0);
             let r = ws.answer_of("R for 1A").unwrap();
             let v_load = if s.network.mode == TransformerMode::CentreTap {
-                s.network.input.primary_rms / s.network.input.ratio / 2.0
+                s.network.input.primary_rms() / s.network.input.ratio() / 2.0
             } else {
-                s.network.input.primary_rms / s.network.input.ratio
+                s.network.input.primary_rms() / s.network.input.ratio()
             };
             assert!((r - v_load).abs() < 1e-9); // 1 A through R drops V load
         }

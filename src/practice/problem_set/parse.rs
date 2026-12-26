@@ -246,17 +246,7 @@ pub(super) fn parse_problem(kind: Circuit, f: &mut Fields) -> Option<Problem> {
             let hz = f.number("Frequency", FREQ, "Hz");
             let span = f.span();
             let [r1, r2, r3, r4, r5] = rs;
-            let input = CoupledInput {
-                vdc: vdc?,
-                r1_ohm: r1?,
-                r2_ohm: r2?,
-                r3_ohm: r3?,
-                r4_ohm: r4?,
-                r5_ohm: r5?,
-                c1_f: c1?,
-                c2_f: c2?,
-                ac_rms: ac?,
-            };
+            let input = CoupledInput::new(vdc?, [r1?, r2?, r3?, r4?, r5?], [c1?, c2?], ac?);
             let hz = hz?;
             check(f, input.validate(), hz, || {
                 (input.high_pass_hz() * input.low_pass_hz()).sqrt()

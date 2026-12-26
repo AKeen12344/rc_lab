@@ -29,6 +29,12 @@ use std::{
     f64::consts::{PI, SQRT_2},
     ops::{Add, Div, Mul},
 };
+use uom::si::{
+    capacitance::farad,
+    electric_potential::volt,
+    electrical_resistance::ohm,
+    f64::{Capacitance, ElectricPotential, ElectricalResistance},
+};
 
 /// The reference schematic this page starts from. The source in that netlist is
 /// `SIN(0 3.2 87.226)`: **3.2 V peak** at 87.226 Hz (the page works in RMS internally).
@@ -114,22 +120,22 @@ fn par(a: f64, b: f64) -> f64 {
 #[derive(Debug, Clone, Copy)]
 pub struct CoupledInput {
     /// DC supply V2 at the top of R5.
-    pub vdc: f64,
+    vdc: ElectricPotential,
     /// Source resistance, before the coupling capacitor.
-    pub r1_ohm: f64,
+    r1_ohm: ElectricalResistance,
     /// Series resistor after the coupling capacitor.
-    pub r2_ohm: f64,
+    r2_ohm: ElectricalResistance,
     /// Bias leg from Vout: R3 down to the C2 junction (0 puts C2 on Vout), then R4 to ground.
-    pub r3_ohm: f64,
-    pub r4_ohm: f64,
+    r3_ohm: ElectricalResistance,
+    r4_ohm: ElectricalResistance,
     /// Upper bias resistor to the DC supply.
-    pub r5_ohm: f64,
+    r5_ohm: ElectricalResistance,
     /// Coupling capacitor.
-    pub c1_f: f64,
+    c1_f: Capacitance,
     /// Shunt capacitor, from the R3/R4 junction to ground.
-    pub c2_f: f64,
+    c2_f: Capacitance,
     /// AC source amplitude, RMS.
-    pub ac_rms: f64,
+    ac_rms: ElectricPotential,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -163,17 +169,12 @@ pub struct CoupledOperatingPoint {
 impl Default for CoupledInput {
     fn default() -> Self {
         use reference::*;
-        Self {
-            vdc: VDC,
-            r1_ohm: R1_OHM,
-            r2_ohm: R2_OHM,
-            r3_ohm: R3_OHM,
-            r4_ohm: R4_OHM,
-            r5_ohm: R5_OHM,
-            c1_f: C1_F,
-            c2_f: C2_F,
-            ac_rms: AC_PEAK_V / SQRT_2,
-        }
+        Self::new(
+            VDC,
+            [R1_OHM, R2_OHM, R3_OHM, R4_OHM, R5_OHM],
+            [C1_F, C2_F],
+            AC_PEAK_V / SQRT_2,
+        )
     }
 }
 
@@ -192,40 +193,136 @@ fn positive(name: &str, v: f64) -> Result<(), String> {
 }
 
 impl CoupledInput {
+    /// Builds an input from base-SI numbers.
+    pub fn new(vdc: f64, resistors: [f64; 5], capacitors: [f64; 2], ac_rms: f64) -> Self {
+        Self {
+            vdc: ElectricPotential::new::<volt>(vdc),
+            r1_ohm: ElectricalResistance::new::<ohm>(resistors[0]),
+            r2_ohm: ElectricalResistance::new::<ohm>(resistors[1]),
+            r3_ohm: ElectricalResistance::new::<ohm>(resistors[2]),
+            r4_ohm: ElectricalResistance::new::<ohm>(resistors[3]),
+            r5_ohm: ElectricalResistance::new::<ohm>(resistors[4]),
+            c1_f: Capacitance::new::<farad>(capacitors[0]),
+            c2_f: Capacitance::new::<farad>(capacitors[1]),
+            ac_rms: ElectricPotential::new::<volt>(ac_rms),
+        }
+    }
+
+    pub fn with_vdc(mut self, vdc: f64) -> Self {
+        self.vdc = ElectricPotential::new::<volt>(vdc);
+        self
+    }
+
+    pub fn with_r1_ohm(mut self, r1_ohm: f64) -> Self {
+        self.r1_ohm = ElectricalResistance::new::<ohm>(r1_ohm);
+        self
+    }
+
+    pub fn with_r2_ohm(mut self, r2_ohm: f64) -> Self {
+        self.r2_ohm = ElectricalResistance::new::<ohm>(r2_ohm);
+        self
+    }
+
+    pub fn with_r3_ohm(mut self, r3_ohm: f64) -> Self {
+        self.r3_ohm = ElectricalResistance::new::<ohm>(r3_ohm);
+        self
+    }
+
+    pub fn with_r4_ohm(mut self, r4_ohm: f64) -> Self {
+        self.r4_ohm = ElectricalResistance::new::<ohm>(r4_ohm);
+        self
+    }
+
+    pub fn with_r5_ohm(mut self, r5_ohm: f64) -> Self {
+        self.r5_ohm = ElectricalResistance::new::<ohm>(r5_ohm);
+        self
+    }
+
+    pub fn with_c1_f(mut self, c1_f: f64) -> Self {
+        self.c1_f = Capacitance::new::<farad>(c1_f);
+        self
+    }
+
+    pub fn with_c2_f(mut self, c2_f: f64) -> Self {
+        self.c2_f = Capacitance::new::<farad>(c2_f);
+        self
+    }
+
+    pub fn with_ac_rms(mut self, ac_rms: f64) -> Self {
+        self.ac_rms = ElectricPotential::new::<volt>(ac_rms);
+        self
+    }
+
+    pub fn vdc(&self) -> f64 {
+        self.vdc.get::<volt>()
+    }
+
+    pub fn r1_ohm(&self) -> f64 {
+        self.r1_ohm.get::<ohm>()
+    }
+
+    pub fn r2_ohm(&self) -> f64 {
+        self.r2_ohm.get::<ohm>()
+    }
+
+    pub fn r3_ohm(&self) -> f64 {
+        self.r3_ohm.get::<ohm>()
+    }
+
+    pub fn r4_ohm(&self) -> f64 {
+        self.r4_ohm.get::<ohm>()
+    }
+
+    pub fn r5_ohm(&self) -> f64 {
+        self.r5_ohm.get::<ohm>()
+    }
+
+    pub fn c1_f(&self) -> f64 {
+        self.c1_f.get::<farad>()
+    }
+
+    pub fn c2_f(&self) -> f64 {
+        self.c2_f.get::<farad>()
+    }
+
+    pub fn ac_rms(&self) -> f64 {
+        self.ac_rms.get::<volt>()
+    }
+
     pub fn validate(&self) -> Result<(), String> {
-        if !self.vdc.is_finite() {
+        if !self.vdc().is_finite() {
             return Err("DC supply must be a finite number.".into());
         }
-        non_negative("R1", self.r1_ohm)?;
-        non_negative("R2", self.r2_ohm)?;
-        non_negative("R3", self.r3_ohm)?;
-        positive("R4", self.r4_ohm)?; // C2 sits across it, so R4 = 0 would short C2
-        positive("R5", self.r5_ohm)?;
-        positive("C1", self.c1_f)?;
-        positive("C2", self.c2_f)?;
-        non_negative("AC voltage", self.ac_rms)?;
-        if self.r1_ohm + self.r2_ohm <= 0.0 {
+        non_negative("R1", self.r1_ohm())?;
+        non_negative("R2", self.r2_ohm())?;
+        non_negative("R3", self.r3_ohm())?;
+        positive("R4", self.r4_ohm())?; // C2 sits across it, so R4 = 0 would short C2
+        positive("R5", self.r5_ohm())?;
+        positive("C1", self.c1_f())?;
+        positive("C2", self.c2_f())?;
+        non_negative("AC voltage", self.ac_rms())?;
+        if self.r1_ohm() + self.r2_ohm() <= 0.0 {
             return Err("R1 + R2 must be greater than zero.".into());
         }
         Ok(())
     }
 
     fn r_series(&self) -> f64 {
-        self.r1_ohm + self.r2_ohm
+        self.r1_ohm() + self.r2_ohm()
     }
 
     fn r_bottom(&self) -> f64 {
-        self.r3_ohm + self.r4_ohm
+        self.r3_ohm() + self.r4_ohm()
     }
 
     /// Bias network seen from the output node, ignoring capacitors.
     pub fn rp_ohm(&self) -> f64 {
-        par(self.r5_ohm, self.r_bottom())
+        par(self.r5_ohm(), self.r_bottom())
     }
 
     /// DC voltage at Vout (capacitors open).
     pub fn vout_dc(&self) -> f64 {
-        self.vdc * self.r_bottom() / (self.r5_ohm + self.r_bottom())
+        self.vdc() * self.r_bottom() / (self.r5_ohm() + self.r_bottom())
     }
 
     pub fn passband_gain(&self) -> f64 {
@@ -238,47 +335,47 @@ impl CoupledInput {
 
     /// High-pass corner set by C1 and everything it drives (C2 open).
     pub fn high_pass_hz(&self) -> f64 {
-        1.0 / (2.0 * PI * (self.r_series() + self.rp_ohm()) * self.c1_f)
+        1.0 / (2.0 * PI * (self.r_series() + self.rp_ohm()) * self.c1_f())
     }
 
     /// What the source and R5 look like from R3 with C1 shorted: R5 ∥ (R1 + R2).
     fn r_drive(&self) -> f64 {
-        par(self.r5_ohm, self.r_series())
+        par(self.r5_ohm(), self.r_series())
     }
 
     /// The pole C2 adds (C1 shorted): (Ra + R3 + R4) / (2π R4 C2 (Ra + R3)), where Ra is
     /// R5 ∥ (R1 + R2). With R3 = 0 this is 1 / (2π C2 (Ra ∥ R4)), the plain low-pass corner.
     pub fn low_pass_hz(&self) -> f64 {
         let ra = self.r_drive();
-        (ra + self.r_bottom()) / (2.0 * PI * self.r4_ohm * self.c2_f * (ra + self.r3_ohm))
+        (ra + self.r_bottom()) / (2.0 * PI * self.r4_ohm() * self.c2_f() * (ra + self.r3_ohm()))
     }
 
     /// The zero above the pole, (R3 + R4) / (2π R3 R4 C2). Only when R3 > 0.
     pub fn zero_hz(&self) -> Option<f64> {
-        (self.r3_ohm > 0.0)
-            .then(|| self.r_bottom() / (2.0 * PI * self.r3_ohm * self.r4_ohm * self.c2_f))
+        (self.r3_ohm() > 0.0)
+            .then(|| self.r_bottom() / (2.0 * PI * self.r3_ohm() * self.r4_ohm() * self.c2_f()))
     }
 
     /// Gain with C2 a short (high frequency), where R3 and R5 shunt Vout to ground. Only
     /// when R3 > 0; with R3 = 0 the gain keeps falling.
     pub fn shelf_gain(&self) -> Option<f64> {
-        (self.r3_ohm > 0.0).then(|| {
-            let shunt = par(self.r5_ohm, self.r3_ohm);
+        (self.r3_ohm() > 0.0).then(|| {
+            let shunt = par(self.r5_ohm(), self.r3_ohm());
             shunt / (shunt + self.r_series())
         })
     }
 
     /// The load on the series path at one frequency: R5 in parallel with R3 plus (R4 ∥ C2).
     fn z_load(&self, w: f64) -> Cx {
-        let zc2 = Cx::new(0.0, -1.0 / (w * self.c2_f));
-        let tap = Cx::real(self.r4_ohm).par(zc2);
-        Cx::real(self.r5_ohm).par(Cx::real(self.r3_ohm) + tap)
+        let zc2 = Cx::new(0.0, -1.0 / (w * self.c2_f()));
+        let tap = Cx::real(self.r4_ohm()).par(zc2);
+        Cx::real(self.r5_ohm()).par(Cx::real(self.r3_ohm()) + tap)
     }
 
     /// Vout_ac / Vs as a complex number.
     fn transfer(&self, frequency_hz: f64) -> Cx {
         let w = 2.0 * PI * frequency_hz;
-        let zc1 = Cx::new(0.0, -1.0 / (w * self.c1_f));
+        let zc1 = Cx::new(0.0, -1.0 / (w * self.c1_f()));
         let zl = self.z_load(w);
         let zs = Cx::real(self.r_series()) + zc1;
         zl / (zs + zl)
@@ -301,20 +398,20 @@ impl CoupledInput {
         let w = 2.0 * PI * frequency_hz;
         let vout_dc = self.vout_dc();
         let gain = self.magnitude(frequency_hz);
-        let vout_ac_rms = gain * self.ac_rms;
+        let vout_ac_rms = gain * self.ac_rms();
         let vout_ac_peak = vout_ac_rms * SQRT_2;
 
         // Source current: Vs / (R1 + R2 + ZC1 + Zload).
-        let zc1 = Cx::new(0.0, -1.0 / (w * self.c1_f));
+        let zc1 = Cx::new(0.0, -1.0 / (w * self.c1_f()));
         let zl = self.z_load(w);
         let zs = Cx::real(self.r_series()) + zc1;
-        let source_current_rms = self.ac_rms / (zs + zl).abs();
+        let source_current_rms = self.ac_rms() / (zs + zl).abs();
 
         Ok(CoupledOperatingPoint {
             vout_dc,
-            r5_current_a: (self.vdc - vout_dc) / self.r5_ohm,
+            r5_current_a: (self.vdc() - vout_dc) / self.r5_ohm(),
             c1_dc_v: vout_dc,
-            c2_dc_v: vout_dc * self.r4_ohm / self.r_bottom(),
+            c2_dc_v: vout_dc * self.r4_ohm() / self.r_bottom(),
             rp_ohm: self.rp_ohm(),
             passband_gain: self.passband_gain(),
             passband_gain_db: self.passband_gain_db(),
@@ -347,8 +444,8 @@ mod tests {
     #[test]
     fn default_source_is_the_reference_3v2_peak() {
         let f = CoupledInput::default();
-        assert!((f.ac_rms * SQRT_2 - reference::AC_PEAK_V).abs() < 1e-12);
-        assert_eq!(f.c2_f, 0.0226e-6); // 22.6 nF, spelled the old way
+        assert!((f.ac_rms() * SQRT_2 - reference::AC_PEAK_V).abs() < 1e-12);
+        assert_eq!(f.c2_f(), 0.0226e-6); // 22.6 nF, spelled the old way
     }
 
     #[test]
@@ -368,18 +465,16 @@ mod tests {
     }
 
     fn tapped() -> CoupledInput {
-        CoupledInput {
-            r3_ohm: 324.0,
-            r4_ohm: 465.0,
-            ..CoupledInput::default()
-        }
+        CoupledInput::default()
+            .with_r3_ohm(324.0)
+            .with_r4_ohm(465.0)
     }
 
     #[test]
     fn r3_zero_is_c2_straight_to_ground() {
         let f = CoupledInput::default();
         // Old model: pole at 1 / (2π (Rp ∥ Rs) C2).
-        let old = 1.0 / (2.0 * PI * par(f.rp_ohm(), f.r_series()) * f.c2_f);
+        let old = 1.0 / (2.0 * PI * par(f.rp_ohm(), f.r_series()) * f.c2_f());
         assert!((f.low_pass_hz() - old).abs() < 1e-6 * old);
         assert!(f.zero_hz().is_none() && f.shelf_gain().is_none());
         let fc = f.low_pass_hz();
@@ -412,10 +507,7 @@ mod tests {
 
     #[test]
     fn r4_must_be_positive() {
-        let f = CoupledInput {
-            r4_ohm: 0.0,
-            ..CoupledInput::default()
-        };
+        let f = CoupledInput::default().with_r4_ohm(0.0);
         assert!(f.validate().is_err());
     }
 

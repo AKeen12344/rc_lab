@@ -324,7 +324,7 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
     // Fixture primary inductance, documented: an ideal coupling (K = 1) makes the
     // exact value irrelevant to the voltages and currents.
     let lp = 10.0;
-    let ls_full = lp / (i.ratio * i.ratio);
+    let ls_full = lp / (i.ratio() * i.ratio());
     let mut parts = vec![format!("L1 N01 0 {}", n(lp))];
     match net.mode {
         TransformerMode::CentreTap => {
@@ -336,7 +336,7 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
                 format!("L3 0 N03 {}", n(ls_half)),
                 "K1 L1 L2 L3 1".to_string(),
                 // One half's load, across which Vout is plotted.
-                format!("RL Vout 0 {}", n(i.load_ohm)),
+                format!("RL Vout 0 {}", n(i.load_ohm())),
             ]);
         }
         TransformerMode::Simple => {
@@ -344,11 +344,11 @@ pub fn transformer(net: &TransformerNetwork, plan: &Plan) -> String {
             parts.extend([
                 format!("L2 Vout 0 {}", n(ls_full)),
                 "K1 L1 L2 1".to_string(),
-                format!("RL Vout 0 {}", n(i.load_ohm)),
+                format!("RL Vout 0 {}", n(i.load_ohm())),
             ]);
         }
     }
-    deck("Transformer", plan, i.primary_rms, parts)
+    deck("Transformer", plan, i.primary_rms(), parts)
 }
 
 pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
@@ -385,22 +385,22 @@ pub fn lcr(i: &LcrInput, plan: &Plan) -> String {
 
 pub fn coupled(i: &CoupledInput, plan: &Plan) -> String {
     let mut parts = vec![
-        format!("R1 N01 N02 {}", n(i.r1_ohm)),
-        format!("C1 N02 N03 {}", n(i.c1_f)),
-        format!("R2 N03 Vout {}", n(i.r2_ohm)),
-        format!("R5 Vout Vdc {}", n(i.r5_ohm)),
-        format!("V2 Vdc 0 {}", n(i.vdc)),
+        format!("R1 N01 N02 {}", n(i.r1_ohm())),
+        format!("C1 N02 N03 {}", n(i.c1_f())),
+        format!("R2 N03 Vout {}", n(i.r2_ohm())),
+        format!("R5 Vout Vdc {}", n(i.r5_ohm())),
+        format!("V2 Vdc 0 {}", n(i.vdc())),
     ];
     // R3 = 0 puts C2's junction on Vout itself.
-    let junction = if i.r3_ohm > 0.0 {
-        parts.push(format!("R3 Vout N04 {}", n(i.r3_ohm)));
+    let junction = if i.r3_ohm() > 0.0 {
+        parts.push(format!("R3 Vout N04 {}", n(i.r3_ohm())));
         "N04"
     } else {
         "Vout"
     };
-    parts.push(format!("R4 {junction} 0 {}", n(i.r4_ohm)));
-    parts.push(format!("C2 {junction} 0 {}", n(i.c2_f)));
-    deck("AC-coupled bias network", plan, i.ac_rms, parts)
+    parts.push(format!("R4 {junction} 0 {}", n(i.r4_ohm())));
+    parts.push(format!("C2 {junction} 0 {}", n(i.c2_f())));
+    deck("AC-coupled bias network", plan, i.ac_rms(), parts)
 }
 
 /// A transformer-fed rectifier, with the filter capacitor and the load on `Vout`. Only the
@@ -765,11 +765,8 @@ mod tests {
     #[test]
     fn coupled_netlist_matches_the_model_with_r3_zero_and_not() {
         for r3 in [0.0, 324.0] {
-            let i = CoupledInput {
-                r3_ohm: r3,
-                ..CoupledInput::default()
-            };
-            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms, |f| {
+            let i = CoupledInput::default().with_r3_ohm(r3);
+            agrees(&coupled(&i, &plan(Analysis::Ac)), i.ac_rms(), |f| {
                 (i.magnitude(f), i.phase_deg(f))
             });
         }
@@ -945,7 +942,7 @@ mod tests {
         let deck = transformer(&net, &plan(Analysis::Ac));
         assert!(deck.contains("K1 L1 L2 L3 1"), "{deck}");
         assert!(deck.contains(".plot v(Vout)"));
-        let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm));
+        let load = format!("RL Vout 0 {}", n(TransformerInput::default().load_ohm()));
         assert!(deck.contains(&load), "{deck}");
 
         // The simple wiring couples two coils, not three.
@@ -1002,10 +999,7 @@ mod tests {
         assert!(!rl(&i, &plan(Analysis::Ac))
             .lines()
             .any(|l| l.starts_with("RW")));
-        let i = CoupledInput {
-            r3_ohm: 0.0,
-            ..CoupledInput::default()
-        };
+        let i = CoupledInput::default().with_r3_ohm(0.0);
         assert!(!coupled(&i, &plan(Analysis::Ac))
             .lines()
             .any(|l| l.starts_with("R3")));
