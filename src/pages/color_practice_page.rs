@@ -270,13 +270,15 @@ fn names(b: Bands) -> String {
 }
 
 pub fn view<'a>(state: &'a State) -> Element<'a, Msg> {
-    view_with(state, |m| m, Msg::Back, None, None)
+    let breadcrumb = "RC FILTER LAB / PRACTICE / COLOR CODE";
+    view_with(state, breadcrumb, |m| m, Msg::Back, None, None)
 }
 
 /// The page, with an optional strip above the first section and optional buttons in place of
 /// the usual Check / New problem / Back row (a problem set supplies both).
 pub fn view_with<'a, M: Clone + 'a>(
     state: &'a State,
+    breadcrumb: &'static str,
     wrap: fn(Msg) -> M,
     back: M,
     top: Option<Element<'a, M>>,
@@ -369,7 +371,7 @@ pub fn view_with<'a, M: Clone + 'a>(
     }
 
     page_shell(
-        "RC FILTER LAB / PRACTICE / COLOR CODE",
+        breadcrumb,
         "4-band resistors",
         back,
         main.into(),

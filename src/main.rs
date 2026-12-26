@@ -29,16 +29,17 @@ pub enum Page {
     PracticeMenu,
     Practice(WorksheetId),
     PracticeColor,
-    PracticeSet,
+    Sets,
     Quiz,
 }
 
 impl Page {
-    /// The calculators, which are locked while a quiz is being answered.
+    /// The calculators and problem sets (which can export an answer key), all locked while a
+    /// quiz is being answered.
     fn is_calculate(self) -> bool {
         matches!(
             self,
-            Page::CalculateMenu | Page::Calculate(_) | Page::CalculateColor
+            Page::CalculateMenu | Page::Calculate(_) | Page::CalculateColor | Page::Sets
         )
     }
 }
@@ -255,7 +256,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         },
         Message::PracticeColor(color_practice_page::Msg::Back) => app.page = Page::PracticeMenu,
         Message::PracticeColor(m) => app.color_practice_page.update(m),
-        Message::Set(set::Msg::Back) => app.page = Page::PracticeMenu,
+        Message::Set(set::Msg::Back) => update_back_to_menu(app),
         Message::Set(m) => return app.set.update(m).map(Message::Set),
         Message::ColorCalc(colorcode_page::Msg::Back) => update_back_to_menu(app),
         Message::ColorCalc(m) => app.color_calc.update(m),
@@ -360,7 +361,7 @@ fn view(app: &App) -> Element<'_, Message> {
         Page::PracticeColor => {
             color_practice_page::view(&app.color_practice_page).map(Message::PracticeColor)
         }
-        Page::PracticeSet => set::view(&app.set, theme).map(Message::Set),
+        Page::Sets => set::view(&app.set, theme).map(Message::Set),
         Page::Quiz => quiz_page::view(&app.quiz, theme).map(Message::Quiz),
     };
 
@@ -419,6 +420,7 @@ mod quiz_lock_tests {
             Page::CalculateMenu,
             Page::Calculate(CalcId::Rc),
             Page::CalculateColor,
+            Page::Sets,
         ] {
             let _ = update(&mut app, Message::Navigate(page));
             assert_eq!(app.page, Page::Quiz, "{page:?} should be locked");
@@ -510,6 +512,13 @@ mod simulate_tests {
 
     #[test]
     fn back_buttons_lead_where_they_say() {
+        let mut app = App {
+            page: Page::Sets,
+            ..App::default()
+        };
+        let _ = update(&mut app, Message::Set(set::Msg::Back));
+        assert_eq!(app.page, Page::CalculateMenu);
+
         let mut app = App {
             page: Page::Practice(WorksheetId::Rc),
             ..App::default()

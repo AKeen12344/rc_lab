@@ -85,6 +85,9 @@ enum Ui {
     Color(color_practice_page::State),
 }
 
+/// The header of every page in the set view.
+const BREADCRUMB: &str = "RC FILTER LAB / CALCULATE / SETS";
+
 struct Slot {
     problem: Problem,
     ui: Ui,
@@ -93,7 +96,8 @@ struct Slot {
 impl Slot {
     fn new(entry: Entry) -> Self {
         let ui = match entry.problem.worksheet() {
-            Some(sheet) => {
+            Some(mut sheet) => {
+                sheet.breadcrumb = BREADCRUMB;
                 let mut s = worksheet::State::for_problem(sheet);
                 s.restore(&entry.answers);
                 Ui::Sheet(s)
@@ -330,7 +334,7 @@ const EXAMPLE: &str = "Problem,Circuit,Item,Given,Unit\n\
 fn setup_view<'a>(state: &'a State) -> Element<'a, Msg> {
     let secondary = |s: &'static str| text(s).size(13).style(text::secondary);
     let mut c = column![
-        text("RC FILTER LAB / PRACTICE / SETS").size(18),
+        text(BREADCRUMB).size(18),
         text("Problem sets").size(30),
         secondary("Work a batch of problems, or save one to hand out or to keep your answers."),
         Space::new().height(6),
@@ -474,7 +478,9 @@ pub fn view<'a>(state: &'a State, theme: &Theme) -> Element<'a, Msg> {
     let (top, bottom) = (Some(nav(state)), Some(controls(state)));
     match &slot.ui {
         Ui::Sheet(s) => worksheet::view_with(s, theme, Msg::Sheet, Msg::Back, top, bottom),
-        Ui::Color(s) => color_practice_page::view_with(s, Msg::Color, Msg::Back, top, bottom),
+        Ui::Color(s) => {
+            color_practice_page::view_with(s, BREADCRUMB, Msg::Color, Msg::Back, top, bottom)
+        }
     }
 }
 

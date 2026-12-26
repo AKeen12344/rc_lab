@@ -75,7 +75,7 @@ fn calculate_items() -> Vec<MenuItem> {
     items
 }
 
-/// One tile per worksheet in the registry, then the color code and problem sets.
+/// One tile per worksheet in the registry, then the color code.
 fn practice_items() -> Vec<MenuItem> {
     let mut items: Vec<MenuItem> = WorksheetId::ALL
         .iter()
@@ -85,7 +85,6 @@ fn practice_items() -> Vec<MenuItem> {
         })
         .collect();
     items.push(("Bands", "Resistor color code", Page::PracticeColor));
-    items.push(("Sets", "Open, make and save batches", Page::PracticeSet));
     items
 }
 
@@ -111,6 +110,7 @@ fn menu_page(
     breadcrumb: &'static str,
     heading: &'static str,
     items: &[MenuItem],
+    action: Option<(&'static str, Page)>,
 ) -> Element<'static, Message> {
     let mut grid: Column<'static, Message> = column![].spacing(18).align_x(Alignment::Center);
     for chunk in items.chunks(MENU_COLUMNS) {
@@ -127,13 +127,16 @@ fn menu_page(
         .padding(6)
         .style(button::text)
         .on_press(Message::Back);
-    let header = row![
+    let mut header = row![
         back_button,
         text(breadcrumb).size(18),
         Space::new().width(Fill)
     ]
     .spacing(12)
     .align_y(Alignment::Center);
+    if let Some((label, target)) = action {
+        header = header.push(button(text(label)).on_press(Message::Navigate(target)));
+    }
 
     let content = column![
         header,
@@ -155,6 +158,7 @@ pub fn calculate_menu_page() -> Element<'static, Message> {
         "RC FILTER LAB / CALCULATE",
         "Choose a calculator",
         &calculate_items(),
+        Some(("Problem sets", Page::Sets)),
     )
 }
 
@@ -163,6 +167,7 @@ pub fn practice_menu_page() -> Element<'static, Message> {
         "RC FILTER LAB / PRACTICE",
         "Choose a practice set",
         &practice_items(),
+        None,
     )
 }
 

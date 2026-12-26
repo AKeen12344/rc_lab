@@ -1,6 +1,6 @@
 # Problem sets (CSV)
 
-**Practice → Sets** opens, makes and saves batches of problems. A set is a plain CSV file, so it
+**Calculate → Problem sets** (at the top of the menu) opens, makes and saves batches of problems. It is locked while a quiz is being answered. A set is a plain CSV file, so it
 opens in Excel, Numbers, Google Sheets or Notepad.
 
 ## What you can do
