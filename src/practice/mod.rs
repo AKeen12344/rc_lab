@@ -47,7 +47,6 @@ impl Rng {
         Self(nanos)
     }
 
-    #[cfg(test)]
     pub fn from_seed(seed: u64) -> Self {
         Self(seed)
     }

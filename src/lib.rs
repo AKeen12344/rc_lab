@@ -1,5 +1,10 @@
-//! The parts of RC Filter Lab that more than one executable needs.
+//! The parts of RC Filter Lab that have no screens: the electrical models, the practice
+//! worksheets and quiz, the circuit drawings and the schematic assembler.
 //!
-//! Today that is the schematic assembler, shared by the application and the `schematic_tool`
-//! editor/checker so there is exactly one implementation of it.
+//! The application and `schematic_tool` are built on this. Nothing here may depend on the
+//! application's pages, plots or simulator, and because they are in another crate the
+//! compiler enforces it.
+pub mod drawings;
+pub mod model;
+pub mod practice;
 pub mod schematic;

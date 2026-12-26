@@ -1,12 +1,9 @@
-mod drawings;
-mod model;
 mod netlist;
 mod pages;
 mod plot;
-mod practice;
 mod qspice;
 mod registry;
-pub use rc_filter_lab::schematic;
+pub use rc_filter_lab::{drawings, model, practice, schematic};
 mod simulator;
 mod ui;
 
