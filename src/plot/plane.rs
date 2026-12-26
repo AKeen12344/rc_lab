@@ -4,7 +4,7 @@ use super::input::Gesture;
 use super::ticks::{fmt_tick, linear_ticks};
 use super::{dashed, dot, fade, label, plot_area, Colors, Model, PlotEvent, PlotState};
 use crate::model::units::engineering_parts;
-use crate::practice::si;
+use crate::model::units::si;
 use iced::{
     alignment::{Horizontal as H, Vertical as V},
     mouse,

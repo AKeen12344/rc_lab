@@ -294,6 +294,14 @@ pub fn parse_scaled(text: &str, unit_scale: f64) -> Option<f64> {
     })
 }
 
+/// Engineering notation with an SI prefix: `si(4700.0, "Ω")` is "4.7 kΩ". Shares the
+/// ladder with [`format_prefixed`], so calculators, schematics and
+/// worksheets all write the same number the same way.
+pub fn si(value: f64, unit: &str) -> String {
+    let (mantissa, prefix) = engineering_parts(value, 3);
+    format!("{mantissa} {prefix}{unit}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

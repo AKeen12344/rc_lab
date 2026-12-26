@@ -7,10 +7,10 @@ use super::calc_page::{Circuit, FieldSpec, Fields, PartLimits};
 use crate::model::indnet::{
     IndOperatingPoint, IndTopology, InductorNetwork, DEFAULT_COUNT, DEFAULT_INDS, MAX_INDS,
 };
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
-use crate::practice::si;
 use iced::widget::{text, Column};
 
 pub struct IndsPage;

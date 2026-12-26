@@ -3,10 +3,10 @@
 use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
 use crate::model::charge::{ChargeInput, ChargePoint, SETTLED_TAUS};
 use crate::model::transistor::short;
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::{Model, TraceRole, Wave, WaveTrace};
-use crate::practice::si;
 use iced::widget::{text, Column};
 use std::fmt;
 

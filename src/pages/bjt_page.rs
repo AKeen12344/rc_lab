@@ -4,10 +4,10 @@
 //! and collector voltages over two PWM cycles. The PNP side is a first draft.
 use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
 use crate::model::transistor::{short, PwmTiming, Region, SwitchInput, SwitchOperatingPoint};
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::{Model, TraceRole, Wave, WaveTrace};
-use crate::practice::si;
 use iced::widget::{text, Column};
 use std::fmt;
 

@@ -8,10 +8,10 @@
 //! real SPICE diodes) but not a frequency sweep, which means nothing for a nonlinear circuit.
 use super::calc_page::{Choice, Circuit, FieldSpec, Fields, Picker};
 use crate::model::supply::{Filter, PowerSupply, Rectifier, SupplyInput, SupplyOperatingPoint};
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::{Model, TraceRole, Wave, WaveTrace};
-use crate::practice::si;
 use iced::widget::{text, Column};
 
 pub struct SupplyPage;

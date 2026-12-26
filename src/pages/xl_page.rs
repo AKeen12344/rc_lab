@@ -1,10 +1,10 @@
 //! Inductive reactance page (with winding resistance): XL, |Z|, the phase and the power.
 use super::calc_page::{Circuit, FieldSpec, Fields, Fixed};
 use crate::model::reactance::{InductorInput, InductorOperatingPoint};
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
-use crate::practice::si;
 use iced::widget::{text, Column};
 
 pub struct XlPage;

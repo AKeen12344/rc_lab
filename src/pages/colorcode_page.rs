@@ -2,7 +2,7 @@
 //! see the bands. Also home to the resistor drawing the practice page reuses.
 use crate::model::colorcode::{encode, BandColor, Bands};
 use crate::model::units::parse_si;
-use crate::practice::si;
+use crate::model::units::si;
 use crate::ui::{inline_field, page_shell, side_panel, LABEL_WIDTH};
 use iced::{
     widget::{button, column, container, pick_list, row, text, Space},

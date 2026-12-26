@@ -7,10 +7,10 @@
 //! flat |Z| line; the frequency field exists for the QSPICE analysis and the picker.
 use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::transformer::{TransformerInput, TransformerMode, TransformerNetwork};
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
-use crate::practice::si;
 use iced::widget::{text, Column};
 
 pub struct TransformerPage;

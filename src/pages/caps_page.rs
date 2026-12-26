@@ -7,10 +7,10 @@ use super::calc_page::{Circuit, FieldSpec, Fields, PartLimits};
 use crate::model::capnet::{
     CapOperatingPoint, CapTopology, CapacitorNetwork, DEFAULT_CAPS, DEFAULT_COUNT, MAX_CAPS,
 };
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
-use crate::practice::si;
 use iced::widget::{text, Column};
 
 pub struct CapsPage;

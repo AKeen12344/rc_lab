@@ -1,10 +1,10 @@
 //! First-order RL filter page (with optional inductor winding resistance).
 use super::calc_page::{Circuit, FieldSpec, Fields};
 use crate::model::rl::{RlInput, RlOperatingPoint, RlOutput};
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
 use crate::plot::Model;
-use crate::practice::si;
 use crate::ui::push_vout_lines;
 use iced::widget::{text, Column};
 

@@ -4,9 +4,9 @@
 use std::cell::RefCell;
 
 use crate::model::supply::DiodeKind;
+use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::plot::{BodePlot, Model, PlanePlot, PlotEvent, PlotView, Wave, WavePlot};
-use crate::practice::si;
 use crate::schematic::Schematic;
 use iced::{
     widget::{

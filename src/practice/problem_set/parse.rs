@@ -6,9 +6,8 @@ use crate::model::coupled::CoupledInput;
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
 use crate::model::rl::{RlInput, RlOutput};
-use crate::practice::{
-    color_problem, coupled_problem, lcr_problem, rc_problem, rl_problem, si, Span,
-};
+use crate::model::units::si;
+use crate::practice::{color_problem, coupled_problem, lcr_problem, rc_problem, rl_problem, Span};
 
 pub(super) struct FieldRow {
     pub(super) line: usize,
