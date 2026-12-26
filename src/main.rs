@@ -297,7 +297,8 @@ fn update_back_to_menu(app: &mut App) {
 
 fn subscription(app: &App) -> Subscription<Message> {
     let plotting = matches!(app.page, Page::Calculate(_));
-    let frames = if app.sim.is_some() || (plotting && app.refine_step < MAX_STEP) {
+    let simulating = app.sim.as_ref().is_some_and(|s| s.needs_polling());
+    let frames = if simulating || (plotting && app.refine_step < MAX_STEP) {
         iced::window::frames().map(Message::Tick)
     } else {
         Subscription::none()

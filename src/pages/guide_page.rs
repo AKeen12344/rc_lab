@@ -60,7 +60,7 @@ pub fn window<'a, M: Clone + 'a>(on_close: M) -> Element<'a, M> {
             button("Close").on_press(on_close),
         ]
         .align_y(iced::Alignment::Center),
-        text("A plain number is read in the unit shown next to the box, so 100 in a µF box is 100 µF.")
+        text("A plain number is read in the unit shown next to the box, so 100 in a box marked (F) is 100 farads.")
             .size(14),
         text("Add an SI prefix and the value is read directly in base units, whatever unit the box shows.")
             .size(14),

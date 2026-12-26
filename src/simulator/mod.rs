@@ -212,6 +212,8 @@ impl Session {
     pub fn run(&mut self, netlist: String) -> Result<(), String> {
         self.stop_simulator();
         if !self.viewer_ipc {
+            // Anything still queued is from the last run, which nothing is polling for now.
+            self.os.drain();
             // No way to tell this viewer its data changed: close it, and open a new one.
             if self.viewer_started {
                 self.os.kill_viewer();
@@ -253,6 +255,8 @@ impl Session {
             if self.os.waveform_ready(&self.waveform) {
                 self.status = "Simulation finished.".into();
             } else {
+                // No more data is coming, so stop looking for it.
+                self.sim_pid = None;
                 self.status = format!(
                     "QSPICE produced no waveform.{}",
                     self.console
@@ -265,7 +269,8 @@ impl Session {
 
         // The viewer opens once there is data. Without messages it cannot follow a file that
         // is still being written, so then it waits for the simulator to finish.
-        let ready = self.sim_pid.is_some()
+        // Checking reads the whole file, so only look while the viewer is waiting for it.
+        let ready = self.awaiting_viewer()
             && self.os.waveform_ready(&self.waveform)
             && (self.viewer_ipc || self.sim_finished);
         if ready {
@@ -292,6 +297,19 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Whether a run has data the viewer has yet to open.
+    fn awaiting_viewer(&self) -> bool {
+        self.sim_pid.is_some() && (!self.viewer_started || self.reopen)
+    }
+
+    /// Whether [`poll`](Self::poll) still has something to do. A viewer that talks to us can
+    /// send a message at any time, so it has to be listened to for as long as it is open.
+    pub fn needs_polling(&self) -> bool {
+        !self.sim_finished
+            || self.awaiting_viewer()
+            || (self.viewer_ipc && (self.viewer_started || self.viewer_hwnd.is_some()))
     }
 
     fn tell_viewer_done(&mut self) {
@@ -413,6 +431,8 @@ mod tests {
         viewer_args: Vec<Vec<String>>,
         sim_running: bool,
         data: bool,
+        /// How often the waveform file was looked at.
+        checks: std::cell::Cell<u32>,
         killed: u32,
         viewer_killed: u32,
     }
@@ -449,7 +469,9 @@ mod tests {
             self.0.borrow_mut().posted.push((to, msg, w, l));
         }
         fn waveform_ready(&self, _: &Path) -> bool {
-            self.0.borrow().data
+            let w = self.0.borrow();
+            w.checks.set(w.checks.get() + 1);
+            w.data
         }
         fn remove(&mut self, _: &Path) {
             self.0.borrow_mut().data = false;
@@ -502,6 +524,33 @@ mod tests {
         w.borrow_mut().sim_running = false;
         s.poll();
         assert_eq!(w.borrow().viewer_args.len(), 2);
+    }
+
+    #[test]
+    fn a_finished_run_is_left_alone_whether_or_not_it_made_a_waveform() {
+        for data in [true, false] {
+            let (mut s, w) = plain_session();
+            assert!(!s.needs_polling());
+            s.run("n".into()).unwrap();
+            assert!(s.needs_polling());
+            w.borrow_mut().data = data;
+            w.borrow_mut().sim_running = false;
+            s.poll();
+            assert!(!s.needs_polling(), "data: {data}");
+            let checks = w.borrow().checks.get();
+            s.poll();
+            assert_eq!(w.borrow().checks.get(), checks, "data: {data}");
+        }
+    }
+
+    #[test]
+    fn a_viewer_that_sends_messages_is_still_listened_to() {
+        let (mut s, w) = session();
+        s.run("n".into()).unwrap();
+        w.borrow_mut().data = true;
+        w.borrow_mut().sim_running = false;
+        s.poll();
+        assert!(s.needs_polling());
     }
 
     #[test]

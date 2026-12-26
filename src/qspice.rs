@@ -16,7 +16,12 @@ const FOLDER_NAMES: [&str; 2] = ["QSPICE", "Qorvo\\QSPICE"];
 
 /// Path to the QSPICE executable, if one can be found.
 pub fn detect() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("QSPICE_PATH").map(PathBuf::from) {
+    detect_with(std::env::var_os("QSPICE_PATH").map(PathBuf::from))
+}
+
+/// [`detect`], given the path `QSPICE_PATH` names, if any.
+fn detect_with(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(p) = explicit {
         if p.is_file() {
             return Some(p);
         }
@@ -73,9 +78,6 @@ mod tests {
     #[test]
     fn explicit_path_wins() {
         let exe = std::env::current_exe().unwrap();
-        // SAFETY: tests in this module run on one thread for this variable.
-        unsafe { std::env::set_var("QSPICE_PATH", &exe) };
-        assert_eq!(detect(), Some(exe));
-        unsafe { std::env::remove_var("QSPICE_PATH") };
+        assert_eq!(detect_with(Some(exe.clone())), Some(exe));
     }
 }
