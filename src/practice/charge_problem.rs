@@ -18,36 +18,39 @@ pub fn setup(rng: &mut Rng) -> ChargeInput {
     } else {
         (volts, 0.0)
     };
-    let mut input = ChargeInput {
+    let mut input = ChargeInput::new(
         supply_v,
         start_v,
         // 1 kΩ to 820 kΩ.
-        resistance_ohm: resistor(rng, 3..=5),
-        capacitance_f: rng.weighted_where(&COMMON_CAPS, |c| c >= 100e-9),
-        time_s: 0.0,
-        target_v: 0.0,
-    };
-    input.time_s = round_sig(rng.pick(&TAUS) * input.tau_s(), 2);
-    input.target_v = round_sig(start_v + (supply_v - start_v) * rng.pick(&SHARES), 3);
+        resistor(rng, 3..=5),
+        rng.weighted_where(&COMMON_CAPS, |c| c >= 100e-9),
+        0.0,
+        0.0,
+    );
+    input.set_time_s(round_sig(rng.pick(&TAUS) * input.tau_s(), 2));
+    input.set_target_v(round_sig(
+        start_v + (supply_v - start_v) * rng.pick(&SHARES),
+        3,
+    ));
     input
 }
 
 pub fn sheet(s: &ChargeInput) -> Worksheet {
     let p = s.point().expect("generated problems are valid");
-    let charging = s.supply_v > s.start_v;
+    let charging = s.supply_v() > s.start_v();
     let mode = if charging {
         Mode::Charge
     } else {
         Mode::Discharge
     };
-    let source = format!("V1 = {} DC, connected at t = 0", si(s.supply_v, "V"));
+    let source = format!("V1 = {} DC, connected at t = 0", si(s.supply_v(), "V"));
     let mut values = vec![
-        ("vin", format_prefixed(s.supply_v)),
-        ("v0", format_prefixed(s.start_v)),
-        ("vd", format_prefixed(s.supply_v)),
-        ("vc0", format_prefixed(s.start_v)),
-        ("resistance", format_prefixed(s.resistance_ohm)),
-        ("capacitance", format_prefixed(s.capacitance_f)),
+        ("vin", format_prefixed(s.supply_v())),
+        ("v0", format_prefixed(s.start_v())),
+        ("vd", format_prefixed(s.supply_v())),
+        ("vc0", format_prefixed(s.start_v())),
+        ("resistance", format_prefixed(s.resistance_ohm())),
+        ("capacitance", format_prefixed(s.capacitance_f())),
     ];
     values.extend(drawing_timing(Some(SETTLED_TAUS * s.tau_s())));
     let mut ws = Worksheet::new(
@@ -55,9 +58,9 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         ChargePage::subtitle(mode),
         vec![
             source,
-            format!("C1 starts at {}", si(s.start_v, "V")),
-            format!("R1 = {}", si(s.resistance_ohm, "Ω")),
-            format!("C1 = {}", si(s.capacitance_f, "F")),
+            format!("C1 starts at {}", si(s.start_v(), "V")),
+            format!("R1 = {}", si(s.resistance_ohm(), "Ω")),
+            format!("C1 = {}", si(s.capacitance_f(), "F")),
         ],
         Drawing {
             file: ChargePage::schematic_file(mode),
@@ -73,7 +76,7 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         ],
     );
     ws.rows(
-        format!("AT t = {}", si(s.time_s, "s")),
+        format!("AT t = {}", si(s.time_s(), "s")),
         Some(if charging {
             "VC = V1 + (V0 − V1) × e^(−t / τ). The current is (V1 − VC) / R1."
         } else {
@@ -89,7 +92,7 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         format!(
             "TIME TO {} TO {}",
             if charging { "CHARGE" } else { "DISCHARGE" },
-            si(s.target_v, "V")
+            si(s.target_v(), "V")
         ),
         Some(if charging {
             "t = τ × ln((V1 − V0) / (V1 − VC))."
@@ -98,7 +101,7 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         }),
         p.to_target_s.map(|t| Question::seconds("Time", t)),
     );
-    let most = s.supply_v.max(s.start_v);
+    let most = s.supply_v().max(s.start_v());
     ws.rows(
         if charging {
             "FULLY CHARGED"
@@ -108,7 +111,7 @@ pub fn sheet(s: &ChargeInput) -> Worksheet {
         Some("The starting current is the largest. Energy = ½ × C × V²."),
         [
             Question::amps("Peak current", p.start_current_a.abs()),
-            Question::joules("Energy", 0.5 * s.capacitance_f * most * most),
+            Question::joules("Energy", 0.5 * s.capacitance_f() * most * most),
         ],
     );
     ws
@@ -128,7 +131,7 @@ mod tests {
         let mut discharges = 0;
         for _ in 0..500 {
             let s = setup(&mut rng);
-            discharges += usize::from(s.start_v > s.supply_v);
+            discharges += usize::from(s.start_v() > s.supply_v());
             let ws = sheet(&s);
             assert_eq!(ws.questions.len(), 7, "{s:?}");
             for (i, q) in ws.questions.iter().enumerate() {

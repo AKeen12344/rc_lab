@@ -66,24 +66,24 @@ fn deck(title: &str, plan: &Plan, vrms: f64, parts: Vec<String>) -> String {
 /// An NPN low-side switch driven by a PWM square wave from 0 V to Vin, run as a transient
 /// over five PWM cycles.
 pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
-    let edge = n(t.edge_s);
+    let edge = n(t.edge_s());
     [
         "* Transistor switch".to_string(),
-        format!("VCC VCC 0 {}", n(s.supply_v)),
+        format!("VCC VCC 0 {}", n(s.supply_v())),
         format!(
             "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
-            n(s.drive_low_v),
-            n(s.drive_v),
-            n(t.on_s),
-            n(t.period_s)
+            n(s.drive_low_v()),
+            n(s.drive_v()),
+            n(t.on_s()),
+            n(t.period_s())
         ),
-        format!("RB N01 B {}", n(s.base_ohm)),
-        format!("RL VCC Vout {}", n(s.load_ohm)),
+        format!("RB N01 B {}", n(s.base_ohm())),
+        format!("RL VCC Vout {}", n(s.load_ohm())),
         "Q1 Vout B 0 QSW".to_string(),
-        format!(".model QSW NPN(BF={})", n(s.beta)),
+        format!(".model QSW NPN(BF={})", n(s.beta())),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
-        format!(".tran {}", n(5.0 * t.period_s)),
+        format!(".tran {}", n(5.0 * t.period_s())),
         ".end".to_string(),
     ]
     .join("\n")
@@ -93,24 +93,24 @@ pub fn transistor_switch(s: &SwitchInput, t: &PwmTiming) -> String {
 /// A PNP high-side switch: the emitter on the supply, the load from the collector to ground,
 /// driven by a PWM square wave. It conducts while the drive is low.
 pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
-    let edge = n(t.edge_s);
+    let edge = n(t.edge_s());
     [
         "* PNP high-side switch".to_string(),
-        format!("VCC VCC 0 {}", n(s.supply_v)),
+        format!("VCC VCC 0 {}", n(s.supply_v())),
         format!(
             "VIN N01 0 PULSE({} {} 0 {edge} {edge} {} {})",
-            n(s.drive_low_v),
-            n(s.drive_v),
-            n(t.on_s),
-            n(t.period_s)
+            n(s.drive_low_v()),
+            n(s.drive_v()),
+            n(t.on_s()),
+            n(t.period_s())
         ),
-        format!("RB N01 B {}", n(s.base_ohm)),
+        format!("RB N01 B {}", n(s.base_ohm())),
         "Q1 Vout B VCC QSW".to_string(),
-        format!("RL Vout 0 {}", n(s.load_ohm)),
-        format!(".model QSW PNP(BF={})", n(s.beta)),
+        format!("RL Vout 0 {}", n(s.load_ohm())),
+        format!(".model QSW PNP(BF={})", n(s.beta())),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
-        format!(".tran {}", n(5.0 * t.period_s)),
+        format!(".tran {}", n(5.0 * t.period_s())),
         ".end".to_string(),
     ]
     .join("\n")
@@ -123,10 +123,10 @@ pub fn transistor_switch_pnp(s: &SwitchInput, t: &PwmTiming) -> String {
 pub fn capacitor_charge(s: &ChargeInput, stop_s: f64) -> String {
     [
         "* Capacitor charge".to_string(),
-        format!("V1 N01 0 {}", n(s.supply_v)),
-        format!("R1 N01 Vout {}", n(s.resistance_ohm)),
-        format!("C1 Vout 0 {}", n(s.capacitance_f)),
-        format!(".ic V(Vout)={}", n(s.start_v)),
+        format!("V1 N01 0 {}", n(s.supply_v())),
+        format!("R1 N01 Vout {}", n(s.resistance_ohm())),
+        format!("C1 Vout 0 {}", n(s.capacitance_f())),
+        format!(".ic V(Vout)={}", n(s.start_v())),
         ".plot v(Vout)".to_string(),
         ".plot v(N01)".to_string(),
         format!(".tran {}", n(stop_s)),
@@ -499,10 +499,7 @@ mod tests {
     #[test]
     fn the_transistor_switch_deck_uses_the_drives_low_level() {
         let timing = super::PwmTiming::square(1000.0);
-        let input = crate::model::transistor::SwitchInput {
-            drive_low_v: 1.0,
-            ..Default::default()
-        };
+        let input = crate::model::transistor::SwitchInput::default().with_drive_low_v(1.0);
         let deck = super::transistor_switch(&input, &timing);
         assert!(
             deck.contains(&format!("PULSE({} ", super::n(1.0))),

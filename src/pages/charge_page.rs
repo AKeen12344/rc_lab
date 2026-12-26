@@ -68,26 +68,26 @@ impl Circuit for ChargePage {
     const AC_SWEEP: bool = false;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::new("vin", "Supply", "V1 Supply (V)", || {
-            ChargeInput::default().supply_v
+            ChargeInput::default().supply_v()
         }),
         FieldSpec::new("v0", "Start voltage", "C1 Start voltage (V)", || {
-            ChargeInput::default().start_v
+            ChargeInput::default().start_v()
         }),
         FieldSpec::new("vd", "Supply", "V1 Supply (V)", || 0.0),
         FieldSpec::new("vc0", "Start voltage", "C1 Start voltage (V)", || {
             DISCHARGE_FROM_V
         }),
         FieldSpec::new("resistance", "Resistance", "R1 Resistance (Ω)", || {
-            ChargeInput::default().resistance_ohm
+            ChargeInput::default().resistance_ohm()
         }),
         FieldSpec::new("capacitance", "Capacitance", "C1 Capacitance (F)", || {
-            ChargeInput::default().capacitance_f
+            ChargeInput::default().capacitance_f()
         }),
         FieldSpec::new("time", "Time", "Time t (s)", || {
-            ChargeInput::default().time_s
+            ChargeInput::default().time_s()
         }),
         FieldSpec::new("target", "Target voltage", "Target voltage (V)", || {
-            ChargeInput::default().target_v
+            ChargeInput::default().target_v()
         }),
         FieldSpec::new("target_d", "Target voltage", "Target voltage (V)", || {
             DISCHARGE_TO_V
@@ -143,24 +143,24 @@ impl Circuit for ChargePage {
         };
         Run {
             mode: output,
-            input: ChargeInput {
+            input: ChargeInput::new(
                 supply_v,
                 start_v,
-                resistance_ohm: f.get("resistance"),
-                capacitance_f: f.get("capacitance"),
-                time_s: f.get("time"),
-                target_v: f.get(target),
-            },
+                f.get("resistance"),
+                f.get("capacitance"),
+                f.get("time"),
+                f.get(target),
+            ),
         }
     }
 
     fn validate(run: &Run) -> Result<(), String> {
         run.input.validate()?;
         match run.mode {
-            Mode::Charge if run.input.supply_v <= run.input.start_v => {
+            Mode::Charge if run.input.supply_v() <= run.input.start_v() => {
                 Err("The supply must be above the start voltage to charge.".into())
             }
-            Mode::Discharge if run.input.start_v <= run.input.supply_v => {
+            Mode::Discharge if run.input.start_v() <= run.input.supply_v() => {
                 Err("The start voltage must be above the supply to discharge.".into())
             }
             _ => Ok(()),
@@ -181,14 +181,14 @@ impl Circuit for ChargePage {
     fn waveform(run: &Run) -> Option<Wave> {
         Self::validate(run).ok()?;
         let s = &run.input;
-        let duration_s = span_s(s.tau_s(), s.time_s);
+        let duration_s = span_s(s.tau_s(), s.time_s());
         let curve = (0..=SAMPLES)
             .map(|i| {
                 let t = duration_s * i as f64 / SAMPLES as f64;
                 (t, s.voltage_at(t))
             })
             .collect();
-        let supply = vec![(0.0, s.supply_v), (duration_s, s.supply_v)];
+        let supply = vec![(0.0, s.supply_v()), (duration_s, s.supply_v())];
         let traces = vec![
             WaveTrace {
                 name: "V1",
@@ -206,8 +206,8 @@ impl Circuit for ChargePage {
             tau_s: Some(s.tau_s()),
             traces,
             levels: s
-                .time_to(s.target_v)
-                .map(|_| (s.target_v, "Target".into()))
+                .time_to(s.target_v())
+                .map(|_| (s.target_v(), "Target".into()))
                 .into_iter()
                 .collect(),
         })
@@ -215,7 +215,7 @@ impl Circuit for ChargePage {
 
     fn netlist(run: &Run, _: &Plan) -> String {
         let s = &run.input;
-        netlist::capacitor_charge(s, span_s(s.tau_s(), s.time_s))
+        netlist::capacitor_charge(s, span_s(s.tau_s(), s.time_s()))
     }
 
     fn result_lines<'a, M: 'a>(
