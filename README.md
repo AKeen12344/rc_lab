@@ -43,6 +43,7 @@ The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compile
 - Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset). The power supply page plots the secondary and rectified output against time instead, and the transistor page plots the drive and collector voltages. The time plots have the same controls, with a cursor that reads each trace.
 - Practice pages with generated, graded questions (including XC and XL reactance, power supply, transistor switch and capacitor charge worksheets), a resistor color-code practice page, and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
 - Quiz mode: choose which kinds of practice questions to be asked and how many (1 to 50, default 10), answer with nothing graded, then get a score, a letter grade (A 90%, B 80%, C 70%, D 60%, otherwise F) and the right answer to every box. Questions are single sections of generated worksheets; grid sections are not asked. The running timer is optional, but the total time and the time on each question are always kept and shown at the end, with the average per question. The Calculate pages are locked from the start of a quiz until it is finished or abandoned.
+- Only one copy of the app runs at a time: a second launch exits silently.
 - Pure calculation modules, independent of Iced.
 - Run calculator circuits in QSPICE, with its waveform viewer (Windows).
 

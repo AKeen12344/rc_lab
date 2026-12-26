@@ -5,6 +5,7 @@ mod qspice;
 mod registry;
 pub use rc_filter_lab::{drawings, model, practice, schematic};
 mod simulator;
+mod single_instance;
 mod ui;
 
 use iced::{window, Element, Size, Subscription, Task, Theme};
@@ -200,6 +201,10 @@ impl App {
 }
 
 fn main() -> iced::Result {
+    // A second copy exits without a window or a message. The lock lasts until `main` returns.
+    let Ok(_instance) = single_instance::claim() else {
+        return Ok(());
+    };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
     iced::application(App::default, update, view)
