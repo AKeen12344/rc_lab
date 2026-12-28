@@ -146,6 +146,8 @@ pub trait Circuit: Sized + 'static {
     /// A page whose answer is a waveform over time instead of a response over frequency draws
     /// it in place of the plot: it sets this, and gives the waveform for each valid input.
     const WAVEFORM: bool = false;
+    /// Whether to show a plot beside the controls. Without one, the schematic is the main panel.
+    const SHOW_PLOT: bool = true;
     fn waveform(_input: &Self::Input) -> Option<Wave> {
         None
     }

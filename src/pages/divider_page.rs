@@ -5,13 +5,13 @@ use crate::model::divider::{DividerInput, DividerOperatingPoint};
 use crate::model::units::si;
 use crate::model::units::VoltageKind;
 use crate::netlist::{self, Plan};
-use crate::plot::{Model, TraceRole, Wave, WaveTrace};
+use crate::plot::Model;
 use iced::widget::{text, Column};
 
 pub struct DividerPage;
 
-/// A DC level is shown for a short fixed interval; there is no frequency to choose.
-const DC_DURATION_S: f64 = 1.0e-3;
+/// The QSpice transient deck uses a short fixed interval; the page itself has no plot.
+const DC_TRANSIENT_S: f64 = 1.0e-3;
 
 impl Circuit for DividerPage {
     type Input = DividerInput;
@@ -21,7 +21,7 @@ impl Circuit for DividerPage {
     const BREADCRUMB: &'static str = "RC FILTER LAB / CALCULATE / DIV";
     const RESULTS_TITLE: &'static str = "DC OPERATING POINT";
     const RESULTS_HEIGHT: Option<f32> = None;
-    const WAVEFORM: bool = true;
+    const SHOW_PLOT: bool = false;
     const AC_SWEEP: bool = false;
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec::new("vin", "Supply voltage", "V1 Supply (V)", || {
@@ -68,29 +68,8 @@ impl Circuit for DividerPage {
         None
     }
 
-    fn waveform(input: &DividerInput) -> Option<Wave> {
-        let point = input.operating_point().ok()?;
-        Some(Wave {
-            duration_s: DC_DURATION_S,
-            traces: vec![
-                WaveTrace {
-                    name: "V1",
-                    role: TraceRole::Source,
-                    points: vec![(0.0, input.supply_v()), (DC_DURATION_S, input.supply_v())],
-                },
-                WaveTrace {
-                    name: "Vout",
-                    role: TraceRole::Output,
-                    points: vec![(0.0, point.output_v), (DC_DURATION_S, point.output_v)],
-                },
-            ],
-            levels: Vec::new(),
-            tau_s: None,
-        })
-    }
-
     fn netlist(input: &DividerInput, _: &Plan) -> String {
-        netlist::divider(input, DC_DURATION_S)
+        netlist::divider(input, DC_TRANSIENT_S)
     }
 
     fn result_lines<'a, M: 'a>(

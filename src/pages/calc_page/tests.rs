@@ -395,9 +395,6 @@ fn the_dc_divider_page_uses_the_entered_values() {
     let point = s.operating_point.unwrap();
     assert!((point.output_v - 7.5).abs() < 1e-9);
     assert!((point.current_a - 0.0025).abs() < 1e-12);
-    let wave = DividerPage::waveform(&s.parsed.unwrap().0).unwrap();
-    assert_eq!(wave.traces.len(), 2);
-    assert!(wave.traces[1].points.iter().all(|(_, v)| *v == 7.5));
 
     s.update(CalcMsg::Field(1, "0".into()));
     assert!(s.error.is_some());

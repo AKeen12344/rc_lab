@@ -84,23 +84,27 @@ pub fn view<'a, C: Circuit>(
     refine_step: u8,
     sim: SimUi<'a>,
 ) -> Element<'a, CalcMsg<C::Output>> {
-    let side = side_panel(
-        column![
-            drawing(state, theme),
-            inputs(state),
-            results(state),
-            qspice_panel::<C>(sim),
-            actions::<C>(),
-        ]
-        .spacing(14)
-        .width(Fill),
-    );
+    let mut side_content: Column<'a, CalcMsg<C::Output>> = column![].spacing(14).width(Fill);
+    if C::SHOW_PLOT {
+        side_content = side_content.push(drawing(state, theme));
+    }
+    side_content = side_content
+        .push(inputs(state))
+        .push(results(state))
+        .push(qspice_panel::<C>(sim))
+        .push(actions::<C>());
+    let side = side_panel(side_content);
+    let main = if C::SHOW_PLOT {
+        plot(state, refine_step)
+    } else {
+        drawing(state, theme)
+    };
 
     page_shell(
         C::BREADCRUMB,
         C::subtitle(state.output),
         CalcMsg::Back,
-        plot(state, refine_step),
+        main,
         side,
     )
 }

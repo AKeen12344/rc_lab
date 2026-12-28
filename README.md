@@ -41,7 +41,7 @@ The schematic drawings are QSpice `.qsch` files in `assets/schematics/`, compile
 - Calculators for first-order RC high-/low-pass filters, a DC voltage divider, first-order RL filters (with optional winding resistance), series RLC filters, series R-L-C impedance, an AC-coupled DC-biased resistor network, capacitive reactance (XC), inductive reactance with winding resistance (XL), series/parallel capacitor and inductor networks, a centre-tapped transformer, rectifier power supplies (half-wave, center-tap and bridge, with no filter or a capacitor, inductor, C-L-C or C-R-C Pi, or Zener regulator filter), a transistor switch (NPN low-side, or a draft PNP high-side), the resistor color code, and a capacitor charging or discharging through a resistor.
 - RC calculator: frequency (Hz), input voltage (V RMS), resistance (Ω) and capacitance in; high-pass or low-pass output; cutoff frequency, gain (linear and dB), phase and output voltage out.
 - DC voltage divider: DC supply, R1 and R2 in; output voltage, loop current and resistor voltage drops out.
-- Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset). The power supply page plots the secondary and rectified output against time instead, the transistor page plots the drive and collector voltages, and the DC divider shows its constant supply and output levels. The time plots have the same controls, with a cursor that reads each trace.
+- Interactive logarithmic Bode magnitude and phase plots (wheel to zoom, drag to pan, double-click to reset). The power supply page plots the secondary and rectified output against time instead, the transistor page plots the drive and collector voltages, and the DC divider shows its schematic and numerical results without a plot. The time plots have the same controls, with a cursor that reads each trace.
 - Practice pages with generated, graded questions (including XC and XL reactance, power supply, transistor switch and capacitor charge worksheets), a resistor color-code practice page, and problem sets that can be saved to and opened from CSV: see [problem_sets.md](problem_sets.md).
 - Quiz mode: choose which kinds of practice questions to be asked and how many (1 to 50, default 10), answer with nothing graded, then get a score, a letter grade (A 90%, B 80%, C 70%, D 60%, otherwise F) and the right answer to every box. Questions are single sections of generated worksheets; grid sections are not asked. The running timer is optional, but the total time and the time on each question are always kept and shown at the end, with the average per question. The Calculate pages, problem sets included, are locked from the start of a quiz until it is finished or abandoned.
 - Only one copy of the app runs at a time: a second launch exits silently.
@@ -115,7 +115,7 @@ The DIV calculator assumes R1 is in series with the supply and R2 is from the ou
 - `I = Vin / (R1 + R2)`
 - The resistor drops are `VR1 = Vin × R1 / (R1 + R2)` and `VR2 = Vout`.
 
-The supply may be positive, negative, or zero. Both resistances must be finite and greater than zero. The page shows the constant DC levels rather than a frequency response.
+The supply may be positive, negative, or zero. Both resistances must be finite and greater than zero. The page shows the schematic and numerical results without a plot.
 
 ### Reactance (XC and XL)
 
