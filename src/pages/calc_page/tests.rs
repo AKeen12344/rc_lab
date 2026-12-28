@@ -8,6 +8,7 @@ use crate::pages::{
     bjt_page::{BjtPage, Polarity, Setup, Timing},
     caps_page::CapsPage,
     coupled_page::CoupledPage,
+    divider_page::DividerPage,
     inds_page::IndsPage,
     lcr_page::LcrPage,
     rc_page::RcPage,
@@ -366,6 +367,7 @@ fn the_transformer_and_rl_drawings_are_netlisted_with_every_value() {
 #[test]
 fn every_page_starts_valid() {
     healthy::<RcPage>();
+    healthy::<DividerPage>();
     healthy::<LcrPage>();
     healthy::<RlPage>();
     healthy::<CoupledPage>();
@@ -378,6 +380,27 @@ fn every_page_starts_valid() {
     healthy::<crate::pages::charge_page::ChargePage>();
     healthy::<IndsPage>();
     healthy::<TransformerPage>();
+}
+
+#[test]
+fn the_dc_divider_page_uses_the_entered_values() {
+    let mut s = CalcState::<DividerPage>::new();
+    let point = s.operating_point.unwrap();
+    assert!((point.output_v - 6.0).abs() < 1e-9);
+    assert!((point.current_a - 0.0006).abs() < 1e-12);
+
+    s.update(CalcMsg::Field(0, "10".into()));
+    s.update(CalcMsg::Field(1, "1k".into()));
+    s.update(CalcMsg::Field(2, "3k".into()));
+    let point = s.operating_point.unwrap();
+    assert!((point.output_v - 7.5).abs() < 1e-9);
+    assert!((point.current_a - 0.0025).abs() < 1e-12);
+    let wave = DividerPage::waveform(&s.parsed.unwrap().0).unwrap();
+    assert_eq!(wave.traces.len(), 2);
+    assert!(wave.traces[1].points.iter().all(|(_, v)| *v == 7.5));
+
+    s.update(CalcMsg::Field(1, "0".into()));
+    assert!(s.error.is_some());
 }
 
 #[test]

@@ -78,6 +78,20 @@ pub mod coupled {
     }
 }
 
+pub mod divider {
+    pub fn schematic_file() -> &'static str {
+        "divider.qsch"
+    }
+
+    pub fn subtitle() -> &'static str {
+        "DC voltage divider"
+    }
+
+    pub fn part_keys() -> &'static [(&'static str, &'static str)] {
+        &[("V1", "vin"), ("R1", "r1"), ("R2", "r2")]
+    }
+}
+
 pub mod xc {
     pub fn schematic_file() -> &'static str {
         "xc.qsch"

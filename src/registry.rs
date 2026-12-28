@@ -10,10 +10,10 @@ use crate::netlist::Analysis;
 use crate::pages::bjt_page::BjtPage;
 use crate::pages::calc_page::{CalcMsg, CalcState, Circuit, SimUi};
 use crate::pages::{
-    caps_page::CapsPage, charge_page::ChargePage, coupled_page::CoupledPage, inds_page::IndsPage,
-    lcr_page::LcrPage, rc_page::RcPage, rl_page::RlPage, supply_page::SupplyPage,
-    transformer_page::TransformerPage, worksheet_page, xc_page::XcPage, xl_page::XlPage,
-    xlcr_page::XlcrPage,
+    caps_page::CapsPage, charge_page::ChargePage, coupled_page::CoupledPage,
+    divider_page::DividerPage, inds_page::IndsPage, lcr_page::LcrPage, rc_page::RcPage,
+    rl_page::RlPage, supply_page::SupplyPage, transformer_page::TransformerPage, worksheet_page,
+    xc_page::XcPage, xl_page::XlPage, xlcr_page::XlcrPage,
 };
 pub use crate::practice::WorksheetId;
 use crate::simulator::netlister::SimJob;
@@ -125,6 +125,7 @@ macro_rules! calculators {
 
 calculators! {
     Rc => rc: RcPage, "RC", "First-order high / low-pass";
+    Divider => divider: DividerPage, "DIV", "DC voltage divider";
     Rl => rl: RlPage, "RL", "First-order RL filters";
     Lcr => lcr: LcrPage, "LCR", "Series RLC filters";
     Coupled => coupled: CoupledPage, "AC+DC", "Coupled bias network";

@@ -7,6 +7,7 @@ pub mod charge_page;
 pub mod color_practice_page;
 pub mod colorcode_page;
 pub mod coupled_page;
+pub mod divider_page;
 pub mod guide_page;
 pub mod home_page;
 pub mod inds_page;

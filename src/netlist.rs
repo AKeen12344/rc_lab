@@ -6,6 +6,7 @@
 use crate::model::capnet::{CapTopology, CapacitorNetwork};
 use crate::model::charge::ChargeInput;
 use crate::model::coupled::CoupledInput;
+use crate::model::divider::DividerInput;
 use crate::model::indnet::{IndTopology, InductorNetwork};
 use crate::model::lcr::{LcrInput, LcrOutput};
 use crate::model::rc::{FilterInput, RcOutput};
@@ -160,6 +161,21 @@ fn capacitor(tag: &str, a: &str, b: &str, c: f64, esr: f64) -> Vec<String> {
     } else {
         vec![format!("C{tag} {a} {b} {}", n(c))]
     }
+}
+
+pub fn divider(i: &DividerInput, duration_s: f64) -> String {
+    [
+        "* DC voltage divider".to_string(),
+        format!("V1 N01 0 {}", n(i.supply_v())),
+        format!("R1 N01 Vout {}", n(i.r1_ohm())),
+        format!("R2 Vout 0 {}", n(i.r2_ohm())),
+        ".plot v(Vout)".to_string(),
+        ".plot v(N01)".to_string(),
+        format!(".tran {}", n(duration_s)),
+        ".end".to_string(),
+    ]
+    .join("\n")
+        + "\n"
 }
 
 pub fn rc(i: &FilterInput, plan: &Plan) -> String {
@@ -647,6 +663,21 @@ mod tests {
             );
             let d = (z.1.atan2(z.0).to_degrees() - phase + 180.0).rem_euclid(360.0) - 180.0;
             assert!(d.abs() < 1e-6, "{hz} Hz phase {d}\n{netlist}");
+        }
+    }
+
+    #[test]
+    fn divider_netlist_uses_a_dc_source_and_the_two_resistors() {
+        let input = crate::model::divider::DividerInput::new(10.0, 1_000.0, 3_000.0);
+        let deck = divider(&input, 1.0e-3);
+        for line in [
+            "V1 N01 0 1e1",
+            "R1 N01 Vout 1e3",
+            "R2 Vout 0 3e3",
+            ".plot v(Vout)",
+            ".tran 1e-3",
+        ] {
+            assert!(deck.contains(line), "{line}: {deck}");
         }
     }
 

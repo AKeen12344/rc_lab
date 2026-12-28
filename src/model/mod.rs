@@ -4,6 +4,7 @@ pub mod capnet;
 pub mod charge;
 pub mod colorcode;
 pub mod coupled;
+pub mod divider;
 pub mod indnet;
 pub mod lcr;
 pub mod rc;
