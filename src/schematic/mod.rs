@@ -16,10 +16,11 @@
 
 pub mod arrange;
 pub mod parts;
+pub mod records;
 
 use iced::Theme;
 use include_dir::{include_dir, Dir};
-use qs_viewer::model::{Document, Root, Symbol, Text};
+use qs_viewer::model::{Document, Root, Symbol};
 use qs_viewer::theme::Rgba;
 use qs_viewer::{svg, Scene, Theme as QschTheme};
 use std::collections::BTreeSet;
@@ -54,7 +55,7 @@ impl Schematic {
     pub fn placeholders(&self) -> BTreeSet<String> {
         let mut found = BTreeSet::new();
         for text in texts(&self.doc) {
-            scan_placeholders(text, &mut found);
+            found.extend(records::placeholder_names(text));
         }
         found
     }
@@ -156,17 +157,10 @@ fn read(name: &str) -> Result<Vec<u8>, String> {
 /// The text of every record a drawing shows: the schematic's own texts and each placed
 /// symbol's attribute texts.
 fn texts(doc: &Document) -> Vec<&String> {
-    let mut out = Vec::new();
-    match &doc.root {
-        Root::Schematic(s) => {
-            out.extend(s.texts.iter().map(|t| &t.text));
-            for c in &s.components {
-                out.extend(c.symbol.texts.iter().map(|t| &t.text));
-            }
-        }
-        Root::Symbol(s) => out.extend(s.texts.iter().map(|t| &t.text)),
-    }
-    out
+    records::text_records(doc)
+        .into_iter()
+        .map(|(_, text)| &text.text)
+        .collect()
 }
 
 /// The `{names}` the drawing in `bytes` asks the page to fill in, for files not yet
@@ -175,7 +169,7 @@ pub fn placeholders_in(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
     let doc = qs_viewer::parse::parse(bytes).map_err(|e| e.to_string())?;
     let mut found = BTreeSet::new();
     for text in texts(&doc) {
-        scan_placeholders(text, &mut found);
+        found.extend(records::placeholder_names(text));
     }
     Ok(found)
 }
@@ -214,24 +208,9 @@ fn replace_all(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     out
 }
 
-fn scan_placeholders(text: &str, found: &mut BTreeSet<String>) {
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        let after = &rest[open + 1..];
-        let Some(close) = after.find('}') else { break };
-        let name = &after[..close];
-        if !name.is_empty() && !name.contains(|c: char| c.is_whitespace() || c == '{') {
-            found.insert(name.to_string());
-        }
-        rest = &after[close + 1..];
-    }
-}
-
 /// Whether a text takes its content from user input: it holds a `{placeholder}`.
 fn has_placeholder(text: &str) -> bool {
-    let mut found = BTreeSet::new();
-    scan_placeholders(text, &mut found);
-    !found.is_empty()
+    !records::placeholder_names(text).is_empty()
 }
 
 /// Hides the labels that update themselves from user input, on the cloned document the
@@ -269,13 +248,7 @@ fn hide_dynamic_symbol(symbol: &mut Symbol) {
 
 fn fill_placeholders(doc: &mut Document, values: &[(&str, &str)]) {
     let filled: Vec<String> = texts_mut(doc)
-        .map(|text| {
-            let mut out = text.clone();
-            for (key, value) in values {
-                out = out.replace(&format!("{{{key}}}"), &display_value(value));
-            }
-            out
-        })
+        .map(|text| records::replace_placeholders(text, values, display_value))
         .collect();
     for (text, done) in texts_mut(doc).zip(filled) {
         *text = done;
@@ -299,23 +272,9 @@ fn display_value(raw: &str) -> String {
 
 /// Mutable form of [`texts`]: the schematic's texts and each placed symbol's.
 fn texts_mut(doc: &mut Document) -> impl Iterator<Item = &mut String> {
-    match &mut doc.root {
-        Root::Schematic(s) => {
-            let own = s.texts.iter_mut().map(|t: &mut Text| &mut t.text);
-            let attrs = s
-                .components
-                .iter_mut()
-                .flat_map(|c| c.symbol.texts.iter_mut())
-                .map(|t: &mut Text| &mut t.text);
-            own.chain(attrs).collect::<Vec<_>>().into_iter()
-        }
-        Root::Symbol(s) => s
-            .texts
-            .iter_mut()
-            .map(|t: &mut Text| &mut t.text)
-            .collect::<Vec<_>>()
-            .into_iter(),
-    }
+    records::text_records_mut(doc)
+        .into_iter()
+        .map(|(_, text)| &mut text.text)
 }
 
 /// The drawing colors, from the page's theme: everything that draws ink gets the theme's
@@ -351,7 +310,7 @@ mod tests {
     use super::*;
     use qs_viewer::geom::IPt;
     use qs_viewer::model::Schematic as ModelSchematic;
-    use qs_viewer::model::{Component, Links, Symbol};
+    use qs_viewer::model::{Component, Links, Symbol, Text};
 
     /// A one-text drawing as it sits on disk, braces and all.
     fn one_text_file(text: &[u8]) -> Vec<u8> {
@@ -501,6 +460,57 @@ mod tests {
                 ..Default::default()
             },
         }
+    }
+
+    #[test]
+    fn native_text_records_address_each_location() {
+        let mut doc = Document {
+            root: Root::Schematic(ModelSchematic {
+                texts: vec![text("root")],
+                components: vec![
+                    component(&["R1", "<val>"]),
+                    component(&["C1", "{capacitance}"]),
+                ],
+                ..Default::default()
+            }),
+            had_header: true,
+            warnings: Vec::new(),
+        };
+        let ids: Vec<_> = records::text_records(&doc)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                records::TextRecordId::Schematic(0),
+                records::TextRecordId::Component {
+                    component: 0,
+                    text: 0,
+                },
+                records::TextRecordId::Component {
+                    component: 0,
+                    text: 1,
+                },
+                records::TextRecordId::Component {
+                    component: 1,
+                    text: 0,
+                },
+                records::TextRecordId::Component {
+                    component: 1,
+                    text: 1,
+                },
+            ]
+        );
+        for (id, text) in records::text_records_mut(&mut doc) {
+            if id == records::TextRecordId::Schematic(0) {
+                text.text = "changed".into();
+            }
+        }
+        let Root::Schematic(schematic) = &doc.root else {
+            panic!("expected a schematic");
+        };
+        assert_eq!(schematic.texts[0].text, "changed");
     }
 
     #[test]
